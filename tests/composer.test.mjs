@@ -290,3 +290,59 @@ test("edits made during a paste survive the attachment finishing", async () => {
   assert.equal(store.get("left").text, "new text");
   assert.equal(store.get("left").images[0].file, file);
 });
+
+test("whitespace-only text cannot trap an empty card", async () => {
+  const store = new DraftStore();
+  store.setText("p", "  ");
+  assert.equal(await store.detach("p", async () => true), true);
+  assert.equal(store.get("p").text, "");
+});
+
+test("a second image paste reports a pending read without altering it", async () => {
+  const store = new DraftStore();
+  const gate = deferred();
+  const file = new Blob(["sample"], { type: "image/png" });
+  const first = store.paste("p", [file], () => gate.promise);
+  await assert.rejects(store.paste("p", [file], attachment), /paste again/);
+  gate.resolve(attachment(file));
+  await first;
+  assert.equal(store.get("p").images.length, 1);
+});
+
+test("JPEG dimensions can follow large legal application metadata segments", async () => {
+  const app = Buffer.alloc(60004);
+  app.set([0xff, 0xe1, 0xea, 0x62]);
+  const jpeg = new Blob(
+    [
+      Buffer.from([0xff, 0xd8]),
+      ...Array(5).fill(app),
+      Buffer.from([0xff, 0xc0, 0, 8, 8, 0, 5, 0, 12, 0]),
+    ],
+    { type: "image/jpeg" },
+  );
+  assert.deepEqual(await inspectImage(jpeg), { width: 12, height: 5 });
+});
+
+test("an unreadable attachment fails before connecting and remains removable", async () => {
+  const store = new DraftStore();
+  const file = new Blob(["sample"], { type: "image/png" });
+  await store.paste("p", [file], attachment);
+  let contacted = false;
+  // Node has no browser FileReader. Encoding fails before the transport opens.
+  await store.send("p", (draft, id) =>
+    deliver(
+      () => {
+        contacted = true;
+        throw Error();
+      },
+      target,
+      "codex",
+      false,
+      draft,
+      id,
+    ),
+  );
+  assert.equal(contacted, false);
+  assert.match(store.get("p").error, /Attachment could not be read/);
+  assert.equal(store.get("p").images.length, 1);
+});

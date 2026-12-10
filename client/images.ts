@@ -52,7 +52,12 @@ function dimensions(bytes: Uint8Array, mime: string): [number, number] {
       if (marker === 0xda || marker === 0xd9) break;
       const length = view.getUint16(pos);
       if (length < 2 || pos + length > bytes.length) break;
-      if ([0xc0, 0xc1, 0xc2].includes(marker) && length >= 8) {
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        ![0xc4, 0xc8, 0xcc].includes(marker) &&
+        length >= 8
+      ) {
         return [view.getUint16(pos + 5), view.getUint16(pos + 3)];
       }
       pos += length;
@@ -72,7 +77,11 @@ export async function inspectImage(file: Blob) {
   let width: number, height: number;
   try {
     [width, height] = dimensions(
-      new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()),
+      new Uint8Array(
+        await file
+          .slice(0, file.type === "image/jpeg" ? file.size : 32)
+          .arrayBuffer(),
+      ),
       file.type,
     );
   } catch {

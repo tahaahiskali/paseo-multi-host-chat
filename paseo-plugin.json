@@ -2,5 +2,10 @@
   "id": "multi-host-chat",
   "name": "Multi-Host Chat",
   "description": "Arrange up to ten existing conversations from connected hosts on one board.",
-  "requirements": { "paseo": ">=0.20.3" }
+  "requirements": {
+    "paseo": ">=0.20.3"
+  },
+  "media": [
+    "assets/board-en.png"
+  ]
 }

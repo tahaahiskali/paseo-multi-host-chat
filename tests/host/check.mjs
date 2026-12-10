@@ -17,7 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
-import { deliver } from "../../client/delivery.ts";
+import { withBoardPage } from "../browser/board-page.mjs";
 
 const exec = promisify(execFile);
 await exec("paseo", ["--version"]);
@@ -106,7 +106,7 @@ async function start(name) {
     title: "Board sample",
   });
   assert.equal(agent.id, duplicateAgentId);
-  return { api, agent, env, home };
+  return { api, agent, env, connection };
 }
 try {
   await mkdir(path.join(root, "workspace"));
@@ -139,30 +139,55 @@ try {
       (p) => p.id === "multi-host-chat" && p.status === "running" && p.enabled,
     ),
   );
-  const apis = new Map([
-    ["left", left.api],
-    ["right", right.api],
-  ]);
-  const connect = (id) => {
-    assert.ok(apis.has(id));
-    return apis.get(id);
-  };
+  const plugin = (await left.connection.getPluginCatalog()).find(
+    (entry) => entry.id === "multi-host-chat",
+  );
+  assert.ok(
+    plugin?.clientBundle,
+    "The installed daemon must serve the client bundle",
+  );
+
   const marker = "Sample turn " + randomUUID();
-  const requestId = randomUUID();
-  const addressed = { hostId: "right", id: duplicateAgentId };
-  const submit = () =>
-    deliver(
-      connect,
-      addressed,
-      "mock",
-      true,
-      { text: marker, images: [] },
-      requestId,
+  const hosts = new Map([
+    ["studio", left],
+    ["lab", right],
+  ]);
+  const receipts = [];
+  await withBoardPage(async (page, url) => {
+    await page.addInitScript((id) => {
+      window.pairedSessionId = id;
+    }, duplicateAgentId);
+    await page.exposeFunction(
+      "sendViaTestHost",
+      async ({ hostId, agentId, text, options }) => {
+        const host = hosts.get(hostId);
+        assert.ok(host, "Unknown test host");
+        assert.equal(agentId, duplicateAgentId);
+        await host.api.agents.ref(agentId).send(text, options);
+        receipts.push(options.messageId);
+        if (receipts.length === 1)
+          throw Error("Receipt lost after host accepted message");
+      },
     );
-  await submit();
-  await right.agent.waitForFinish(20000);
-  await submit();
-  await right.agent.waitForFinish(20000);
+    await page.goto(url);
+    await page.evaluate(() => window.fixture.resetPanels(2));
+    const field = page.getByRole("textbox", {
+      name: "Compact message: Session 0 on Lab",
+    });
+    await field.fill(marker);
+    await field.press("Enter");
+    await page.getByText(/Delivery unconfirmed/).waitFor();
+    assert.equal(await field.inputValue(), marker);
+    await right.agent.waitForFinish(20000);
+    await field.press("Enter");
+    await page.waitForFunction(
+      () =>
+        document.querySelector('textarea[aria-label$="on Lab"]').value === "",
+    );
+    assert.equal(receipts.length, 2);
+    assert.equal(receipts[0], receipts[1]);
+    await right.agent.waitForFinish(20000);
+  });
   const count = async (agent) => {
     const history = await agent.timeline.refetch({
       direction: "tail",
@@ -184,7 +209,7 @@ try {
     "Matching session on the other host must remain untouched",
   );
   console.log(
-    "Packed plugin running. Two isolated daemons with matching agent IDs delivered one user message after two identical submissions.",
+    "Packed client bundle served. Two browser sends after a lost receipt produced one message on the chosen daemon and zero on its peer.",
   );
 } finally {
   for (const client of clients) await client.close().catch(() => {});

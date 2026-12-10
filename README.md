@@ -2,6 +2,8 @@
 
 Open conversations from several connected Paseo hosts in one desktop window. Each card shows the existing agent's live chat and keeps its host and session identity when the board changes.
 
+![Four sample conversations across the Studio and Lab hosts in Compact mode](assets/board-en.png)
+
 ## Using the board
 
 Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, search its existing sessions, and select one. Add up to ten cards. Under **Edit layout**, choose one to five columns, reorder cards, change a session, or hide a card. An offline session keeps its place. **Expand** opens one chat and **Back to board** returns to the grid.
@@ -22,10 +24,10 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 
 ## Installation and development
 
-Requires Paseo 0.20.3 or later on the client and host. Install a checked-out copy on one daemon accessible to your desktop app.
+Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add "$PWD"
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.1.0
 ```
 
 Use Node.js 22.13 or later to run the local checks.
@@ -45,7 +47,7 @@ Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser
 
 ### Two-host integration check
 
-On Linux or macOS with the Paseo 0.20.3 CLI, run `npm run test:hosts`. The check builds the distribution archive and installs its contents on a temporary daemon. A second isolated daemon hosts a session with the same ID. The test sends the same message ID twice over the real SDK transport, then checks each daemon’s timeline. Both providers are Paseo’s built-in synthetic provider. Each daemon uses a separate Unix socket, a temporary data directory and disabled relay.
+On Linux or macOS with Chromium and the Paseo 0.20.3 CLI, run `npm run test:hosts`. The check builds the distribution archive and installs its contents on a temporary daemon. A second isolated daemon hosts a session with the same ID. Chromium opens the board with sample session metadata. A test bridge forwards its compact send through the real SDK, then withholds the first receipt. The test retries in the browser and counts matching messages on both daemon timelines. Both providers are Paseo’s built-in synthetic provider. Each daemon uses a separate Unix socket, a temporary data directory and disabled relay.
 
 The browser suite also covers disconnect and reconnect, keyboard composition, draft retention on uncertain delivery, recovery from invalid settings, and editing while a layout save is pending.
 
@@ -55,5 +57,4 @@ The sidebar entry opens `client/board.tsx`. Layout changes use the revision supp
 
 The development overrides pin patched dependency families used by the tooling. The running Paseo application supplies its own library versions.
 
-The GitHub Actions workflow template is in [ci/github-actions.yml](ci/github-actions.yml).
-To activate it, add it to `.github/workflows/check.yml` with an account authorized to manage workflows.
+[GitHub Actions](.github/workflows/check.yml) runs the checks on Ubuntu for pushes and pull requests.

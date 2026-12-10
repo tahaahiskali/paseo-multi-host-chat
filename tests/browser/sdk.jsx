@@ -11,7 +11,10 @@ let hosts = [
 ];
 const agents = Array.from({ length: 10 }, (_, i) => {
   const host = hosts[i % 2];
-  const id = "chat-" + Math.floor(i / 2);
+  const id =
+    i < 2 && window.pairedSessionId
+      ? window.pairedSessionId
+      : "chat-" + Math.floor(i / 2);
   const ref = {
     kind: "agent",
     hostId: host.serverId,
@@ -132,6 +135,8 @@ export const getPaseoClient = (hostId) => ({
     ref: (agentId) => ({
       async send(text, options) {
         window.fixture.calls.push({ hostId, agentId, text, options });
+        if (window.sendViaTestHost)
+          return window.sendViaTestHost({ hostId, agentId, text, options });
         if (window.fixture.failSend)
           throw new Error("Connection closed before receipt");
         if (window.fixture.hold)

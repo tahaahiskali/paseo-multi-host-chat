@@ -1,5 +1,5 @@
 import type { AgentRef } from "@getpaseo/plugin/client";
-import { compactBehavior } from "./drafts.ts";
+import { AttachmentReadError, compactBehavior } from "./drafts.ts";
 import { encodeImage } from "./images.ts";
 import type { Draft } from "./drafts.ts";
 
@@ -22,7 +22,11 @@ export async function deliver(
   draft: Draft,
   messageId: string,
 ) {
-  const images = await Promise.all(draft.images.map(encodeImage));
+  const images = await Promise.all(draft.images.map(encodeImage)).catch(() => {
+    throw new AttachmentReadError(
+      "Attachment could not be read. Remove it and paste again.",
+    );
+  });
   await connect(agent.hostId)
     .agents.ref(agent.id)
     .send(draft.text, {

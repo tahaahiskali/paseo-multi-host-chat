@@ -13,6 +13,8 @@ export type Draft = Readonly<{
 }>;
 const empty: Draft = Object.freeze({ text: "", images: Object.freeze([]) });
 const changingLayout: Draft = Object.freeze({ ...empty, busy: "layout" });
+export class AttachmentReadError extends Error {}
+
 export type Delivery = "steer" | "queue";
 
 export function compactBehavior(
@@ -26,6 +28,7 @@ export function compactBehavior(
 export class DraftStore {
   private entries = new Map<string, Draft>();
   private listeners = new Map<string, Set<() => void>>();
+  private inventoryListeners = new Set<() => void>();
   private reserved = 0;
   private detaching = new Set<string>();
 
@@ -45,7 +48,21 @@ export class DraftStore {
     };
   }
 
+  subscribeInventory = (notify: () => void) => {
+    this.inventoryListeners.add(notify);
+    return () => {
+      this.inventoryListeners.delete(notify);
+    };
+  };
+
+  hiddenIdleKeys(visible: ReadonlySet<string>) {
+    return [...this.entries.keys()].filter(
+      (key) => !visible.has(key) && !this.get(key).busy,
+    );
+  }
+
   private write(key: string, draft: Draft) {
+    const previous = this.entries.get(key);
     if (!draft.text && !draft.images.length && !draft.busy && !draft.error)
       this.entries.delete(key);
     else {
@@ -54,6 +71,8 @@ export class DraftStore {
       this.entries.set(key, draft);
     }
     this.listeners.get(key)?.forEach((listener) => listener());
+    if (!!previous !== this.entries.has(key) || previous?.busy !== draft.busy)
+      this.inventoryListeners.forEach((listener) => listener());
   }
 
   setText(key: string, text: string) {
@@ -86,7 +105,7 @@ export class DraftStore {
 
   canDetach(key: string) {
     const draft = this.get(key);
-    return !draft.busy && !draft.text && draft.images.length === 0;
+    return !draft.busy && !draft.text.trim() && draft.images.length === 0;
   }
 
   // A settings write can outlive the event that checked the draft was empty.
@@ -111,6 +130,10 @@ export class DraftStore {
     prepare: (file: File) => Promise<Attachment>,
   ) {
     const draft = this.get(key);
+    if (draft.busy === "reading")
+      throw new Error(
+        "Wait for the current paste to finish, then paste again.",
+      );
     if (draft.busy || !files.length) return;
     if (draft.images.length + files.length > MAX_FILES)
       throw new Error("Attach up to four images per chat.");
@@ -163,11 +186,14 @@ export class DraftStore {
     try {
       await deliver(draft, id);
       this.write(key, empty);
-    } catch {
+    } catch (error) {
       this.write(key, {
         ...draft,
         messageId: id,
-        error: "Delivery unconfirmed. Check this chat before retrying.",
+        error:
+          error instanceof AttachmentReadError
+            ? error.message
+            : "Delivery unconfirmed. Check this chat before retrying.",
       });
     }
   }

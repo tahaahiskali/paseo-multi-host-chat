@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Text, View } from "react-native";
 import { defineSettings } from "@getpaseo/plugin";
 import {
@@ -131,6 +131,11 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     matches.map((a) => [panelKey({ hostId: a.hostId, agentId: a.id }), a]),
   );
   const [store] = useState(() => new DraftStore());
+  const hiddenDraftCount = useSyncExternalStore(
+    store.subscribeInventory,
+    () => store.hiddenIdleKeys(keys).length,
+    () => 0,
+  );
   const [writing, setWriting] = useState("");
   const [expanded, setExpanded] = useState("");
   const [editing, setEditing] = useState(false);
@@ -446,6 +451,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             }
           }}
         />
+      )}
+      {settings.status === "ready" && hiddenDraftCount > 0 && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Text style={{ color: theme.colors.foregroundMuted }}>
+            Add the removed chat again to recover its draft.
+          </Text>
+          <Button
+            label={`Discard hidden drafts (${hiddenDraftCount})`}
+            theme={theme}
+            action={() => {
+              for (const key of store.hiddenIdleKeys(keys)) store.discard(key);
+            }}
+          />
+        </View>
       )}
       {rows.map((row, i) => (
         <View

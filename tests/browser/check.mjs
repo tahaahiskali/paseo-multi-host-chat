@@ -1,51 +1,13 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
-import { chromium } from "playwright-core";
+import { withBoardPage } from "./board-page.mjs";
 
-const file = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const sdk = file("./sdk.jsx");
-const built = await build({
-  entryPoints: [file("./view.jsx")],
-  bundle: true,
-  write: false,
-  jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
-  alias: {
-    "react-native": "react-native-web",
-    "@getpaseo/plugin/client/ui": sdk,
-    "@getpaseo/plugin/client": sdk,
-    "@getpaseo/plugin": sdk,
-  },
-});
-const server = createServer((req, res) => {
-  if (req.url === "/app.js") {
-    res.writeHead(200, { "Content-Type": "text/javascript" });
-    res.end(built.outputFiles[0].contents);
-  } else {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(
-      '<!doctype html><meta charset="utf-8"><style>html,body,#root{display:flex;flex-direction:column;flex:1;height:100%;margin:0}</style><div id="root"></div><script src="/app.js"></script>',
-    );
-  }
-});
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-let browser;
-try {
-  browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || undefined,
-    headless: true,
-  });
-  const page = await browser.newPage({
-    viewport: { width: 1600, height: 1000 },
-  });
+await withBoardPage(async (page, url) => {
   const errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
     console.error(e.message);
   });
-  await page.goto("http://127.0.0.1:" + server.address().port);
+  await page.goto(url);
   const click = (name) =>
     page
       .getByRole("button", { name, exact: true })
@@ -74,7 +36,8 @@ try {
     name: "Compact message: Session 0 on Lab",
     exact: true,
   });
-  await field.fill("Field observation");
+  await field.fill("Field to replace");
+  await field.evaluate((el) => el.setSelectionRange(6, el.value.length));
   await field.evaluate((el) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 24;
@@ -84,6 +47,7 @@ try {
       (c) => c.charCodeAt(0),
     );
     const transfer = new DataTransfer();
+    transfer.items.add("observation", "text/plain");
     transfer.items.add(new File([bytes], "sample.png", { type: "image/png" }));
     el.dispatchEvent(
       new ClipboardEvent("paste", {
@@ -105,6 +69,7 @@ try {
   assert.equal(await field.isDisabled(), true);
   const calls = await page.evaluate(() => window.fixture.calls);
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].text, "Field observation");
   assert.equal(calls[0].hostId, "lab");
   assert.equal(calls[0].agentId, "chat-0");
   assert.equal(calls[0].options.activeTurnBehavior, "queue");
@@ -218,6 +183,7 @@ try {
         a.options.activeTurnBehavior === "queue",
     ),
   );
+  await field.fill("Retained after a layout reset");
   await page.evaluate(() => window.fixture.corruptSettings());
   await click("Reset invalid layout");
   await page
@@ -227,9 +193,11 @@ try {
   await click("Lab");
   await click("Select Session 0");
   await field.waitFor();
+  assert.equal(await field.inputValue(), "Retained after a layout reset");
+  await page.evaluate(() => window.fixture.resetPanels(0));
+  await page.getByRole("button", { name: /Discard hidden drafts/ }).click();
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  assert.equal(await field.inputValue(), "");
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
-} finally {
-  if (browser) await browser.close();
-  await new Promise((resolve) => server.close(resolve));
-}
+});

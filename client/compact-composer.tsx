@@ -57,6 +57,22 @@ export function CompactComposer({
     event.stopPropagation();
     setIssue("");
     try {
+      const field = event.currentTarget;
+      const text = event.clipboardData.getData("text/plain");
+      if (text && !store.get(key).busy) {
+        const start = field.selectionStart;
+        store.setText(
+          key,
+          field.value.slice(0, start) +
+            text +
+            field.value.slice(field.selectionEnd),
+        );
+        const caret = start + text.length;
+        requestAnimationFrame(() => {
+          if (field === document.activeElement)
+            field.setSelectionRange(caret, caret);
+        });
+      }
       await store.paste(key, files, prepareAttachment);
     } catch (error) {
       setIssue(error instanceof Error ? error.message : "Paste failed.");
@@ -138,7 +154,9 @@ export function CompactComposer({
               store.setText(key, event.target.value);
               setIssue("");
             } catch (e) {
-              setIssue(String(e));
+              setIssue(
+                e instanceof Error ? e.message : "Cannot update this draft.",
+              );
             }
           }}
           style={{
