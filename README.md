@@ -48,3 +48,6 @@ Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser
 The sidebar entry opens `client/board.tsx`. Layout changes use the revision supplied by the device settings API. Host IDs and agent IDs form a pair throughout selection, draft storage and delivery. Each compact composer subscribes to its own draft. An in-flight send or paste retains its lock across composer remounts. Images stay as bounded blobs with small previews and are encoded only for delivery.
 
 The development overrides pin patched dependency families used by the tooling. The running Paseo application supplies its own library versions.
+
+The GitHub Actions workflow template is in [ci/github-actions.yml](ci/github-actions.yml).
+To activate it, add it to `.github/workflows/check.yml` with an account authorized to manage workflows.
