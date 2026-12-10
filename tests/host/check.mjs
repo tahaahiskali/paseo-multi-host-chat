@@ -1,0 +1,193 @@
+// POSIX integration check for the actual Paseo SDK and two isolated daemons.
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import { createHostClient } from "@getpaseo/client/node";
+import { createPaseoApi } from "@getpaseo/client";
+import { deliver } from "../../client/delivery.ts";
+
+const exec = promisify(execFile);
+await exec("paseo", ["--version"]);
+const root = await mkdtemp(path.join(os.tmpdir(), "mhc-"));
+const stops = [];
+const clients = [];
+const duplicateAgentId = randomUUID();
+
+async function start(name) {
+  const home = path.join(root, name);
+  await mkdir(home);
+  const socket = path.join(home, "daemon.sock");
+  const env = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    PASEO_HOME: home,
+    PASEO_LISTEN: socket,
+    PASEO_RELAY_ENABLED: "false",
+    PASEO_NODE_ENV: "development",
+  };
+  await writeFile(
+    path.join(home, "config.json"),
+    JSON.stringify({
+      version: 1,
+      pluginsEnabled: true,
+      daemon: { listen: socket, relay: { enabled: false } },
+    }),
+    { mode: 0o600 },
+  );
+  const proc = spawn("paseo", ["daemon", "run", "--home", home], {
+    env,
+    detached: true,
+    stdio: "ignore",
+  });
+  const closed = once(proc, "close");
+  stops.push(async () => {
+    if (proc.exitCode !== null || proc.signalCode) return;
+    process.kill(-proc.pid, "SIGTERM");
+    for (let n = 0; n < 50 && proc.exitCode === null && !proc.signalCode; n++)
+      await delay(100);
+    if (proc.exitCode === null && !proc.signalCode)
+      process.kill(-proc.pid, "SIGKILL");
+    await closed;
+  });
+  let ready = false;
+  for (let n = 0; n < 60; n++) {
+    if (proc.exitCode !== null)
+      throw Error("Isolated daemon exited during startup");
+    if (
+      await stat(socket).then(
+        (s) => s.isSocket(),
+        () => false,
+      )
+    ) {
+      const status = await exec("paseo", ["status", "--json"], {
+        env,
+        timeout: 3000,
+      }).catch(() => null);
+      ready = status && JSON.parse(status.stdout).localDaemon === "running";
+      if (ready) break;
+    }
+    await delay(250);
+  }
+  assert.ok(ready, "Test daemon did not become ready");
+  const credential = (
+    await readFile(path.join(home, "local-credential"), "utf8")
+  ).trim();
+  const connection = createHostClient("unix://" + socket, {
+    clientId: randomUUID(),
+    clientType: "cli",
+    appVersion: "0.20.3",
+    localCredential: () => credential,
+    connectTimeoutMs: 8000,
+    reconnect: { enabled: false },
+  });
+  clients.push(connection);
+  await connection.connect();
+  const api = createPaseoApi(connection);
+  const agent = await api.agents.create({
+    agentId: duplicateAgentId,
+    cwd: path.join(root, "workspace"),
+    config: {
+      provider: "mock/five-minute-stream",
+      options: { mockAssistantResponse: "Acknowledged." },
+    },
+    title: "Board sample",
+  });
+  assert.equal(agent.id, duplicateAgentId);
+  return { api, agent, env, home };
+}
+try {
+  await mkdir(path.join(root, "workspace"));
+  const left = await start("left");
+  const right = await start("right");
+  const pack = JSON.parse(
+    (
+      await exec("npm", [
+        "pack",
+        "--ignore-scripts",
+        "--json",
+        "--pack-destination",
+        root,
+      ])
+    ).stdout,
+  )[0];
+  const unpack = path.join(root, "install");
+  await mkdir(unpack);
+  await exec("tar", ["-xzf", path.join(root, pack.filename), "-C", unpack]);
+  await exec(
+    "paseo",
+    ["plugin", "add", path.join(unpack, "package"), "--json"],
+    { env: left.env, timeout: 40000 },
+  );
+  const list = JSON.parse(
+    (await exec("paseo", ["plugin", "ls", "--json"], { env: left.env })).stdout,
+  );
+  assert.ok(
+    list.some(
+      (p) => p.id === "multi-host-chat" && p.status === "running" && p.enabled,
+    ),
+  );
+  const apis = new Map([
+    ["left", left.api],
+    ["right", right.api],
+  ]);
+  const connect = (id) => {
+    assert.ok(apis.has(id));
+    return apis.get(id);
+  };
+  const marker = "Sample turn " + randomUUID();
+  const requestId = randomUUID();
+  const addressed = { hostId: "right", id: duplicateAgentId };
+  const submit = () =>
+    deliver(
+      connect,
+      addressed,
+      "mock",
+      true,
+      { text: marker, images: [] },
+      requestId,
+    );
+  await submit();
+  await right.agent.waitForFinish(20000);
+  await submit();
+  await right.agent.waitForFinish(20000);
+  const count = async (agent) => {
+    const history = await agent.timeline.refetch({
+      direction: "tail",
+      limit: 40,
+    });
+    assert.equal(history.error, null);
+    return history.entries.filter(
+      ({ item }) => item.type === "user_message" && item.text.includes(marker),
+    ).length;
+  };
+  assert.equal(
+    await count(right.agent),
+    1,
+    "An identical retry must have a single user message on the destination",
+  );
+  assert.equal(
+    await count(left.agent),
+    0,
+    "Matching session on the other host must remain untouched",
+  );
+  console.log(
+    "Packed plugin running. Two isolated daemons with matching agent IDs delivered one user message after two identical submissions.",
+  );
+} finally {
+  for (const client of clients) await client.close().catch(() => {});
+  for (const stop of stops.reverse()) await stop();
+  await rm(root, { recursive: true, force: true });
+}

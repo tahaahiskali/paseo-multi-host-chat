@@ -142,6 +142,91 @@ try {
   assert.equal(await page.locator("[data-chat]").count(), 1);
   await click("Back to board");
   assert.equal(await page.locator("[data-chat]").count(), 10);
+  // Disconnect a host that shares a session ID with an online host.
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  await field.fill("Keep this draft on Lab");
+  await page.evaluate(() => window.fixture.setHostOnline("lab", false));
+  await field.waitFor({ state: "detached" });
+  assert.equal(await page.locator('[data-chat="studio/chat-0"]').count(), 1);
+  await page.evaluate(() => window.fixture.setHostOnline("lab", true));
+  assert.equal(await field.inputValue(), "Keep this draft on Lab");
+  await click("Edit layout");
+  await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
+  await page.getByText(/Finish or discard/).waitFor();
+  assert.equal(await field.inputValue(), "Keep this draft on Lab");
+  await field.fill("");
+  // A pending Hide must reserve the empty draft until the revisioned write settles.
+  await page.evaluate(() => {
+    window.fixture.holdSave = true;
+    window.fixture.failSave = true;
+  });
+  await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
+  await page.waitForFunction(
+    () => typeof window.fixture.releaseSave === "function",
+  );
+  assert.equal(
+    await field.isDisabled(),
+    true,
+    "the composer must be locked during a pending Hide",
+  );
+  await page.evaluate(() => {
+    window.fixture.holdSave = false;
+    window.fixture.releaseSave();
+  });
+  await page.waitForFunction(
+    () => !document.querySelector('textarea[aria-label$="on Lab"]').disabled,
+  );
+  await page.evaluate(() => {
+    window.fixture.failSave = false;
+    window.fixture.hold = false;
+    window.fixture.failSend = true;
+  });
+  await field.fill("Retry on Lab");
+  await field.press("Shift+Enter");
+  assert.match(await field.inputValue(), /\n$/);
+  const countBefore = await page.evaluate(() => window.fixture.calls.length);
+  await field.evaluate((el) =>
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        key: "Enter",
+        isComposing: true,
+      }),
+    ),
+  );
+  assert.equal(
+    await page.evaluate(() => window.fixture.calls.length),
+    countBefore,
+  );
+  await field.press("Enter");
+  await page.getByText(/Delivery unconfirmed/).waitFor();
+  assert.match(await field.inputValue(), /Retry on Lab/);
+  await page.evaluate(() => {
+    window.fixture.failSend = false;
+  });
+  await field.press("Enter");
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label$="on Lab"]').value === "",
+  );
+  const attempts = await page.evaluate(() => window.fixture.calls.slice(-2));
+  assert.equal(attempts[0].options.messageId, attempts[1].options.messageId);
+  assert.ok(
+    attempts.every(
+      (a) =>
+        a.hostId === "lab" &&
+        a.agentId === "chat-0" &&
+        a.options.activeTurnBehavior === "queue",
+    ),
+  );
+  await page.evaluate(() => window.fixture.corruptSettings());
+  await click("Reset invalid layout");
+  await page
+    .getByText("Choose Add chat to open an existing conversation.")
+    .waitFor();
+  await click("Add chat");
+  await click("Lab");
+  await click("Select Session 0");
+  await field.waitFor();
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 } finally {

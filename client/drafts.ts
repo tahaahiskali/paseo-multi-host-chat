@@ -7,11 +7,12 @@ export const MAX_TEXT_LENGTH = 128 * 1024;
 export type Draft = Readonly<{
   text: string;
   images: readonly Attachment[];
-  busy?: "reading" | "sending";
+  busy?: "reading" | "sending" | "layout";
   error?: string;
   messageId?: string;
 }>;
 const empty: Draft = Object.freeze({ text: "", images: Object.freeze([]) });
+const changingLayout: Draft = Object.freeze({ ...empty, busy: "layout" });
 export type Delivery = "steer" | "queue";
 
 export function compactBehavior(
@@ -26,9 +27,12 @@ export class DraftStore {
   private entries = new Map<string, Draft>();
   private listeners = new Map<string, Set<() => void>>();
   private reserved = 0;
+  private detaching = new Set<string>();
 
   get(key: string): Draft {
-    return this.entries.get(key) ?? empty;
+    return this.detaching.has(key)
+      ? changingLayout
+      : (this.entries.get(key) ?? empty);
   }
 
   subscribe(key: string, listener: () => void) {
@@ -54,7 +58,12 @@ export class DraftStore {
 
   setText(key: string, text: string) {
     const draft = this.get(key);
-    if (draft.busy === "sending" || draft.text === text) return;
+    if (
+      draft.busy === "sending" ||
+      draft.busy === "layout" ||
+      draft.text === text
+    )
+      return;
     if (text.length > MAX_TEXT_LENGTH)
       throw new Error("Compact messages allow up to 128 Ki characters.");
     this.write(key, { ...draft, text, error: undefined, messageId: undefined });
@@ -78,6 +87,22 @@ export class DraftStore {
   canDetach(key: string) {
     const draft = this.get(key);
     return !draft.busy && !draft.text && draft.images.length === 0;
+  }
+
+  // A settings write can outlive the event that checked the draft was empty.
+  // Reserve its identity until Paseo accepts or refuses that layout revision.
+  async detach(key: string, save: () => Promise<boolean>): Promise<boolean> {
+    if (!this.canDetach(key)) return false;
+    this.detaching.add(key);
+    try {
+      this.listeners.get(key)?.forEach((listener) => listener());
+      const accepted = await save();
+      if (accepted) this.entries.delete(key);
+      return accepted;
+    } finally {
+      this.detaching.delete(key);
+      this.listeners.get(key)?.forEach((listener) => listener());
+    }
   }
 
   async paste(

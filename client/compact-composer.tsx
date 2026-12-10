@@ -130,7 +130,7 @@ export function CompactComposer({
           rows={1}
           value={draft.text}
           maxLength={MAX_TEXT_LENGTH}
-          disabled={draft.busy === "sending"}
+          disabled={draft.busy === "sending" || draft.busy === "layout"}
           onPaste={paste}
           onKeyDown={keyDown}
           onChange={(event) => {

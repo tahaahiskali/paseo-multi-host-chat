@@ -146,14 +146,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     (_, i) => visible.slice(i * columns, (i + 1) * columns),
   );
 
-  async function save(change: Partial<Board>) {
+  async function save(change: Partial<Board>, detachingKey?: string) {
     if (settings.status !== "ready" || settings.saving || saving.current) {
       setIssue("A layout change is pending. Try again in a moment.");
       return false;
     }
     saving.current = true;
     try {
-      if (await settings.save({ ...board, ...change }, settings.revision)) {
+      const persist = () =>
+        settings.save({ ...board, ...change }, settings.revision);
+      const accepted =
+        detachingKey === undefined
+          ? await persist()
+          : await store.detach(detachingKey, persist);
+      if (accepted) {
         setIssue("");
         return true;
       }
@@ -182,7 +188,13 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       return;
     try {
       const next = choosePanel(panels, picker, panel);
-      if (await save({ panels: next })) setPicker(null);
+      if (
+        await save(
+          { panels: next },
+          picker.kind === "replace" ? picker.key : undefined,
+        )
+      )
+        setPicker(null);
     } catch (err) {
       setIssue(err instanceof Error ? err.message : "Selection unavailable.");
     }
@@ -273,9 +285,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 disabled={busy}
                 action={() => {
                   if (detachable(key))
-                    void save({
-                      panels: panels.filter((p) => panelKey(p) !== key),
-                    });
+                    void save(
+                      {
+                        panels: panels.filter((p) => panelKey(p) !== key),
+                      },
+                      key,
+                    );
                 }}
               />
               <Button
@@ -409,6 +424,28 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       )}
       {(settings.status === "invalid" || settings.status === "error") && (
         <Text style={{ color: theme.colors.foreground }}>{settings.error}</Text>
+      )}
+      {settings.status === "invalid" && (
+        <Button
+          label="Reset invalid layout"
+          theme={theme}
+          disabled={settings.saving}
+          action={async () => {
+            try {
+              const accepted = await settings.reset();
+              if (!accepted) throw new Error();
+              setIssue("");
+              setPicker(null);
+              setEditing(false);
+              setExpanded("");
+              setWriting("");
+            } catch {
+              setIssue(
+                "Could not reset the saved layout. Reopen the board and try again.",
+              );
+            }
+          }}
+        />
       )}
       {rows.map((row, i) => (
         <View

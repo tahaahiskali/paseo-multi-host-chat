@@ -52,3 +52,45 @@ test("move respects bounds and leaves previous state untouched", () => {
   assert.deepEqual(movePanel([a, b], panelKey(a), 1), [b, a]);
   assert.deepEqual(movePanel([a, b], panelKey(a), -1), [a, b]);
 });
+
+test("five thousand seeded layout operations preserve identity, bounds and previous state", () => {
+  let seed = 11;
+  const random = (n) =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+  const pool = Array.from({ length: 36 }, (_, i) => ({
+    hostId: "host-" + (i % 3),
+    agentId: "chat-" + Math.floor(i / 3),
+  }));
+  let current = [];
+  const hits = [0, 0, 0, 0];
+  for (let i = 0; i < 5000; i++) {
+    const snapshot = structuredClone(current);
+    const before = current;
+    const pick = pool[random(pool.length)];
+    const ix = random(current.length || 1);
+    const op = Math.floor(random(1000) / 250);
+    hits[op]++;
+    if (
+      op === 0 &&
+      current.length < 10 &&
+      !current.some((x) => panelKey(x) === panelKey(pick))
+    ) {
+      current = choosePanel(current, { kind: "add" }, pick);
+    } else if (
+      op === 1 &&
+      current.length &&
+      !current.some((x) => panelKey(x) === panelKey(pick))
+    ) {
+      current = choosePanel(
+        current,
+        { kind: "replace", key: panelKey(current[ix]) },
+        pick,
+      );
+    } else if (op === 2 && current.length) {
+      current = movePanel(current, panelKey(current[ix]), random(2) ? 1 : -1);
+    } else if (op === 3) current = current.filter((_, index) => index !== ix);
+    assert.deepEqual(before, snapshot);
+    assert.ok(boardSchema.safeParse({ panels: current }).success);
+  }
+  assert.ok(hits.every((n) => n > 500));
+});

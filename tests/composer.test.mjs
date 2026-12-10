@@ -235,3 +235,58 @@ test("clipboard dimensions are read before decoding supported raster headers", a
     { width: 12, height: 5 },
   );
 });
+test("a detached panel releases its error-only entry after an accepted layout write", async () => {
+  const store = new DraftStore();
+  for (let i = 0; i < 25; i++) {
+    const key = String(i);
+    await store.paste(key, [{ size: 1 }], async () => {
+      throw Error("Incomplete image");
+    });
+    assert.equal(store.canDetach(key), true);
+    assert.ok(await store.detach(key, async () => true));
+    assert.equal(store.get(key).error, undefined);
+  }
+});
+test("a layout reservation covers typing, sending and paste and releases after a failed write", async () => {
+  const store = new DraftStore();
+  const gate = deferred();
+  const first = store.detach("a", () => gate.promise);
+  assert.equal(store.get("a").busy, "layout");
+  store.setText("a", "late");
+  let actions = 0;
+  await store.send("a", async () => {
+    actions++;
+  });
+  await store.paste("a", [{ size: 1 }], async (f) => {
+    actions++;
+    return attachment(f);
+  });
+  assert.equal(
+    await store.detach("a", async () => {
+      actions++;
+      return true;
+    }),
+    false,
+  );
+  assert.equal(actions, 0);
+  assert.equal(store.get("a").text, "");
+  store.setText("b", "other session");
+  gate.reject(Error("Write refused"));
+  await assert.rejects(first, /refused/);
+  store.setText("a", "available again");
+  assert.equal(store.get("a").text, "available again");
+  assert.equal(store.get("b").text, "other session");
+  assert.equal(await store.detach("a", async () => true), false);
+});
+test("edits made during a paste survive the attachment finishing", async () => {
+  const store = new DraftStore();
+  const gate = deferred();
+  const file = new Blob(["sample"], { type: "image/png" });
+  store.setText("left", "initial");
+  const paste = store.paste("left", [file], () => gate.promise);
+  store.setText("left", "new text");
+  gate.resolve(attachment(file));
+  await paste;
+  assert.equal(store.get("left").text, "new text");
+  assert.equal(store.get("left").images[0].file, file);
+});

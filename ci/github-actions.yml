@@ -19,4 +19,5 @@ jobs:
       - run: npm audit --audit-level=high
       - run: ./node_modules/.bin/playwright-core install --with-deps chromium
       - run: npm run test:browser
+      - run: npm exec --yes --package=@getpaseo/cli@0.20.3 -- npm run test:hosts
       - run: npm pack --dry-run --ignore-scripts

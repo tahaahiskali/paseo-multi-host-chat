@@ -5,7 +5,7 @@ import { ScrollView as NativeScrollView } from "react-native-web";
 
 export const ScrollView = NativeScrollView;
 export const defineSettings = (options) => options;
-const hosts = [
+let hosts = [
   { serverId: "studio", label: "Studio", status: "online" },
   { serverId: "lab", label: "Lab", status: "online" },
 ];
@@ -58,6 +58,19 @@ window.fixture = {
   renders: 0,
   hold: false,
   failSave: false,
+  failSend: false,
+  holdSave: false,
+  setHostOnline(id, online) {
+    hosts = hosts.map((host) =>
+      host.serverId === id
+        ? { ...host, status: online ? "online" : "offline" }
+        : host,
+    );
+    listeners.forEach((fn) => fn());
+  },
+  corruptSettings() {
+    replace({ panels: "invalid", columns: 2, mode: "compact" });
+  },
   resetPanels(n) {
     replace({
       ...current,
@@ -67,7 +80,11 @@ window.fixture = {
     });
   },
 };
-export const useHosts = () => hosts;
+const watch = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+export const useHosts = () => useSyncExternalStore(watch, () => hosts);
 export const useAgents = (query) =>
   agents
     .filter(
@@ -80,7 +97,7 @@ export function useAgent(ref, select = (x) => x) {
   const a = agents.find((a) => a.ref.key === ref.key);
   return a ? select(a) : null;
 }
-export function useSettings() {
+export function useSettings(definition) {
   const values = useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
@@ -89,12 +106,21 @@ export function useSettings() {
     () => current,
   );
   return {
-    status: "ready",
+    status: definition.schema.safeParse(values).success ? "ready" : "invalid",
+    error: "Invalid fixture settings",
+    reset: async () => {
+      replace(definition.schema.parse({}));
+      return true;
+    },
     values,
     revision: String(revision),
     saving: false,
     reload: async () => {},
     save: async (next, rev) => {
+      if (window.fixture.holdSave)
+        await new Promise((resolve) => {
+          window.fixture.releaseSave = resolve;
+        });
       if (window.fixture.failSave || rev !== String(revision)) return false;
       replace(next);
       return true;
@@ -106,6 +132,8 @@ export const getPaseoClient = (hostId) => ({
     ref: (agentId) => ({
       async send(text, options) {
         window.fixture.calls.push({ hostId, agentId, text, options });
+        if (window.fixture.failSend)
+          throw new Error("Connection closed before receipt");
         if (window.fixture.hold)
           await new Promise((resolve) => {
             window.fixture.release = resolve;

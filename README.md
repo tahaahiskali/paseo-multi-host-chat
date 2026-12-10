@@ -16,7 +16,7 @@ In Compact, Enter sends, Shift+Enter adds a line, and Cmd/Ctrl+Enter queues. Ant
 
 ## Data and limits
 
-The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings store the selected identifiers, columns and mode. Compact drafts stay in memory while the board is mounted. Native composers and compact composers have separate drafts. Use **Discard draft** in edit mode if you want to hide or reassign a card with an unfinished compact message.
+The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings store the selected identifiers, columns and mode. Compact drafts stay in memory while the board is mounted. If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Use **Discard draft** in edit mode if you want to hide or reassign a card with an unfinished compact message.
 
 Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. If delivery is uncertain, check the conversation before retrying.
 
@@ -42,6 +42,12 @@ The plugin has one client entry. Paseo supplies the React UI, agent connections 
 ### Browser checks
 
 Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser`. This test drives the real board components in Chromium with two simulated host connections. It pastes an image, holds a send while changing modes, checks the target and receipt, reloads a saved layout, and counts transcript render notifications during typing with one, six and ten cards.
+
+### Two-host integration check
+
+On Linux or macOS with the Paseo 0.20.3 CLI, run `npm run test:hosts`. The check builds the distribution archive and installs its contents on a temporary daemon. A second isolated daemon hosts a session with the same ID. The test sends the same message ID twice over the real SDK transport, then checks each daemon’s timeline. Both providers are Paseo’s built-in synthetic provider. Each daemon uses a separate Unix socket, a temporary data directory and disabled relay.
+
+The browser suite also covers disconnect and reconnect, keyboard composition, draft retention on uncertain delivery, recovery from invalid settings, and editing while a layout save is pending.
 
 ### Implementation
 
