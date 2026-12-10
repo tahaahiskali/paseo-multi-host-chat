@@ -1,0 +1,237 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DraftStore,
+  BOARD_IMAGE_BYTES,
+  compactBehavior,
+  MAX_TEXT_LENGTH,
+} from "../client/drafts.ts";
+import { deliver } from "../client/delivery.ts";
+import { inspectImage, MAX_IMAGE_BYTES } from "../client/images.ts";
+const target = { hostId: "second", id: "same" };
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WnkAAAAASUVORK5CYII=",
+  "base64",
+);
+const attachment = (file) => ({ file, preview: "thumbnail" });
+
+test("delivery uses the selected host and session, also with a matching ID on another host", async () => {
+  const calls = [];
+  const connect = (host) => ({
+    agents: {
+      ref: (id) => ({
+        send: (text, options) => calls.push([host, id, text, options]),
+      }),
+    },
+  });
+  await deliver(
+    connect,
+    target,
+    "codex",
+    false,
+    { text: "draft", images: [] },
+    "first-id",
+  );
+  assert.deepEqual(calls, [
+    [
+      "second",
+      "same",
+      "draft",
+      { activeTurnBehavior: "steer", images: [], messageId: "first-id" },
+    ],
+  ]);
+  await assert.rejects(
+    deliver(
+      () => {
+        throw Error("offline");
+      },
+      target,
+      "codex",
+      false,
+      { text: "draft", images: [] },
+      "second-id",
+    ),
+    /offline/,
+  );
+});
+test("queue and steer follow the documented keyboard policy", () => {
+  for (const provider of ["claude", "codex", "antigravity"])
+    assert.equal(compactBehavior(true, provider), "queue");
+  assert.equal(compactBehavior(false, "antigravity"), "queue");
+  assert.equal(compactBehavior(false, "claude"), "steer");
+});
+test("an in-flight send survives composer remount and preserves host isolation", async () => {
+  const store = new DraftStore();
+  const gate = deferred();
+  let count = 0;
+  store.setText("a", "one");
+  const run = store.send("a", () => {
+    count++;
+    return gate.promise;
+  });
+  const unsub = store.subscribe("a", () => {});
+  unsub();
+  const remounted = store.subscribe("a", () => {});
+  await store.send("a", () => {
+    count++;
+  });
+  assert.equal(store.get("a").busy, "sending");
+  store.setText("a", "overwritten");
+  store.discard("a");
+  assert.equal(store.get("a").text, "one");
+  store.setText("b", "two");
+  assert.equal(store.get("b").text, "two");
+  gate.resolve();
+  await run;
+  remounted();
+  assert.equal(count, 1);
+  assert.equal(store.get("a").text, "");
+});
+test("uncertain delivery retains draft and explicit retry identity until edited", async () => {
+  const store = new DraftStore(),
+    ids = [];
+  const fail = async (_, id) => {
+    ids.push(id);
+    throw Error("timeout");
+  };
+  store.setText("a", "one");
+  await store.send("a", fail);
+  assert.equal(store.get("a").text, "one");
+  assert.match(store.get("a").error, /unconfirmed/);
+  await store.send("a", fail);
+  assert.equal(ids[0], ids[1]);
+  store.setText("a", "two");
+  await store.send("a", fail);
+  assert.notEqual(ids[1], ids[2]);
+});
+test("draft notifications are local to one session on a ten-panel board", () => {
+  const s = new DraftStore(),
+    visits = Array(10).fill(0);
+  visits.forEach((_, i) => s.subscribe(String(i), () => visits[i]++));
+  for (let i = 0; i < 100; i++) s.setText("4", String(i));
+  assert.equal(visits[4], 100);
+  assert.equal(
+    visits.reduce((a, b) => a + b),
+    100,
+  );
+  assert.throws(() => s.setText("4", "x".repeat(MAX_TEXT_LENGTH + 1)), /128/);
+});
+test("concurrent paste reserves board-wide capacity and releases it on error", async () => {
+  const s = new DraftStore(),
+    gate = deferred();
+  const big = { size: MAX_IMAGE_BYTES };
+  const waiting = s.paste("a", [big, big], () => gate.promise);
+  assert.equal(MAX_IMAGE_BYTES * 2, BOARD_IMAGE_BYTES);
+  await assert.rejects(s.paste("b", [{ size: 1 }], attachment), /16 MiB/);
+  assert.equal(s.canDetach("a"), false);
+  let sends = 0;
+  await s.send("a", () => {
+    sends++;
+  });
+  assert.equal(sends, 0);
+  gate.reject(Error("bad image"));
+  await waiting;
+  assert.equal(s.get("a").busy, undefined);
+  await s.paste("b", [big], attachment);
+  assert.equal(s.get("b").images.length, 1);
+  assert.equal(s.canDetach("b"), false);
+  s.removeImage("b", 0);
+  assert.equal(s.canDetach("b"), true);
+});
+test("image count and byte limits reject before preview creation", async () => {
+  const s = new DraftStore();
+  let renders = 0;
+  const preview = async (f) => {
+    renders++;
+    return attachment(f);
+  };
+  await assert.rejects(
+    s.paste("a", Array(5).fill({ size: 10 }), preview),
+    /four/,
+  );
+  await assert.rejects(
+    s.paste("a", [{ size: MAX_IMAGE_BYTES + 1 }], preview),
+    /8 MiB/,
+  );
+  assert.equal(renders, 0);
+});
+test("bounded header checks identify valid PNG and reject oversized or mismatched images", async () => {
+  assert.deepEqual(await inspectImage(new Blob([png], { type: "image/png" })), {
+    width: 1,
+    height: 1,
+  });
+  const huge = Buffer.from(png);
+  huge.writeUInt32BE(20000, 16);
+  await assert.rejects(
+    inspectImage(new Blob([huge], { type: "image/png" })),
+    /display limit/,
+  );
+  await assert.rejects(
+    inspectImage(new Blob([png], { type: "image/jpeg" })),
+    /dimensions/,
+  );
+  await assert.rejects(
+    inspectImage(new Blob([png], { type: "image/svg+xml" })),
+    /PNG/,
+  );
+});
+test("invalid image batches commit atomically and preserve earlier attachments", async () => {
+  const store = new DraftStore();
+  const existing = new Blob(["ok"], { type: "image/png" });
+  await store.paste("p", [existing], attachment);
+  await store.paste(
+    "p",
+    [existing, existing],
+    (() => {
+      let n = 0;
+      return async (f) => {
+        if (++n === 2) throw Error("Incomplete batch");
+        return attachment(f);
+      };
+    })(),
+  );
+  assert.equal(store.get("p").images.length, 1);
+  assert.equal(store.get("p").busy, undefined);
+  assert.match(store.get("p").error, /Incomplete/);
+});
+test("a retained draft budget releases capacity after explicit discard", () => {
+  const store = new DraftStore();
+  for (let i = 0; i < 20; i++) store.setText(String(i), "draft");
+  assert.throws(() => store.setText("new", "x"), /Discard/);
+  store.discard("0");
+  store.setText("new", "x");
+  assert.equal(store.get("new").text, "x");
+});
+test("clipboard dimensions are read before decoding supported raster headers", async () => {
+  const gif = Buffer.alloc(10);
+  gif.write("GIF89a");
+  gif.writeUInt16LE(12, 6);
+  gif.writeUInt16LE(5, 8);
+  assert.deepEqual(await inspectImage(new Blob([gif], { type: "image/gif" })), {
+    width: 12,
+    height: 5,
+  });
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, 0, 5, 0, 12, 0]);
+  assert.deepEqual(
+    await inspectImage(new Blob([jpeg], { type: "image/jpeg" })),
+    { width: 12, height: 5 },
+  );
+  const webp = Buffer.alloc(30);
+  webp.write("RIFF");
+  webp.write("WEBP", 8);
+  webp.write("VP8X", 12);
+  webp.writeUIntLE(11, 24, 3);
+  webp.writeUIntLE(4, 27, 3);
+  assert.deepEqual(
+    await inspectImage(new Blob([webp], { type: "image/webp" })),
+    { width: 12, height: 5 },
+  );
+});

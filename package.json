@@ -1,0 +1,39 @@
+{
+  "name": "paseo-multi-host-chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "View and compose in existing conversations across connected Paseo hosts.",
+  "files": [
+    "paseo-plugin.json",
+    "index.client.tsx",
+    "client/",
+    "OVERVIEW.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm test",
+    "test:browser": "node tests/browser/check.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.20.3",
+    "@types/react": "~19.2.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-web": "0.21.2",
+    "typescript": "~5.9.3",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "zod": "$zod",
+    "ws": "^8.23.0",
+    "i18next": "^26.3.4"
+  }
+}
