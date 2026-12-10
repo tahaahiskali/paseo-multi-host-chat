@@ -2,7 +2,9 @@
 
 Open conversations from several connected Paseo hosts in one desktop window. Each card shows the existing agent's live chat and keeps its host and session identity when the board changes.
 
-![Four sample conversations across the Studio and Lab hosts in Compact mode](assets/board-en.png)
+![Two connected Paseo hosts with separate drafts and an image attachment in Compact mode](assets/board-active-en.png)
+
+[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.1.1/board-demo-en.mp4).
 
 ## Using the board
 
@@ -20,14 +22,14 @@ In Compact, Enter sends, Shift+Enter adds a line, and Cmd/Ctrl+Enter queues. Ant
 
 The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings store the selected identifiers, columns and mode. Compact drafts stay in memory while the board is mounted. If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Use **Discard draft** in edit mode if you want to hide or reassign a card with an unfinished compact message.
 
-Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. If delivery is uncertain, check the conversation before retrying.
+Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
 
 ## Installation and development
 
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.1.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.1.1
 ```
 
 Use Node.js 22.13 or later to run the local checks.

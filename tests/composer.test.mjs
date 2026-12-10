@@ -35,10 +35,8 @@ test("delivery uses the selected host and session, also with a matching ID on an
   await deliver(
     connect,
     target,
-    "codex",
-    false,
     { text: "draft", images: [] },
-    "first-id",
+    { messageId: "first-id", activeTurnBehavior: "steer" },
   );
   assert.deepEqual(calls, [
     [
@@ -54,10 +52,8 @@ test("delivery uses the selected host and session, also with a matching ID on an
         throw Error("offline");
       },
       target,
-      "codex",
-      false,
       { text: "draft", images: [] },
-      "second-id",
+      { messageId: "second-id", activeTurnBehavior: "steer" },
     ),
     /offline/,
   );
@@ -73,14 +69,14 @@ test("an in-flight send survives composer remount and preserves host isolation",
   const gate = deferred();
   let count = 0;
   store.setText("a", "one");
-  const run = store.send("a", () => {
+  const run = store.send("a", "steer", () => {
     count++;
     return gate.promise;
   });
   const unsub = store.subscribe("a", () => {});
   unsub();
   const remounted = store.subscribe("a", () => {});
-  await store.send("a", () => {
+  await store.send("a", "steer", () => {
     count++;
   });
   assert.equal(store.get("a").busy, "sending");
@@ -95,23 +91,30 @@ test("an in-flight send survives composer remount and preserves host isolation",
   assert.equal(count, 1);
   assert.equal(store.get("a").text, "");
 });
-test("uncertain delivery retains draft and explicit retry identity until edited", async () => {
-  const store = new DraftStore(),
-    ids = [];
-  const fail = async (_, id) => {
-    ids.push(id);
-    throw Error("timeout");
-  };
-  store.setText("a", "one");
-  await store.send("a", fail);
-  assert.equal(store.get("a").text, "one");
-  assert.match(store.get("a").error, /unconfirmed/);
-  await store.send("a", fail);
-  assert.equal(ids[0], ids[1]);
-  store.setText("a", "two");
-  await store.send("a", fail);
-  assert.notEqual(ids[1], ids[2]);
-});
+for (const [original, retry] of [
+  ["queue", "steer"],
+  ["steer", "queue"],
+]) {
+  test(`a ${original} draft retried as ${retry} retains the original request until edited`, async () => {
+    const store = new DraftStore();
+    const attempts = [];
+    const fail = async (_, attempt) => {
+      attempts.push(attempt);
+      throw Error("timeout");
+    };
+    store.setText("a", "one");
+    await store.send("a", original, fail);
+    assert.equal(store.get("a").text, "one");
+    assert.match(store.get("a").error, /unconfirmed/);
+    await store.send("a", retry, fail);
+    assert.deepEqual(attempts[0], attempts[1]);
+    assert.equal(attempts[1].activeTurnBehavior, original);
+    store.setText("a", "two");
+    await store.send("a", retry, fail);
+    assert.notEqual(attempts[1].messageId, attempts[2].messageId);
+    assert.equal(attempts[2].activeTurnBehavior, retry);
+  });
+}
 test("draft notifications are local to one session on a ten-panel board", () => {
   const s = new DraftStore(),
     visits = Array(10).fill(0);
@@ -133,7 +136,7 @@ test("concurrent paste reserves board-wide capacity and releases it on error", a
   await assert.rejects(s.paste("b", [{ size: 1 }], attachment), /16 MiB/);
   assert.equal(s.canDetach("a"), false);
   let sends = 0;
-  await s.send("a", () => {
+  await s.send("a", "steer", () => {
     sends++;
   });
   assert.equal(sends, 0);
@@ -254,7 +257,7 @@ test("a layout reservation covers typing, sending and paste and releases after a
   assert.equal(store.get("a").busy, "layout");
   store.setText("a", "late");
   let actions = 0;
-  await store.send("a", async () => {
+  await store.send("a", "steer", async () => {
     actions++;
   });
   await store.paste("a", [{ size: 1 }], async (f) => {
@@ -329,15 +332,13 @@ test("an unreadable attachment fails before connecting and remains removable", a
   await store.paste("p", [file], attachment);
   let contacted = false;
   // Node has no browser FileReader. Encoding fails before the transport opens.
-  await store.send("p", (draft, id) =>
+  await store.send("p", "steer", (draft, id) =>
     deliver(
       () => {
         contacted = true;
         throw Error();
       },
       target,
-      "codex",
-      false,
       draft,
       id,
     ),

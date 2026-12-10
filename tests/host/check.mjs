@@ -149,8 +149,8 @@ try {
 
   const marker = "Sample turn " + randomUUID();
   const hosts = new Map([
-    ["studio", left],
-    ["lab", right],
+    ["studio", right],
+    ["lab", left],
   ]);
   const receipts = [];
   await withBoardPage(async (page, url) => {
@@ -164,7 +164,10 @@ try {
         assert.ok(host, "Unknown test host");
         assert.equal(agentId, duplicateAgentId);
         await host.api.agents.ref(agentId).send(text, options);
-        receipts.push(options.messageId);
+        receipts.push({
+          id: options.messageId,
+          mode: options.activeTurnBehavior,
+        });
         if (receipts.length === 1)
           throw Error("Receipt lost after host accepted message");
       },
@@ -172,20 +175,22 @@ try {
     await page.goto(url);
     await page.evaluate(() => window.fixture.resetPanels(2));
     const field = page.getByRole("textbox", {
-      name: "Compact message: Session 0 on Lab",
+      name: "Compact message: Session 0 on Studio",
     });
     await field.fill(marker);
-    await field.press("Enter");
+    await field.press("Control+Enter");
     await page.getByText(/Delivery unconfirmed/).waitFor();
     assert.equal(await field.inputValue(), marker);
     await right.agent.waitForFinish(20000);
     await field.press("Enter");
     await page.waitForFunction(
       () =>
-        document.querySelector('textarea[aria-label$="on Lab"]').value === "",
+        document.querySelector('textarea[aria-label$="on Studio"]').value ===
+        "",
     );
     assert.equal(receipts.length, 2);
-    assert.equal(receipts[0], receipts[1]);
+    assert.deepEqual(receipts[0], receipts[1]);
+    assert.equal(receipts[1].mode, "queue");
     await right.agent.waitForFinish(20000);
   });
   const count = async (agent) => {

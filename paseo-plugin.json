@@ -6,6 +6,8 @@
     "paseo": ">=0.20.3"
   },
   "media": [
+    "assets/board-active-en.png",
+    "assets/board-demo-en.mp4",
     "assets/board-en.png"
   ]
 }

@@ -10,7 +10,7 @@ import {
 import { View, Text } from "react-native";
 import { getPaseoClient, type AgentRef } from "@getpaseo/plugin/client";
 import { prepareAttachment } from "./images";
-import { DraftStore, MAX_TEXT_LENGTH } from "./drafts";
+import { compactBehavior, DraftStore, MAX_TEXT_LENGTH } from "./drafts";
 import { deliver } from "./delivery";
 import { panelKey } from "./layout";
 import { Button, type Theme } from "./controls";
@@ -82,8 +82,11 @@ export function CompactComposer({
   async function send(modifier: boolean) {
     setIssue("");
     try {
-      await store.send(key, (submitted, id) =>
-        deliver(getPaseoClient, agent, provider, modifier, submitted, id),
+      await store.send(
+        key,
+        compactBehavior(modifier, provider),
+        (submitted, attempt) =>
+          deliver(getPaseoClient, agent, submitted, attempt),
       );
     } catch {
       setIssue(

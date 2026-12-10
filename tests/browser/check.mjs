@@ -198,6 +198,21 @@ await withBoardPage(async (page, url) => {
   await page.getByRole("button", { name: /Discard hidden drafts/ }).click();
   await page.evaluate(() => window.fixture.resetPanels(2));
   assert.equal(await field.inputValue(), "");
+  await page.evaluate(() =>
+    Object.defineProperty(crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+    }),
+  );
+  await field.fill("Retain this draft");
+  const callsBefore = await page.evaluate(() => window.fixture.calls.length);
+  await field.press("Enter");
+  await page.getByText(/Compact sending requires HTTPS or localhost/).waitFor();
+  assert.equal(await field.inputValue(), "Retain this draft");
+  assert.equal(
+    await page.evaluate(() => window.fixture.calls.length),
+    callsBefore,
+  );
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

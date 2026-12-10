@@ -4,18 +4,21 @@ const MAX_FILES = 4;
 export const BOARD_IMAGE_BYTES = 16 * 1024 * 1024;
 const MAX_DRAFTS = 20;
 export const MAX_TEXT_LENGTH = 128 * 1024;
+export type Delivery = "steer" | "queue";
+export type SendAttempt = Readonly<{
+  messageId: string;
+  activeTurnBehavior: Delivery;
+}>;
 export type Draft = Readonly<{
   text: string;
   images: readonly Attachment[];
   busy?: "reading" | "sending" | "layout";
   error?: string;
-  messageId?: string;
+  attempt?: SendAttempt;
 }>;
 const empty: Draft = Object.freeze({ text: "", images: Object.freeze([]) });
 const changingLayout: Draft = Object.freeze({ ...empty, busy: "layout" });
 export class AttachmentReadError extends Error {}
-
-export type Delivery = "steer" | "queue";
 
 export function compactBehavior(
   modifier: boolean,
@@ -85,7 +88,7 @@ export class DraftStore {
       return;
     if (text.length > MAX_TEXT_LENGTH)
       throw new Error("Compact messages allow up to 128 Ki characters.");
-    this.write(key, { ...draft, text, error: undefined, messageId: undefined });
+    this.write(key, { ...draft, text, error: undefined, attempt: undefined });
   }
 
   removeImage(key: string, index: number) {
@@ -95,7 +98,7 @@ export class DraftStore {
       ...draft,
       images: draft.images.filter((_, i) => i !== index),
       error: undefined,
-      messageId: undefined,
+      attempt: undefined,
     });
   }
 
@@ -157,7 +160,7 @@ export class DraftStore {
         ...current,
         images: [...current.images, ...images],
         busy: undefined,
-        messageId: undefined,
+        attempt: undefined,
       });
     } catch (error) {
       this.write(key, {
@@ -172,24 +175,37 @@ export class DraftStore {
 
   async send(
     key: string,
-    deliver: (draft: Draft, id: string) => Promise<void>,
+    behavior: Delivery,
+    deliver: (draft: Draft, attempt: SendAttempt) => Promise<void>,
   ) {
     const draft = this.get(key);
     if (draft.busy || (!draft.text.trim() && !draft.images.length)) return;
-    const id = draft.messageId ?? globalThis.crypto.randomUUID();
+    if (!draft.attempt && typeof globalThis.crypto?.randomUUID !== "function") {
+      this.write(key, {
+        ...draft,
+        error:
+          "Compact sending requires HTTPS or localhost. Your draft is still here.",
+      });
+      return;
+    }
+    // Paseo checks delivery options as well as content when deduplicating a request.
+    const attempt = draft.attempt ?? {
+      messageId: globalThis.crypto.randomUUID(),
+      activeTurnBehavior: behavior,
+    };
     this.write(key, {
       ...draft,
       busy: "sending",
-      messageId: id,
+      attempt,
       error: undefined,
     });
     try {
-      await deliver(draft, id);
+      await deliver(draft, attempt);
       this.write(key, empty);
     } catch (error) {
       this.write(key, {
         ...draft,
-        messageId: id,
+        attempt: error instanceof AttachmentReadError ? draft.attempt : attempt,
         error:
           error instanceof AttachmentReadError
             ? error.message

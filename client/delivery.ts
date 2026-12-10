@@ -1,12 +1,10 @@
 import type { AgentRef } from "@getpaseo/plugin/client";
-import { AttachmentReadError, compactBehavior } from "./drafts.ts";
+import { AttachmentReadError } from "./drafts.ts";
 import { encodeImage } from "./images.ts";
-import type { Draft } from "./drafts.ts";
+import type { Draft, SendAttempt } from "./drafts.ts";
 
-type SendArgs = {
-  activeTurnBehavior: "queue" | "steer";
+type SendArgs = SendAttempt & {
   images: { data: string; mimeType: string }[];
-  messageId: string;
 };
 type HostClient = {
   agents: {
@@ -17,10 +15,8 @@ type HostClient = {
 export async function deliver(
   connect: (hostId: string) => HostClient,
   agent: Pick<AgentRef, "hostId" | "id">,
-  provider: string,
-  modifier: boolean,
   draft: Draft,
-  messageId: string,
+  attempt: SendAttempt,
 ) {
   const images = await Promise.all(draft.images.map(encodeImage)).catch(() => {
     throw new AttachmentReadError(
@@ -30,8 +26,7 @@ export async function deliver(
   await connect(agent.hostId)
     .agents.ref(agent.id)
     .send(draft.text, {
-      activeTurnBehavior: compactBehavior(modifier, provider),
+      ...attempt,
       images,
-      messageId,
     });
 }
