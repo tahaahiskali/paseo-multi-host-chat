@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   baseProviderId,
   buildToolbarUsageChips,
+  usageKey,
   compactWindowTag,
   findProviderUsage,
   formatBalance,
@@ -433,7 +434,7 @@ test("enabled provider filtering hides unenabled cursor by default and honors ov
   // Board scope shows only active board providers unless explicitly overridden.
   const boardOnly = buildToolbarUsageChips(hostList, {
     scope: "board",
-    activeProviders: new Set(["codex"]),
+    activeProviders: new Set([usageKey("h1", "codex")]),
     overrides: {},
   });
   assert.deepEqual(
@@ -452,4 +453,59 @@ test("enabled provider filtering hides unenabled cursor by default and honors ov
   assert.equal(byId.claude.visibleInToolbar, false);
   assert.equal(byId.claude.overridden, true);
   assert.equal(byId.codex.visibleInToolbar, true);
+});
+
+test("board-only summaries ignore another host with the same provider", () => {
+  const hosts = ["studio", "lab"].map((serverId, i) => ({
+    serverId,
+    label: serverId,
+    state: {
+      enabledProviders: ["codex"],
+      providers: [
+        normalizeProviderUsage({
+          providerId: "codex",
+          displayName: "Codex",
+          status: "available",
+          windows: [
+            {
+              id: "weekly",
+              label: "Week",
+              remainingPct: i ? 3 : 81,
+              summary: true,
+            },
+          ],
+        }),
+      ],
+    },
+  }));
+  const options = {
+    scope: "board",
+    activeProviders: new Set([usageKey("studio", "codex")]),
+  };
+  const [chip] = buildToolbarUsageChips(hosts, options);
+  assert.equal(chip.hostId, "studio");
+  assert.equal(chip.remainingPct, 81);
+  assert.equal(buildToolbarUsageChips(hosts)[0].remainingPct, 3);
+  assert.equal(
+    listUsageProviderFilters([hosts[1]], options)[0].visibleInToolbar,
+    false,
+  );
+});
+
+test("an empty provider inventory clears previous enabled entries", async () => {
+  const store = new UsageStore();
+  let available = true;
+  const connect = () => ({
+    providers: {
+      listAvailable: async () => ({
+        providers: [{ provider: "codex", available }],
+      }),
+      listUsage: async () => ({ providers: [] }),
+    },
+  });
+  await store.refreshHost("h", connect);
+  assert.deepEqual(store.getHost("h").enabledProviders, ["codex"]);
+  available = false;
+  await store.refreshHost("h", connect, { force: true });
+  assert.deepEqual(store.getHost("h").enabledProviders, []);
 });

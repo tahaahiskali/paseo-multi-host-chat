@@ -59,7 +59,7 @@ import {
   type Theme,
 } from "./controls";
 import { CompactComposer } from "./compact-composer";
-import { DraftStore } from "./drafts";
+import { DraftStore, hasAttachments } from "./drafts";
 import { PromptHistoryStore } from "./history";
 import { Picker } from "./picker";
 import { UsageStore } from "./usage";
@@ -167,7 +167,7 @@ function CardDiscardDraftButton({
     (notify) => store.subscribe(draftKey, notify),
     () => {
       const d = store.get(draftKey);
-      return Boolean(d.text.trim()) || d.images.length > 0;
+      return Boolean(d.text.trim()) || hasAttachments(d);
     },
     () => false,
   );
@@ -428,6 +428,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     !focus && board.arrangement !== "grid"
       ? partitionTallLayout(visible, board.arrangement, board.columns)
       : null;
+  const minRowHeight =
+    (editing ? 128 : 94) + Math.round(workspace.fontScale * 0.72);
   const rows = tallSplit ? [] : partitionBoardRows(visible, board.columns);
 
   useEffect(() => {
@@ -687,26 +689,30 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               action={() => void handleSwapPanels(selectedMoveKey, key)}
             />
           )}
-          <Button
-            label="←"
-            accessibilityLabel="Move earlier"
-            theme={theme}
-            disabled={busy || index === 0}
-            action={() => {
-              clearDragState();
-              void saveBoard({ panels: movePanel(panels, key, -1) });
-            }}
-          />
-          <Button
-            label="→"
-            accessibilityLabel="Move later"
-            theme={theme}
-            disabled={busy || index === panels.length - 1}
-            action={() => {
-              clearDragState();
-              void saveBoard({ panels: movePanel(panels, key, 1) });
-            }}
-          />
+          {!selectedMoveKey && (
+            <>
+              <Button
+                label="←"
+                accessibilityLabel="Move earlier"
+                theme={theme}
+                disabled={busy || index === 0}
+                action={() => {
+                  clearDragState();
+                  void saveBoard({ panels: movePanel(panels, key, -1) });
+                }}
+              />
+              <Button
+                label="→"
+                accessibilityLabel="Move later"
+                theme={theme}
+                disabled={busy || index === panels.length - 1}
+                action={() => {
+                  clearDragState();
+                  void saveBoard({ panels: movePanel(panels, key, 1) });
+                }}
+              />
+            </>
+          )}
           <Button
             label="Change"
             theme={theme}
@@ -825,6 +831,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             outlineOffset: -2,
             borderRadius: 7,
             overflow: "hidden",
+            containerType: "size",
             backgroundColor: colors.surface0,
             opacity: isDragging ? 0.6 : 1,
           }}
@@ -833,6 +840,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             style={{
               flexDirection: "row",
               alignItems: "center",
+              flexWrap: editing ? "wrap" : "nowrap",
               gap: 5,
               paddingHorizontal: 8,
               paddingVertical: 4,
@@ -890,7 +898,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               }}
               style={{
                 display: "flex",
-                flex: 1,
+                flex: editing ? "1 1 130px" : 1,
                 minWidth: 0,
                 flexDirection: "row",
                 alignItems: "center",
@@ -919,7 +927,21 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               )}
               {identityNode}
             </div>
-            {headerActions}
+            {editing ? (
+              <div
+                style={{
+                  display: "flex",
+                  gap: 4,
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  flexWrap: "wrap",
+                }}
+              >
+                {headerActions}
+              </div>
+            ) : (
+              headerActions
+            )}
           </View>
           {chatBody}
         </div>
@@ -1269,57 +1291,85 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           />
         </View>
       )}
-      {tallSplit ? (
-        <View
-          testID="mhc-tall-layout"
-          style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
-        >
-          {tallSplit.side === "left" && (
+      {panels.length > 0 && (
+        <View style={{ flex: 1, gap: 6, minHeight: 0, overflow: "scroll" }}>
+          {tallSplit ? (
             <View
-              testID="mhc-tall-pane"
-              style={{ flex: tallSplit.primaryFlex, minWidth: 0, minHeight: 0 }}
+              testID="mhc-tall-layout"
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                minHeight:
+                  tallSplit.secondaryRows.length * (minRowHeight + 6) - 6,
+                gap: 6,
+              }}
             >
-              {card(tallSplit.primary)}
+              {tallSplit.side === "left" && (
+                <View
+                  testID="mhc-tall-pane"
+                  style={{
+                    flex: tallSplit.primaryFlex,
+                    minWidth: 0,
+                    minHeight: 0,
+                  }}
+                >
+                  {card(tallSplit.primary)}
+                </View>
+              )}
+              <View
+                testID="mhc-stack-pane"
+                style={{
+                  flex: tallSplit.secondaryFlex,
+                  minWidth: 0,
+                  minHeight: 0,
+                  gap: 6,
+                }}
+              >
+                {tallSplit.secondaryRows.map((row, i) => (
+                  <View
+                    key={i}
+                    testID="mhc-row"
+                    style={{
+                      flex: 1,
+                      flexDirection: "row",
+                      minHeight: 0,
+                      gap: 6,
+                    }}
+                  >
+                    {row.map(card)}
+                  </View>
+                ))}
+              </View>
+              {tallSplit.side === "right" && (
+                <View
+                  testID="mhc-tall-pane"
+                  style={{
+                    flex: tallSplit.primaryFlex,
+                    minWidth: 0,
+                    minHeight: 0,
+                  }}
+                >
+                  {card(tallSplit.primary)}
+                </View>
+              )}
             </View>
-          )}
-          <View
-            testID="mhc-stack-pane"
-            style={{
-              flex: tallSplit.secondaryFlex,
-              minWidth: 0,
-              minHeight: 0,
-              gap: 6,
-            }}
-          >
-            {tallSplit.secondaryRows.map((row, i) => (
+          ) : (
+            rows.map((row, i) => (
               <View
                 key={i}
                 testID="mhc-row"
-                style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
+                style={{
+                  flex: 1,
+                  flexDirection: "row",
+                  minHeight: minRowHeight,
+                  gap: 6,
+                }}
               >
                 {row.map(card)}
               </View>
-            ))}
-          </View>
-          {tallSplit.side === "right" && (
-            <View
-              testID="mhc-tall-pane"
-              style={{ flex: tallSplit.primaryFlex, minWidth: 0, minHeight: 0 }}
-            >
-              {card(tallSplit.primary)}
-            </View>
+            ))
           )}
         </View>
-      ) : (
-        rows.map((row, i) => (
-          <View
-            key={i}
-            testID="mhc-row"
-            style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
-          >
-            {row.map(card)}
-          </View>
-        ))
       )}
       {!panels.length && settings.status === "ready" && (
         <Text style={{ color: colors.foregroundMuted, padding: 12 }}>

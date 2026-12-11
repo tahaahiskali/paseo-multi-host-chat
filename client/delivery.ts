@@ -4,6 +4,7 @@ import { encodeImage } from "./images.ts";
 import type { Draft, SendAttempt } from "./drafts.ts";
 
 type SendArgs = SendAttempt & {
+  attachments?: Draft["attachments"];
   images: { data: string; mimeType: string }[];
 };
 type HostClient = {
@@ -27,6 +28,7 @@ export async function deliver(
     .agents.ref(agent.id)
     .send(draft.text, {
       ...attempt,
+      ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
       images,
     });
 }

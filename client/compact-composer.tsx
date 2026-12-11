@@ -15,7 +15,12 @@ import {
   prepareAttachment,
   readClipboardApiImages,
 } from "./images";
-import { compactBehavior, DraftStore, MAX_TEXT_LENGTH } from "./drafts";
+import {
+  compactBehavior,
+  DraftStore,
+  hasAttachments,
+  MAX_TEXT_LENGTH,
+} from "./drafts";
 import { deliver } from "./delivery";
 import {
   INITIAL_HISTORY_NAV,
@@ -62,6 +67,21 @@ export function CompactComposer({
   );
   const snapshot = useCallback(() => store.get(key), [store, key]);
   const draft = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const historyNavRef = useRef<HistoryNavState>(INITIAL_HISTORY_NAV);
+  // Browsing history is a preview. Only an edit or an explicit send commits
+  // the recalled text, so returning to the draft retains its receipt identity.
+  const [preview, setPreview] = useState<{
+    base: typeof draft;
+    text: string;
+  } | null>(null);
+  const recalled = preview?.base === draft ? preview.text : undefined;
+  const displayText = recalled ?? draft.text;
+  useEffect(() => {
+    if (preview && preview.base !== draft) {
+      historyNavRef.current = INITIAL_HISTORY_NAV;
+      setPreview(null);
+    }
+  }, [draft, preview]);
   const status = useAgent(agent, (a) => a.status);
   const isRunning = status === "running";
   const [issue, setIssue] = useState("");
@@ -73,7 +93,6 @@ export function CompactComposer({
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const historyNavRef = useRef<HistoryNavState>(INITIAL_HISTORY_NAV);
   const stoppingRef = useRef(false);
   const isRunningRef = useRef(isRunning);
   isRunningRef.current = isRunning;
@@ -102,6 +121,7 @@ export function CompactComposer({
   useEffect(() => {
     setQueue(EMPTY_QUEUE_VIEW);
     historyNavRef.current = INITIAL_HISTORY_NAV;
+    setPreview(null);
     return subscribeAgentQueue(
       getPaseoClient,
       agent.hostId,
@@ -118,19 +138,28 @@ export function CompactComposer({
         Math.min(maxFieldHeight, Math.max(minFieldHeight, field.scrollHeight)) +
         "px";
     }
-  }, [draft.text, minFieldHeight, maxFieldHeight]);
+  }, [displayText, minFieldHeight, maxFieldHeight]);
 
   const attachFiles = useCallback(
     async (files: readonly File[]) => {
       if (!files.length) return;
       setIssue("");
       try {
+        if (
+          recalled !== undefined &&
+          historyNavRef.current.index !== -1 &&
+          store.get(key) === preview?.base
+        ) {
+          store.setText(key, recalled);
+          historyNavRef.current = INITIAL_HISTORY_NAV;
+          setPreview(null);
+        }
         await store.paste(key, files, prepareAttachment);
       } catch (error) {
         setIssue(error instanceof Error ? error.message : "Paste failed.");
       }
     },
-    [key, store],
+    [key, store, recalled, preview],
   );
 
   const handleNativePaste = useCallback(
@@ -143,7 +172,9 @@ export function CompactComposer({
         // Some WebView / Electron environments strip image blobs from ClipboardEvent.clipboardData
         // while keeping them readable via navigator.clipboard.read().
         if (!text) {
+          const beforeRead = store.get(key);
           const fromApi = await readClipboardApiImages();
+          if (input.current !== field || store.get(key) !== beforeRead) return;
           if (fromApi.length) {
             await attachFiles(fromApi);
           }
@@ -160,6 +191,7 @@ export function CompactComposer({
             text +
             field.value.slice(field.selectionEnd),
         );
+        setPreview(null);
         const caret = start + text.length;
         requestAnimationFrame(() => {
           if (field === document.activeElement)
@@ -188,7 +220,11 @@ export function CompactComposer({
         event.preventDefault();
         event.stopImmediatePropagation();
       }
-      void pasteRef.current(field, files, text);
+      void pasteRef
+        .current(field, files, text)
+        .catch((error) =>
+          setIssue(error instanceof Error ? error.message : "Paste failed."),
+        );
     };
     window.addEventListener("paste", onNativePaste, { capture: true });
     return () =>
@@ -230,26 +266,34 @@ export function CompactComposer({
     async (modifier: boolean) => {
       setIssue("");
       setNotice("");
-      const before = store.get(key);
-      const hadContent =
-        Boolean(before.text.trim()) || before.images.length > 0;
-      if (!hadContent) return;
-      const hasImages = before.images.length > 0;
-      const behavior = compactBehavior(modifier, hasImages);
-      const sentText = before.text;
+      if (store.get(key).busy) return;
       try {
+        if (recalled !== undefined) {
+          store.setText(key, recalled);
+          setPreview(null);
+          historyNavRef.current = INITIAL_HISTORY_NAV;
+        }
+        const before = store.get(key);
+        if (!before.text.trim() && !hasAttachments(before)) return;
+        const behavior =
+          before.attempt?.activeTurnBehavior ??
+          compactBehavior(modifier, hasAttachments(before));
+        const sentText = before.text;
+        const queuedWhileRunning =
+          behavior === "queue" && (isRunningRef.current || queue.held);
         await store.send(key, behavior, (submitted, attempt) =>
           deliver(getPaseoClient, agent, submitted, attempt),
         );
         const after = store.get(key);
-        if (!after.error && !after.busy && !after.text && !after.images.length) {
+        if (
+          !after.error &&
+          !after.busy &&
+          !after.text &&
+          !hasAttachments(after)
+        ) {
           if (sentText.trim()) historyStore.record(key, sentText);
           historyNavRef.current = INITIAL_HISTORY_NAV;
-          flashNotice(
-            modifier || (behavior === "queue" && isRunningRef.current)
-              ? "Queued"
-              : "Sent",
-          );
+          flashNotice(queuedWhileRunning ? "Queued" : "Sent");
         }
       } catch {
         setIssue(
@@ -257,7 +301,7 @@ export function CompactComposer({
         );
       }
     },
-    [agent, flashNotice, historyStore, key, store],
+    [agent, flashNotice, historyStore, key, store, recalled, queue.held],
   );
 
   const handleInterrupt = useCallback(async () => {
@@ -284,8 +328,16 @@ export function CompactComposer({
       caret: "start" | "end",
     ) => {
       try {
+        if (nextText.length > MAX_TEXT_LENGTH) {
+          setIssue("This message is too long for Compact.");
+          return;
+        }
         historyNavRef.current = nextNav;
-        store.setText(key, nextText);
+        setPreview(
+          nextNav.index === -1
+            ? null
+            : { base: store.get(key), text: nextText },
+        );
         setIssue("");
         setNotice("");
         const pos = caret === "start" ? 0 : nextText.length;
@@ -493,24 +545,28 @@ export function CompactComposer({
     setQueueBusyId(messageId);
     setIssue("");
     try {
-      const result = await withdrawQueuedMessage(
-        getPaseoClient,
-        agent.hostId,
-        agent.id,
-        messageId,
-      );
-      if (result.withdrawn) {
-        const current = store.get(key);
-        if (result.text && !current.text.trim() && !current.busy) {
-          historyNavRef.current = INITIAL_HISTORY_NAV;
-          store.setText(key, result.text);
-        }
-        flashNotice("Removed from queue");
-      } else if (result.reason) {
-        setIssue(result.reason);
+      if (recalled !== undefined) {
+        setIssue("Return to your draft before withdrawing a message.");
+        return;
       }
-    } catch {
-      setIssue("Could not remove the queued message.");
+      await store.restoreQueued(key, async () => {
+        const result = await withdrawQueuedMessage(
+          getPaseoClient,
+          agent.hostId,
+          agent.id,
+          messageId,
+        );
+        if (!result.withdrawn) throw new Error(result.reason);
+        return { text: result.text, attachments: result.attachments };
+      });
+      historyNavRef.current = INITIAL_HISTORY_NAV;
+      flashNotice("Restored to draft");
+    } catch (error) {
+      setIssue(
+        error instanceof Error
+          ? error.message
+          : "Could not restore the queued message.",
+      );
     } finally {
       setQueueBusyId("");
     }
@@ -538,7 +594,7 @@ export function CompactComposer({
 
   const colors = surfaceColors(theme);
   const canSend =
-    !draft.busy && (Boolean(draft.text.trim()) || draft.images.length > 0);
+    !draft.busy && (Boolean(displayText.trim()) || hasAttachments(draft));
   const metaFontSize = Math.max(10, Math.round(11 * scale));
 
   return (
@@ -551,6 +607,10 @@ export function CompactComposer({
         flexDirection: "column",
         gap: 4,
         padding: 5,
+        minHeight: 0,
+        maxHeight: "100%",
+        overflowY: "auto",
+        flexShrink: 0,
         borderTop: `1px solid ${dragging ? colors.accent : colors.border}`,
         background: colors.surface1,
         outline: dragging ? `1px dashed ${colors.accent}` : "none",
@@ -567,131 +627,168 @@ export function CompactComposer({
         aria-hidden="true"
         tabIndex={-1}
       />
-      {queue.items.length > 0 && (
-        <View
-          accessibilityLabel={`Queued messages for ${label}`}
-          style={{
-            gap: 3,
-            padding: 5,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface2,
-          }}
-        >
+      <div
+        style={{
+          maxHeight: "min(115px, 29cqh)",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+          flexShrink: 1,
+          minHeight: 0,
+          display:
+            queue.items.length ||
+            draft.attachments?.length ||
+            draft.images.length
+              ? "block"
+              : "none",
+        }}
+      >
+        {queue.items.length > 0 && (
           <View
+            accessibilityLabel={`Queued messages for ${label}`}
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 5,
+              gap: 3,
+              padding: 5,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface2,
             }}
           >
             <View
               style={{
-                width: 6,
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: colors.statusWarning,
-              }}
-            />
-            <Text
-              style={{
-                fontSize: metaFontSize,
-                fontWeight: "600",
-                color: colors.foreground,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 5,
               }}
             >
-              Queued ({queue.items.length}){queue.held ? " · held" : ""}
-            </Text>
-          </View>
-          {queue.items.map((item) => {
-            const dispatching = item.state === "dispatching";
-            const busyItem = queueBusyId === item.id;
-            return (
               <View
-                key={item.id}
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: colors.statusWarning,
+                }}
+              />
+              <Text
+                style={{
+                  fontSize: metaFontSize,
+                  fontWeight: "600",
+                  color: colors.foreground,
+                }}
+              >
+                Queued ({queue.items.length}){queue.held ? " · held" : ""}
+              </Text>
+            </View>
+            {queue.items.map((item) => {
+              const dispatching = item.state === "dispatching";
+              const busyItem = !!queueBusyId || !!draft.busy;
+              return (
+                <View
+                  key={item.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flex: 1,
+                      fontSize: metaFontSize,
+                      color: colors.foregroundMuted,
+                    }}
+                  >
+                    {previewQueueItem(item)}
+                  </Text>
+                  {dispatching ? (
+                    <Text
+                      style={{
+                        fontSize: Math.max(9, metaFontSize - 1),
+                        color: colors.accent,
+                      }}
+                    >
+                      Sending…
+                    </Text>
+                  ) : (
+                    <>
+                      <Button
+                        label="Now"
+                        accessibilityLabel="Send queued message now"
+                        theme={theme}
+                        disabled={busyItem}
+                        action={() => void handlePromote(item.id)}
+                      />
+                      <Button
+                        label="×"
+                        accessibilityLabel="Remove queued message"
+                        theme={theme}
+                        disabled={busyItem}
+                        action={() => void handleWithdraw(item.id)}
+                      />
+                    </>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+        {!!draft.attachments?.length && (
+          <div
+            style={{
+              display: "flex",
+              gap: 4,
+              overflowX: "auto",
+              flexShrink: 0,
+            }}
+          >
+            {draft.attachments.map((attachment, index) => (
+              <Button
+                key={index}
+                label={`${attachment.type === "uploaded_file" ? attachment.fileName : attachment.type || "Attachment"} ×`}
+                accessibilityLabel={`Remove restored attachment ${index + 1}`}
+                theme={theme}
+                disabled={!!draft.busy}
+                action={() => store.removeAttachment(key, index)}
+              />
+            ))}
+          </div>
+        )}
+        {draft.images.length > 0 && (
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            {draft.images.map((image, index) => (
+              <View
+                key={index}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 5,
+                  gap: 4,
+                  padding: 3,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface2,
                 }}
               >
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    flex: 1,
-                    fontSize: metaFontSize,
-                    color: colors.foregroundMuted,
-                  }}
-                >
-                  {previewQueueItem(item)}
-                </Text>
-                {dispatching ? (
-                  <Text
-                    style={{
-                      fontSize: Math.max(9, metaFontSize - 1),
-                      color: colors.accent,
-                    }}
-                  >
-                    Sending…
-                  </Text>
-                ) : (
-                  <>
-                    <Button
-                      label="Now"
-                      accessibilityLabel="Send queued message now"
-                      theme={theme}
-                      disabled={busyItem}
-                      action={() => void handlePromote(item.id)}
-                    />
-                    <Button
-                      label="×"
-                      accessibilityLabel="Remove queued message"
-                      theme={theme}
-                      disabled={busyItem}
-                      action={() => void handleWithdraw(item.id)}
-                    />
-                  </>
-                )}
+                <img
+                  alt="Pasted image"
+                  src={image.preview}
+                  width={38}
+                  height={38}
+                  style={{ objectFit: "contain", borderRadius: 3 }}
+                />
+                <Button
+                  label="×"
+                  accessibilityLabel="Remove image"
+                  theme={theme}
+                  disabled={!!draft.busy}
+                  action={() => store.removeImage(key, index)}
+                />
               </View>
-            );
-          })}
-        </View>
-      )}
-      {draft.images.length > 0 && (
-        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-          {draft.images.map((image, index) => (
-            <View
-              key={index}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                padding: 3,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface2,
-              }}
-            >
-              <img
-                alt="Pasted image"
-                src={image.preview}
-                width={38}
-                height={38}
-                style={{ objectFit: "contain", borderRadius: 3 }}
-              />
-              <Button
-                label="×"
-                accessibilityLabel="Remove image"
-                theme={theme}
-                disabled={!!draft.busy}
-                action={() => store.removeImage(key, index)}
-              />
-            </View>
-          ))}
-        </View>
-      )}
+            ))}
+          </View>
+        )}
+      </div>
       {draft.busy === "reading" && (
         <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
           Attaching image…
@@ -708,11 +805,12 @@ export function CompactComposer({
         <textarea
           ref={input}
           aria-label={`Compact message: ${label}`}
-          placeholder="Message… (Enter · ⌘↵ queue)"
+          placeholder="Message…"
+          title="Enter to send, Cmd/Ctrl+Enter to queue"
           rows={1}
-          value={draft.text}
+          value={displayText}
           maxLength={MAX_TEXT_LENGTH}
-          disabled={draft.busy === "sending" || draft.busy === "layout"}
+          disabled={!!draft.busy && draft.busy !== "reading"}
           onFocus={() => {
             if (!historyStore.isHydrated(key)) {
               void historyStore.hydrate(
@@ -726,6 +824,7 @@ export function CompactComposer({
           onChange={(event) => {
             try {
               historyNavRef.current = INITIAL_HISTORY_NAV;
+              setPreview(null);
               store.setText(key, event.target.value);
               setIssue("");
               if (notice) setNotice("");

@@ -1,3 +1,13 @@
+import type { getPaseoClient } from "@getpaseo/plugin/client";
+
+type AgentHandle = ReturnType<
+  ReturnType<typeof getPaseoClient>["agents"]["ref"]
+>;
+type PaseoAgentQueueItem = Awaited<
+  ReturnType<AgentHandle["queue"]["list"]>
+>["items"][number];
+export type QueueAttachments = PaseoAgentQueueItem["attachments"];
+
 export interface QueueItemSummary {
   readonly id: string;
   readonly text: string;
@@ -31,7 +41,10 @@ export interface QueueAgentRefLike {
     withdraw?: (
       messageId: string,
     ) => Promise<
-      | { withdrawn: true; item: { id: string; text: string } }
+      | {
+          withdrawn: true;
+          item: Pick<PaseoAgentQueueItem, "id" | "text" | "attachments">;
+        }
       | { withdrawn: false; reason: string }
     >;
     promote?: (
@@ -151,14 +164,27 @@ export async function withdrawQueuedMessage(
   hostId: string,
   agentId: string,
   messageId: string,
-): Promise<{ withdrawn: boolean; text?: string; reason?: string }> {
+): Promise<
+  | {
+      withdrawn: true;
+      text: string;
+      attachments?: PaseoAgentQueueItem["attachments"];
+    }
+  | { withdrawn: false; reason: string }
+> {
   const withdraw = connect(hostId)?.agents?.ref?.(agentId)?.queue?.withdraw;
   if (typeof withdraw !== "function") {
     return { withdrawn: false, reason: "Queue withdrawal is unavailable." };
   }
   const result = await withdraw(messageId);
   if (result.withdrawn) {
-    return { withdrawn: true, text: result.item.text };
+    return {
+      withdrawn: true,
+      text: result.item.text,
+      ...(result.item.attachments?.length
+        ? { attachments: result.item.attachments }
+        : {}),
+    };
   }
   return {
     withdrawn: false,

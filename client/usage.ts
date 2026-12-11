@@ -303,6 +303,10 @@ export interface ToolbarUsageChip {
   readonly tone: UsageTone;
 }
 
+export function usageKey(hostId: string, baseId: string) {
+  return JSON.stringify([hostId, baseId]);
+}
+
 export interface ToolbarUsageOptions {
   readonly activeProviders?: ReadonlySet<string>;
   readonly scope?: "enabled" | "board";
@@ -345,6 +349,7 @@ export function isProviderEnabledOnHost(
 export function isProviderVisibleInToolbar(
   provider: NormalizedProviderUsage,
   hostState: HostUsageState,
+  hostId: string,
   options?: ToolbarUsageOptions,
 ): NormalizedWindow | null {
   if (provider.status !== "available") return null;
@@ -353,7 +358,8 @@ export function isProviderVisibleInToolbar(
   if (override === true) {
     return selectToolbarWindow(provider, true);
   }
-  const active = options?.activeProviders?.has(provider.baseId) === true;
+  const active =
+    options?.activeProviders?.has(usageKey(hostId, provider.baseId)) === true;
   const scope = options?.scope ?? "enabled";
   if (scope === "board") {
     if (!active) return null;
@@ -389,7 +395,12 @@ export function listUsageProviderFilters(
         provider.baseId,
       );
       const visible =
-        isProviderVisibleInToolbar(provider, host.state, options) !== null;
+        isProviderVisibleInToolbar(
+          provider,
+          host.state,
+          host.serverId,
+          options,
+        ) !== null;
       const existing = byBase.get(provider.baseId);
       if (existing) {
         existing.enabledOnAnyHost =
@@ -436,6 +447,7 @@ export function buildToolbarUsageChips(
       const chosenWindow = isProviderVisibleInToolbar(
         provider,
         host.state,
+        host.serverId,
         options,
       );
       if (!chosenWindow || chosenWindow.remainingPct === null) continue;
@@ -488,7 +500,7 @@ async function readEnabledProviders(
             .filter(Boolean),
         ),
       ];
-      if (ids.length > 0) return ids;
+      if (Array.isArray(res?.providers)) return ids;
     } catch {}
   }
   if (typeof providersApi.snapshot === "function") {
@@ -502,7 +514,7 @@ async function readEnabledProviders(
             .filter(Boolean),
         ),
       ];
-      if (ids.length > 0) return ids;
+      if (Array.isArray(snap?.entries)) return ids;
     } catch {}
   }
   return fallback;

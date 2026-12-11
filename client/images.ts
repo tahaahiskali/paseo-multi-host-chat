@@ -174,14 +174,6 @@ export function extractClipboardImages(
 ): File[] {
   if (!data) return [];
   const collected: File[] = [];
-  const seen = new Set<string>();
-  const push = (file: File | null) => {
-    if (!file || !isCandidateImageFile(file)) return;
-    const sig = `${file.name}:${file.size}:${file.lastModified}:${file.type}`;
-    if (seen.has(sig)) return;
-    seen.add(sig);
-    collected.push(file);
-  };
   if (data.items) {
     for (const item of Array.from(data.items)) {
       if (item.kind !== "file") continue;
@@ -192,16 +184,15 @@ export function extractClipboardImages(
         GENERIC_MIMES.has(mime) ||
         TRANSCODABLE_IMAGE_TYPES.has(mime)
       ) {
-        push(item.getAsFile());
+        const file = item.getAsFile();
+        if (file && isCandidateImageFile(file)) collected.push(file);
       }
     }
   }
-  if (data.files) {
-    for (const file of Array.from(data.files)) {
-      push(file);
-    }
-  }
-  return collected;
+  // Both views normally describe the same files. Prefer the fuller view
+  // without collapsing distinct files with matching names and timestamps.
+  const files = Array.from(data.files ?? []).filter(isCandidateImageFile);
+  return files.length > collected.length ? files : collected;
 }
 
 export async function readClipboardApiImages(): Promise<File[]> {

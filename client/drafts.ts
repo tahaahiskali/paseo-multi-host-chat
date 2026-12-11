@@ -1,8 +1,10 @@
+import { MAX_BOARDS, MAX_PANELS } from "./layout.ts";
+import type { QueueAttachments } from "./queue.ts";
 import { MAX_IMAGE_BYTES, type Attachment } from "./images.ts";
 
 const MAX_FILES = 4;
 export const BOARD_IMAGE_BYTES = 16 * 1024 * 1024;
-const MAX_DRAFTS = 20;
+const MAX_DRAFTS = MAX_BOARDS * MAX_PANELS;
 export const MAX_TEXT_LENGTH = 128 * 1024;
 export type Delivery = "steer" | "queue";
 export type SendAttempt = Readonly<{
@@ -12,10 +14,15 @@ export type SendAttempt = Readonly<{
 export type Draft = Readonly<{
   text: string;
   images: readonly Attachment[];
-  busy?: "reading" | "sending" | "layout";
+  attachments?: QueueAttachments;
+  busy?: "reading" | "sending" | "layout" | "withdrawing";
   error?: string;
   attempt?: SendAttempt;
 }>;
+export function hasAttachments(draft: Draft) {
+  return draft.images.length > 0 || !!draft.attachments?.length;
+}
+
 const empty: Draft = Object.freeze({ text: "", images: Object.freeze([]) });
 const changingLayout: Draft = Object.freeze({ ...empty, busy: "layout" });
 export class AttachmentReadError extends Error {}
@@ -67,7 +74,7 @@ export class DraftStore {
 
   private write(key: string, draft: Draft) {
     const previous = this.entries.get(key);
-    if (!draft.text && !draft.images.length && !draft.busy && !draft.error)
+    if (!draft.text && !hasAttachments(draft) && !draft.busy && !draft.error)
       this.entries.delete(key);
     else {
       if (!this.entries.has(key) && this.entries.size >= MAX_DRAFTS)
@@ -81,12 +88,7 @@ export class DraftStore {
 
   setText(key: string, text: string) {
     const draft = this.get(key);
-    if (
-      draft.busy === "sending" ||
-      draft.busy === "layout" ||
-      draft.text === text
-    )
-      return;
+    if ((draft.busy && draft.busy !== "reading") || draft.text === text) return;
     if (text.length > MAX_TEXT_LENGTH)
       throw new Error("Compact messages allow up to 128 Ki characters.");
     this.write(key, { ...draft, text, error: undefined, attempt: undefined });
@@ -103,13 +105,45 @@ export class DraftStore {
     });
   }
 
+  removeAttachment(key: string, index: number) {
+    const draft = this.get(key);
+    if (draft.busy || !draft.attachments?.[index]) return;
+    this.write(key, {
+      ...draft,
+      attachments: draft.attachments.filter((_, i) => i !== index),
+      error: undefined,
+      attempt: undefined,
+    });
+  }
+
+  // Claim the empty composer before withdrawing anything from the daemon.
+  // The reservation survives board switches and closes the edit/withdraw race.
+  async restoreQueued(
+    key: string,
+    withdraw: () => Promise<Pick<Draft, "text" | "attachments">>,
+  ) {
+    const previous = this.get(key);
+    if (previous.busy || previous.text || hasAttachments(previous))
+      throw new Error(
+        "Finish or discard the current draft before withdrawing.",
+      );
+    this.write(key, { ...previous, busy: "withdrawing" });
+    try {
+      const restored = await withdraw();
+      this.write(key, { ...empty, ...restored });
+    } catch (error) {
+      this.write(key, previous);
+      throw error;
+    }
+  }
+
   discard(key: string) {
     if (!this.get(key).busy) this.write(key, empty);
   }
 
   canDetach(key: string) {
     const draft = this.get(key);
-    return !draft.busy && !draft.text.trim() && draft.images.length === 0;
+    return !draft.busy && !draft.text.trim() && !hasAttachments(draft);
   }
 
   // A settings write can outlive the event that checked the draft was empty.
@@ -139,23 +173,38 @@ export class DraftStore {
         "Wait for the current paste to finish, then paste again.",
       );
     if (draft.busy || !files.length) return;
-    if (draft.images.length + files.length > MAX_FILES)
+    if (
+      draft.images.length + (draft.attachments?.length ?? 0) + files.length >
+      MAX_FILES
+    )
       throw new Error("Attach up to four images per chat.");
     if (files.some((f) => f.size > MAX_IMAGE_BYTES))
       throw new Error("Attach images up to 8 MiB each.");
     const bytes = files.reduce((sum, file) => sum + file.size, 0);
-    let used = this.reserved;
-    for (const entry of this.entries.values())
-      for (const image of entry.images) used += image.file.size;
-    if (used + bytes > BOARD_IMAGE_BYTES)
-      throw new Error(
-        "Compact drafts can hold 16 MiB of images across the board.",
-      );
+    const checkBudget = (additional: number) => {
+      let used = this.reserved + additional;
+      for (const entry of this.entries.values())
+        for (const image of entry.images) used += image.file.size;
+      if (used > BOARD_IMAGE_BYTES)
+        throw new Error(
+          "Compact drafts can hold 16 MiB of images across the board.",
+        );
+    };
+    checkBudget(bytes);
     this.write(key, { ...draft, busy: "reading", error: undefined });
-    this.reserved += bytes;
+    let reservation = bytes;
+    this.reserved += reservation;
     try {
       const images = [];
-      for (const file of files) images.push(await prepare(file));
+      for (const file of files) {
+        const image = await prepare(file);
+        // A clipboard format converted to PNG can be larger than its input.
+        const delta = image.file.size - file.size;
+        checkBudget(delta);
+        this.reserved += delta;
+        reservation += delta;
+        images.push(image);
+      }
       const current = this.get(key);
       this.write(key, {
         ...current,
@@ -170,7 +219,7 @@ export class DraftStore {
         error: error instanceof Error ? error.message : "Image unavailable.",
       });
     } finally {
-      this.reserved -= bytes;
+      this.reserved -= reservation;
     }
   }
 
@@ -180,7 +229,7 @@ export class DraftStore {
     deliver: (draft: Draft, attempt: SendAttempt) => Promise<void>,
   ) {
     const draft = this.get(key);
-    if (draft.busy || (!draft.text.trim() && !draft.images.length)) return;
+    if (draft.busy || (!draft.text.trim() && !hasAttachments(draft))) return;
     if (!draft.attempt && typeof globalThis.crypto?.randomUUID !== "function") {
       this.write(key, {
         ...draft,

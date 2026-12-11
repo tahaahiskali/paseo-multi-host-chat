@@ -18,9 +18,10 @@ import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
 import { withBoardPage } from "../browser/board-page.mjs";
-import { compactBehavior } from "../../client/drafts.ts";
+import { deliver } from "../../client/delivery.ts";
+import { compactBehavior, DraftStore } from "../../client/drafts.ts";
 import { PromptHistoryStore } from "../../client/history.ts";
-import { interruptAgent } from "../../client/queue.ts";
+import { interruptAgent, withdrawQueuedMessage } from "../../client/queue.ts";
 
 const exec = promisify(execFile);
 await exec("paseo", ["--version"]);
@@ -176,7 +177,10 @@ try {
       },
     );
     await page.goto(url);
-    await page.evaluate(() => window.fixture.resetPanels(2));
+    await page.evaluate((id) => {
+      window.fixture.setTimelinePrompts("studio", id, ["Prior task"]);
+      window.fixture.resetPanels(2);
+    }, duplicateAgentId);
     const field = page.getByRole("textbox", {
       name: "Compact message: Session 0 on Studio",
     });
@@ -185,6 +189,12 @@ try {
     await page.getByText(/Delivery unconfirmed/).waitFor();
     assert.equal(await field.inputValue(), marker);
     await right.agent.waitForFinish(20000);
+    await field.focus();
+    await field.press("ArrowUp");
+    assert.equal(await field.inputValue(), "Prior task");
+    await field.press("ArrowDown");
+    assert.equal(await field.inputValue(), marker);
+    await page.getByText(/Delivery unconfirmed/).waitFor();
     await field.press("Enter");
     await page.waitForFunction(
       () =>
@@ -271,12 +281,42 @@ try {
     await delay(100);
   }
   assert.equal(running, true, "Streaming probe must reach running state");
-  await streaming.send("Queued follow-up", {
-    messageId: randomUUID(),
+  const imageId = randomUUID();
+  await streaming.send("Queued image", {
+    messageId: imageId,
     activeTurnBehavior: "queue",
+    images: [{ data: samplePngB64, mimeType: "image/png" }],
   });
-  await delay(100);
-  const interrupted = await interruptAgent(() => right.api, "studio", streaming.id);
+  const queued = (await streaming.queue.list()).items.find(
+    (item) => item.text === "Queued image",
+  );
+  assert.equal(queued?.attachments?.length, 1);
+  const store = new DraftStore();
+  const connect = () => right.api;
+  await store.restoreQueued("chat", async () => {
+    const result = await withdrawQueuedMessage(
+      connect,
+      "host",
+      streaming.id,
+      queued.id,
+    );
+    assert.equal(result.withdrawn, true);
+    return { text: result.text, attachments: result.attachments };
+  });
+  assert.deepEqual(store.get("chat").attachments, queued.attachments);
+  await store.send("chat", "queue", (draft, attempt) =>
+    deliver(connect, { hostId: "host", id: streaming.id }, draft, attempt),
+  );
+  assert.equal(store.get("chat").error, undefined);
+  const restored = (await streaming.queue.list()).items.find(
+    (item) => item.text === "Queued image",
+  );
+  assert.equal(restored?.attachments?.[0]?.id, queued.attachments[0].id);
+  const interrupted = await interruptAgent(
+    () => right.api,
+    "studio",
+    streaming.id,
+  );
   assert.ok(interrupted.method === "cancel" || interrupted.method === "reload");
   const afterInterrupt = (await streaming.refresh())?.agent;
   assert.equal(
@@ -288,7 +328,7 @@ try {
   assert.equal(queueAfter.held, true);
   assert.equal(queueAfter.items.length, 1);
   console.log(
-    "Packed client bundle served. Lost-receipt retry, timeline history hydration, and live turn interrupt passed across two isolated daemons.",
+    "Packed client bundle served. Lost-receipt retry through history, attachment restoration, and live turn interrupt passed across two isolated daemons.",
   );
 } finally {
   for (const client of clients) await client.close().catch(() => {});

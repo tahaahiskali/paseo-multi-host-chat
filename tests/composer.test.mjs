@@ -6,6 +6,7 @@ import {
   compactBehavior,
   MAX_TEXT_LENGTH,
 } from "../client/drafts.ts";
+import { MAX_BOARDS, MAX_PANELS } from "../client/layout.ts";
 import { deliver } from "../client/delivery.ts";
 import {
   extractClipboardImages,
@@ -214,7 +215,8 @@ test("invalid image batches commit atomically and preserve earlier attachments",
 });
 test("a retained draft budget releases capacity after explicit discard", () => {
   const store = new DraftStore();
-  for (let i = 0; i < 20; i++) store.setText(String(i), "draft");
+  for (let i = 0; i < MAX_BOARDS * MAX_PANELS; i++)
+    store.setText(String(i), "draft");
   assert.throws(() => store.setText("new", "x"), /Discard/);
   store.discard("0");
   store.setText("new", "x");
@@ -379,4 +381,70 @@ test("empty-MIME clipboard images sniff magic bytes and extractClipboardImages c
   });
   assert.equal(extracted.length, 1);
   assert.equal(extracted[0].name, "shot.png");
+});
+
+test("withdrawing never removes a queue item over text, images or a pending operation", async () => {
+  const store = new DraftStore();
+  const gate = deferred();
+  let calls = 0;
+  const withdraw = () => {
+    calls++;
+    return gate.promise;
+  };
+  store.setText("p", "still writing");
+  await assert.rejects(store.restoreQueued("p", withdraw), /current draft/);
+  store.discard("p");
+  await store.paste("p", [new Blob(["image"])], attachment);
+  await assert.rejects(store.restoreQueued("p", withdraw), /current draft/);
+  assert.equal(calls, 0);
+  store.discard("p");
+  const pending = store.restoreQueued("p", withdraw);
+  store.setText("p", "racing edit");
+  await assert.rejects(store.restoreQueued("p", withdraw), /current draft/);
+  assert.equal(calls, 1);
+  const file = { type: "uploaded_file", fileName: "capture.png", id: "sample" };
+  gate.resolve({ text: "", attachments: [file] });
+  await pending;
+  assert.equal(store.canDetach("p"), false);
+  assert.equal(store.get("p").text, "");
+  assert.deepEqual(store.get("p").attachments, [file]);
+  store.removeAttachment("p", 0);
+  assert.equal(store.canDetach("p"), true);
+  await assert.rejects(
+    store.restoreQueued("p", async () => {
+      throw Error("dispatching");
+    }),
+    /dispatching/,
+  );
+  assert.equal(store.canDetach("p"), true);
+});
+
+test("image conversion accounts for output size and releases reservations after rejection", async () => {
+  const store = new DraftStore();
+  const encoded = { size: MAX_IMAGE_BYTES };
+  await store.paste("a", [encoded], attachment);
+  await store.paste("b", [{ size: 20 }, { size: 20 }], () =>
+    attachment(encoded),
+  );
+  assert.match(store.get("b").error, /16 MiB/);
+  assert.equal(store.get("b").images.length, 0);
+  await store.paste("c", [encoded], attachment);
+  assert.equal(store.get("c").images.length, 1);
+});
+
+test("clipboard images with identical file metadata retain their distinct contents", () => {
+  const files = [1, 2].map(
+    (value) =>
+      new File([Uint8Array.of(value)], "image.png", {
+        type: "image/png",
+        lastModified: 100,
+      }),
+  );
+  const items = files.map((file) => ({
+    kind: "file",
+    type: file.type,
+    getAsFile: () => file,
+  }));
+  assert.deepEqual(extractClipboardImages({ items, files }), files);
+  assert.deepEqual(extractClipboardImages({ items: [], files }), files);
 });

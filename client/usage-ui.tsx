@@ -6,6 +6,7 @@ import { Button, surfaceColors, toneColor, type Theme } from "./controls";
 import { panelKey, type Panel, type UsageScope } from "./layout";
 import {
   baseProviderId,
+  usageKey,
   buildToolbarUsageChips,
   compactWindowTag,
   findProviderUsage,
@@ -21,7 +22,7 @@ function useActiveBoardProviders(panels: readonly Panel[]): ReadonlySet<string> 
   const keys = new Set(panels.map(panelKey));
   const groups = useAgents({
     where: (a) => keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
-    groupBy: (a) => baseProviderId(a.provider),
+    groupBy: (a) => usageKey(a.hostId, baseProviderId(a.provider)),
   });
   return new Set(groups.map((g) => g.key).filter(Boolean));
 }

@@ -780,6 +780,109 @@ await withBoardPage(async (page, url) => {
   await page.waitForFunction(
     () => document.querySelectorAll("[data-chat]").length === 3,
   );
+  await page.reload();
+  await studioField.fill("Keep this text");
+  await studioField.press("ArrowUp");
+  await page.waitForFunction(
+    () => document.querySelector("textarea").value !== "Keep this text",
+  );
+  await click("Full");
+  await click("Compact");
+  assert.equal(await studioField.inputValue(), "Keep this text");
+
+  await page.evaluate(() =>
+    window.fixture.setQueued("studio", "chat-0", [
+      {
+        id: "photo",
+        text: "Queued image",
+        state: "queued",
+        attachments: [
+          {
+            type: "uploaded_file",
+            id: "file-a",
+            fileName: "capture.png",
+            mimeType: "image/png",
+            size: 50,
+            role: "image",
+          },
+        ],
+      },
+    ]),
+  );
+  await click("Remove queued message");
+  await page.getByText(/Finish or discard the current draft/).waitFor();
+  assert.equal(await studioField.inputValue(), "Keep this text");
+  assert.equal(
+    await page.evaluate(() => window.fixture.queueActions.length),
+    0,
+  );
+  await studioField.fill("");
+  await click("Remove queued message");
+  await page
+    .getByRole("button", { name: "Remove restored attachment 1" })
+    .waitFor();
+  assert.equal(await studioField.inputValue(), "Queued image");
+  await studioField.press("Enter");
+  await page.waitForFunction(() => window.fixture.calls.length === 1);
+  const restored = await page.evaluate(() => window.fixture.calls[0]);
+  assert.equal(restored.options.attachments[0].id, "file-a");
+  assert.equal(restored.options.activeTurnBehavior, "queue");
+
+  await studioField.fill("Keep on invalid paste");
+  await studioField.evaluate((field) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add("a".repeat(132000), "text/plain");
+    clipboardData.items.add(
+      new File(["image"], "sample.png", { type: "image/png" }),
+    );
+    field.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.getByText(/128 Ki characters/).waitFor();
+  assert.equal(await studioField.inputValue(), "Keep on invalid paste");
+  await studioField.fill("");
+
+  await page.setViewportSize({ width: 1050, height: 720 });
+  await page.evaluate(() => {
+    window.fixture.resetPanels(10);
+    window.fixture.setQueued(
+      "studio",
+      "chat-0",
+      Array.from({ length: 7 }, (_, i) => ({
+        id: String(i),
+        state: "queued",
+        text: "Task " + i,
+      })),
+    );
+  });
+  await page.getByText("Queued (7)", { exact: true }).waitFor();
+  assert.ok(
+    await studioField.evaluate((el) => {
+      const card = el
+        .closest('[data-testid="mhc-card"]')
+        .getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return rect.bottom <= card.bottom && rect.top >= card.top;
+    }),
+  );
+  await click("Edit layout");
+  await page.locator('[data-testid="mhc-drag-handle"]').first().click();
+  assert.ok(
+    await page.locator('[data-testid="mhc-card"]').evaluateAll((cards) =>
+      cards.every((card) => {
+        const handle = card.querySelector('[data-testid="mhc-drag-handle"]');
+        return (
+          handle.getBoundingClientRect().width >= 120 &&
+          card.scrollWidth <= card.clientWidth + 1
+        );
+      }),
+    ),
+  );
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

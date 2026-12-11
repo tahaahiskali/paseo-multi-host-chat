@@ -1,7 +1,7 @@
-// Six-stream multi-host benchmark across two isolated Paseo 0.20.3 daemons and Chromium.
+// Six-stream multi-host benchmark across two isolated Paseo daemons and Chromium.
 // Uses Paseo's built-in synthetic streaming provider (mock/five-minute-stream) to drive
 // real WebSocket/Unix-socket timeline streams on 6 concurrent panes while measuring
-// typing input-to-paint latency, scroll frame times, DOM/JS heap metrics, daemon RSS,
+// typing input-to-next-frame latency, scroll frame times, DOM/JS heap metrics, daemon RSS,
 // and parent-driven AgentChat re-renders.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -17,7 +17,7 @@ import { createPaseoApi } from "@getpaseo/client";
 import { withBoardPage } from "../browser/board-page.mjs";
 
 const exec = promisify(execFile);
-await exec("paseo", ["--version"]);
+const cliVersion = (await exec("paseo", ["--version"])).stdout.trim();
 
 const root = await mkdtemp(path.join(os.tmpdir(), "mhc-bench-"));
 const stops = [];
@@ -225,7 +225,7 @@ try {
 
     const rendersBefore = await page.evaluate(() => window.fixture.renders);
 
-    // Measure 40 Compact keystrokes input-to-paint latency while streaming continues.
+    // Measure 40 Compact keystrokes input-to-next-frame latency while streaming continues.
     const field = page.getByRole("textbox").first();
     await field.focus();
     const keyLatencies = [];
@@ -315,14 +315,13 @@ try {
     ).length;
 
     const report = {
-      scope:
-        "2 isolated Paseo 0.20.3 daemons, 6 concurrent mock/five-minute-stream sessions, Chromium headless 1600x1000",
+      scope: `2 isolated Paseo ${cliVersion} daemons, 6 concurrent mock/five-minute-stream sessions, Chromium headless 1600x1000`,
       daemonEvents: {
         activePanes: activeDaemonPanes,
         totalEvents: daemonEventsTotal,
       },
       extraAgentChatRendersDuringTypingAndUsage: rendersAfter - rendersBefore,
-      typingInputToPaintMs: {
+      typingInputToNextFrameMs: {
         samples: keyLatencies.length,
         p50: percentile(keyLatencies, 50),
         p95: percentile(keyLatencies, 95),
