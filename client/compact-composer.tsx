@@ -1,19 +1,34 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ClipboardEvent,
-  type KeyboardEvent,
 } from "react";
 import { View, Text } from "react-native";
 import { getPaseoClient, type AgentRef } from "@getpaseo/plugin/client";
 import { prepareAttachment } from "./images";
-import { compactBehavior, DraftStore, MAX_TEXT_LENGTH } from "./drafts";
+import {
+  compactBehavior,
+  DraftStore,
+  isAntigravityProvider,
+  MAX_TEXT_LENGTH,
+} from "./drafts";
 import { deliver } from "./delivery";
-import { panelKey } from "./layout";
+import { DEFAULT_FONT_SCALE, panelKey } from "./layout";
 import { Button, surfaceColors, type Theme } from "./controls";
+import {
+  EMPTY_QUEUE_VIEW,
+  previewQueueItem,
+  promoteQueuedMessage,
+  subscribeAgentQueue,
+  withdrawQueuedMessage,
+  type AgentQueueView,
+} from "./queue";
+
+const NOTICE_MS = 2500;
 
 export function CompactComposer({
   agent,
@@ -21,12 +36,14 @@ export function CompactComposer({
   theme,
   label,
   store,
+  fontScale = DEFAULT_FONT_SCALE,
 }: {
   agent: AgentRef;
   provider: string;
   theme: Theme;
   label: string;
   store: DraftStore;
+  fontScale?: number;
 }) {
   const key = panelKey({ hostId: agent.hostId, agentId: agent.id });
   const subscribe = useCallback(
@@ -36,16 +53,53 @@ export function CompactComposer({
   const snapshot = useCallback(() => store.get(key), [store, key]);
   const draft = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  const [queue, setQueue] = useState<AgentQueueView>(EMPTY_QUEUE_VIEW);
+  const [queueBusyId, setQueueBusyId] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const antigravity = isAntigravityProvider(provider);
+  const scale = fontScale / 100;
+  const fieldFontSize = Math.round(13 * scale);
+  const fieldLineHeight = Math.round(18 * scale);
+  const minFieldHeight = Math.round(32 * scale);
+  const maxFieldHeight = Math.round(88 * scale);
+
+  const flashNotice = useCallback((message: string) => {
+    setNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => {
+      setNotice("");
+      noticeTimer.current = null;
+    }, NOTICE_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setQueue(EMPTY_QUEUE_VIEW);
+    return subscribeAgentQueue(
+      getPaseoClient,
+      agent.hostId,
+      agent.id,
+      setQueue,
+    );
+  }, [agent.hostId, agent.id]);
 
   useLayoutEffect(() => {
     const field = input.current;
     if (field) {
-      field.style.height = "32px";
+      field.style.height = `${minFieldHeight}px`;
       field.style.height =
-        Math.min(82, Math.max(32, field.scrollHeight)) + "px";
+        Math.min(maxFieldHeight, Math.max(minFieldHeight, field.scrollHeight)) +
+        "px";
     }
-  }, [draft.text]);
+  }, [draft.text, minFieldHeight, maxFieldHeight]);
 
   async function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const files = Array.from(event.clipboardData.items)
@@ -79,35 +133,108 @@ export function CompactComposer({
     }
   }
 
-  async function send(modifier: boolean) {
+  const send = useCallback(
+    async (modifier: boolean) => {
+      setIssue("");
+      setNotice("");
+      const behavior = compactBehavior(modifier, provider);
+      const hadContent =
+        Boolean(store.get(key).text.trim()) || store.get(key).images.length > 0;
+      if (!hadContent) return;
+      try {
+        await store.send(key, behavior, (submitted, attempt) =>
+          deliver(getPaseoClient, agent, submitted, attempt),
+        );
+        const after = store.get(key);
+        if (!after.error && !after.busy && !after.text && !after.images.length) {
+          flashNotice(behavior === "queue" ? "Queued" : "Sent");
+        }
+      } catch {
+        setIssue(
+          "Could not prepare the message. Check the connection and try again.",
+        );
+      }
+    },
+    [agent, flashNotice, key, provider, store],
+  );
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
+  // Capture-phase keydown on window ensures Cmd+Enter / Ctrl+Enter reaches
+  // CompactComposer before desktop global keybinding listeners can swallow it.
+  useEffect(() => {
+    const onNativeKeyDown = (event: globalThis.KeyboardEvent) => {
+      const field = input.current;
+      if (!field || event.target !== field) return;
+      if (
+        event.key !== "Enter" &&
+        event.code !== "Enter" &&
+        event.code !== "NumpadEnter"
+      )
+        return;
+      if (event.shiftKey || event.altKey || event.isComposing) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) void sendRef.current(event.metaKey || event.ctrlKey);
+    };
+    window.addEventListener("keydown", onNativeKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onNativeKeyDown, { capture: true });
+  }, []);
+
+  async function handleWithdraw(messageId: string) {
+    if (queueBusyId) return;
+    setQueueBusyId(messageId);
     setIssue("");
     try {
-      await store.send(
-        key,
-        compactBehavior(modifier, provider),
-        (submitted, attempt) =>
-          deliver(getPaseoClient, agent, submitted, attempt),
+      const result = await withdrawQueuedMessage(
+        getPaseoClient,
+        agent.hostId,
+        agent.id,
+        messageId,
       );
+      if (result.withdrawn) {
+        const current = store.get(key);
+        if (result.text && !current.text.trim() && !current.busy) {
+          store.setText(key, result.text);
+        }
+        flashNotice("Removed from queue");
+      } else if (result.reason) {
+        setIssue(result.reason);
+      }
     } catch {
-      setIssue(
-        "Could not prepare the message. Check the connection and try again.",
-      );
+      setIssue("Could not remove the queued message.");
+    } finally {
+      setQueueBusyId("");
     }
   }
 
-  function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.nativeEvent.isComposing
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) void send(event.metaKey || event.ctrlKey);
+  async function handlePromote(messageId: string) {
+    if (queueBusyId) return;
+    setQueueBusyId(messageId);
+    setIssue("");
+    try {
+      const result = await promoteQueuedMessage(
+        getPaseoClient,
+        agent.hostId,
+        agent.id,
+        messageId,
+      );
+      if (result.promoted) flashNotice("Sending now");
+      else if (result.reason) setIssue(result.reason);
+    } catch {
+      setIssue("Could not send the queued message now.");
+    } finally {
+      setQueueBusyId("");
+    }
   }
 
   const colors = surfaceColors(theme);
+  const canSend =
+    !draft.busy && (Boolean(draft.text.trim()) || draft.images.length > 0);
+  const metaFontSize = Math.max(10, Math.round(11 * scale));
+
   return (
     <View
       style={{
@@ -118,6 +245,99 @@ export function CompactComposer({
         backgroundColor: colors.surface1,
       }}
     >
+      {queue.items.length > 0 && (
+        <View
+          accessibilityLabel={`Queued messages for ${label}`}
+          style={{
+            gap: 3,
+            padding: 5,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface2,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+            }}
+          >
+            <View
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: colors.statusWarning,
+              }}
+            />
+            <Text
+              style={{
+                fontSize: metaFontSize,
+                fontWeight: "600",
+                color: colors.foreground,
+              }}
+            >
+              Queued ({queue.items.length}){queue.held ? " · held" : ""}
+            </Text>
+          </View>
+          {queue.items.map((item) => {
+            const dispatching = item.state === "dispatching";
+            const busyItem = queueBusyId === item.id;
+            return (
+              <View
+                key={item.id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    fontSize: metaFontSize,
+                    color: colors.foregroundMuted,
+                  }}
+                >
+                  {previewQueueItem(item)}
+                </Text>
+                {dispatching ? (
+                  <Text
+                    style={{
+                      fontSize: Math.max(9, metaFontSize - 1),
+                      color: colors.accent,
+                    }}
+                  >
+                    Sending…
+                  </Text>
+                ) : (
+                  <>
+                    {!antigravity && (
+                      <Button
+                        label="Now"
+                        accessibilityLabel="Send queued message now"
+                        theme={theme}
+                        disabled={busyItem}
+                        action={() => void handlePromote(item.id)}
+                      />
+                    )}
+                    <Button
+                      label="×"
+                      accessibilityLabel="Remove queued message"
+                      theme={theme}
+                      disabled={busyItem}
+                      action={() => void handleWithdraw(item.id)}
+                    />
+                  </>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
       {draft.images.length > 0 && (
         <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap" }}>
           {draft.images.map((image, index) => (
@@ -147,17 +367,21 @@ export function CompactComposer({
         <textarea
           ref={input}
           aria-label={`Compact message: ${label}`}
-          placeholder="Message…"
+          placeholder={
+            antigravity
+              ? "Queue message… (Enter / ⌘↵)"
+              : "Message… (Enter · ⌘↵ queue)"
+          }
           rows={1}
           value={draft.text}
           maxLength={MAX_TEXT_LENGTH}
           disabled={draft.busy === "sending" || draft.busy === "layout"}
           onPaste={paste}
-          onKeyDown={keyDown}
           onChange={(event) => {
             try {
               store.setText(key, event.target.value);
               setIssue("");
+              if (notice) setNotice("");
             } catch (e) {
               setIssue(
                 e instanceof Error ? e.message : "Cannot update this draft.",
@@ -172,27 +396,41 @@ export function CompactComposer({
             borderRadius: 6,
             border: `1px solid ${colors.border}`,
             padding: "6px 8px",
-            lineHeight: "18px",
-            height: 32,
+            lineHeight: `${fieldLineHeight}px`,
+            height: minFieldHeight,
             fontFamily: "inherit",
-            fontSize: 13,
+            fontSize: fieldFontSize,
             background: colors.surface2,
             color: colors.foreground,
           }}
         />
+        {!antigravity && (
+          <Button
+            label="Q"
+            accessibilityLabel={`Queue to ${label}`}
+            theme={theme}
+            disabled={!canSend}
+            action={() => void send(true)}
+          />
+        )}
         <Button
-          label={draft.busy ? "…" : "↑"}
-          accessibilityLabel={`Send to ${label}`}
-          theme={theme}
-          disabled={
-            !!draft.busy || (!draft.text.trim() && !draft.images.length)
+          label={draft.busy ? "…" : antigravity ? "Queue" : "↑"}
+          accessibilityLabel={
+            antigravity ? `Queue to ${label}` : `Send to ${label}`
           }
+          theme={theme}
+          disabled={!canSend}
           action={() => void send(false)}
         />
       </View>
-      {!!(issue || draft.error) && (
-        <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
-          {issue || draft.error}
+      {!!(issue || draft.error || queue.error) && (
+        <Text style={{ color: colors.statusDanger, fontSize: metaFontSize }}>
+          {issue || draft.error || queue.error}
+        </Text>
+      )}
+      {!!notice && !(issue || draft.error) && (
+        <Text style={{ color: colors.statusSuccess, fontSize: metaFontSize }}>
+          {notice}
         </Text>
       )}
     </View>

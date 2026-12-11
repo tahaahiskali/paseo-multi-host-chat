@@ -288,6 +288,70 @@ await withBoardPage(async (page, url) => {
   // Deleting Main is disabled when it's the only board; switch to light theme to verify render with zero errors.
   await page.evaluate(() => window.fixture.setThemeAppearance("light"));
   await page.waitForTimeout(50);
+
+  // Verify Meta+Enter (Cmd+Enter) queuing on Codex even with a competing bubble listener,
+  // plus live daemon queue tray visibility, withdraw-to-draft, promote, and 0 extra AgentChat renders.
+  const studioField = page.getByRole("textbox", {
+    name: "Compact message: Session 0 on Studio",
+    exact: true,
+  });
+  await page.evaluate(() => {
+    // Restore crypto.randomUUID after the earlier non-HTTPS test.
+    Object.defineProperty(crypto, "randomUUID", {
+      value: () => "uuid-" + Math.random().toString(16).slice(2),
+      configurable: true,
+    });
+    window.__bubbleSwallowed = 0;
+    document.addEventListener("keydown", (e) => {
+      if (e.metaKey && e.key === "Enter") window.__bubbleSwallowed += 1;
+    });
+  });
+  const rendersBeforeQueue = await page.evaluate(() => window.fixture.renders);
+  await studioField.fill("Queue via Cmd+Enter");
+  await studioField.press("Meta+Enter");
+  await page.getByText("Queued", { exact: true }).waitFor();
+  const cmdCall = await page.evaluate(() => window.fixture.calls.at(-1));
+  assert.equal(cmdCall.hostId, "studio");
+  assert.equal(cmdCall.text, "Queue via Cmd+Enter");
+  assert.equal(cmdCall.options.activeTurnBehavior, "queue");
+  assert.equal(await page.evaluate(() => window.__bubbleSwallowed), 0);
+
+  // Simulate daemon queue items arriving and verify tray + promote + withdraw-to-draft.
+  await page.evaluate(() =>
+    window.fixture.setQueued("studio", "chat-0", [
+      { id: "q1", text: "First queued task", state: "queued" },
+      { id: "q2", text: "Second queued task", state: "queued" },
+    ]),
+  );
+  await page.getByText("Queued (2)").waitFor();
+  assert.equal(
+    await page.evaluate(() => window.fixture.renders),
+    rendersBeforeQueue,
+    "Live queue tray updates must not re-render AgentChat transcripts",
+  );
+  await page.getByRole("button", { name: "Send queued message now" }).first().click();
+  await page.getByText("Queued (1)").waitFor();
+  await page.getByRole("button", { name: "Remove queued message" }).first().click();
+  assert.equal(await studioField.inputValue(), "Second queued task");
+  const qActions = await page.evaluate(() => window.fixture.queueActions);
+  assert.equal(qActions[0].kind, "promote");
+  assert.equal(qActions[0].messageId, "q1");
+  assert.equal(qActions[1].kind, "withdraw");
+  assert.equal(qActions[1].messageId, "q2");
+
+  // Verify text size controls (A+ / reset / A-) scale AgentChat wrapper and textarea.
+  await click("Increase text size");
+  await page.getByRole("button", { name: "Reset text size" }).waitFor();
+  const zoomed = await page.evaluate(() => {
+    const chat = document.querySelector("[data-chat]")?.parentElement;
+    return chat ? getComputedStyle(chat).zoom : "";
+  });
+  assert.equal(Number(zoomed), 1.1);
+  await click("Reset text size");
+  await click("Decrease text size");
+  await page.getByRole("button", { name: "Reset text size" }).waitFor();
+  await click("Reset text size");
+
   // Verify v1 legacy migration loads cleanly in browser.
   await page.evaluate(() => window.fixture.seedLegacyV1(3));
   await page.waitForFunction(

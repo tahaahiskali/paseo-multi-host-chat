@@ -1,0 +1,189 @@
+export interface QueueItemSummary {
+  readonly id: string;
+  readonly text: string;
+  readonly state: "queued" | "dispatching";
+  readonly attachmentCount: number;
+}
+
+export interface AgentQueueView {
+  readonly supported: boolean;
+  readonly held: boolean;
+  readonly items: readonly QueueItemSummary[];
+  readonly error: string | null;
+}
+
+export interface QueueAgentRefLike {
+  queue?: {
+    subscribe?: (
+      listener: (state: {
+        held: boolean;
+        items: readonly {
+          id: string;
+          text: string;
+          state: "queued" | "dispatching";
+          attachments?: readonly unknown[];
+        }[];
+      }) => void,
+      options?: { onError?: (error: unknown) => void },
+    ) => () => void;
+    withdraw?: (
+      messageId: string,
+    ) => Promise<
+      | { withdrawn: true; item: { id: string; text: string } }
+      | { withdrawn: false; reason: string }
+    >;
+    promote?: (
+      messageId: string,
+      activeTurnBehavior: "steer" | "interrupt",
+    ) => Promise<{ promoted: true } | { promoted: false; reason: string }>;
+  };
+}
+
+export interface QueueHostClient {
+  agents?: {
+    ref?: (id: string) => QueueAgentRefLike;
+  };
+}
+
+export const EMPTY_QUEUE_VIEW: AgentQueueView = Object.freeze({
+  supported: false,
+  held: false,
+  items: Object.freeze([]),
+  error: null,
+});
+
+export function normalizeQueueItems(
+  items: readonly {
+    id: string;
+    text: string;
+    state: "queued" | "dispatching";
+    attachments?: readonly unknown[];
+  }[],
+): QueueItemSummary[] {
+  return items.map((item) => ({
+    id: item.id,
+    text: item.text ?? "",
+    state: item.state === "dispatching" ? "dispatching" : "queued",
+    attachmentCount: Array.isArray(item.attachments)
+      ? item.attachments.length
+      : 0,
+  }));
+}
+
+export function previewQueueItem(item: QueueItemSummary): string {
+  const oneLine = item.text.replace(/\s+/g, " ").trim();
+  const suffix =
+    item.attachmentCount > 0
+      ? ` (+${item.attachmentCount} ${item.attachmentCount === 1 ? "file" : "files"})`
+      : "";
+  if (!oneLine) {
+    return item.attachmentCount > 0
+      ? `[${item.attachmentCount} ${item.attachmentCount === 1 ? "attachment" : "attachments"}]`
+      : "(empty message)";
+  }
+  const clipped =
+    oneLine.length > 90 ? oneLine.slice(0, 89).trimEnd() + "…" : oneLine;
+  return clipped + suffix;
+}
+
+export function subscribeAgentQueue(
+  connect: (hostId: string) => QueueHostClient,
+  hostId: string,
+  agentId: string,
+  onChange: (next: AgentQueueView) => void,
+): () => void {
+  let ref: QueueAgentRefLike | undefined;
+  try {
+    ref = connect(hostId)?.agents?.ref?.(agentId);
+  } catch {
+    onChange(EMPTY_QUEUE_VIEW);
+    return () => {};
+  }
+  const subscribe = ref?.queue?.subscribe;
+  if (typeof subscribe !== "function") {
+    onChange(EMPTY_QUEUE_VIEW);
+    return () => {};
+  }
+  let active = true;
+  let unsub: (() => void) | undefined;
+  try {
+    unsub = subscribe(
+      (state) => {
+        if (!active) return;
+        onChange({
+          supported: true,
+          held: state.held === true,
+          items: normalizeQueueItems(state.items ?? []),
+          error: null,
+        });
+      },
+      {
+        onError(error) {
+          if (!active) return;
+          onChange({
+            supported: true,
+            held: false,
+            items: [],
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not read message queue.",
+          });
+        },
+      },
+    );
+  } catch {
+    onChange(EMPTY_QUEUE_VIEW);
+    return () => {};
+  }
+  return () => {
+    active = false;
+    try {
+      unsub?.();
+    } catch {}
+  };
+}
+
+export async function withdrawQueuedMessage(
+  connect: (hostId: string) => QueueHostClient,
+  hostId: string,
+  agentId: string,
+  messageId: string,
+): Promise<{ withdrawn: boolean; text?: string; reason?: string }> {
+  const withdraw = connect(hostId)?.agents?.ref?.(agentId)?.queue?.withdraw;
+  if (typeof withdraw !== "function") {
+    return { withdrawn: false, reason: "Queue withdrawal is unavailable." };
+  }
+  const result = await withdraw(messageId);
+  if (result.withdrawn) {
+    return { withdrawn: true, text: result.item.text };
+  }
+  return {
+    withdrawn: false,
+    reason:
+      result.reason === "already_dispatching"
+        ? "Message is already being sent."
+        : "Queued message was already dispatched.",
+  };
+}
+
+export async function promoteQueuedMessage(
+  connect: (hostId: string) => QueueHostClient,
+  hostId: string,
+  agentId: string,
+  messageId: string,
+): Promise<{ promoted: boolean; reason?: string }> {
+  const promote = connect(hostId)?.agents?.ref?.(agentId)?.queue?.promote;
+  if (typeof promote !== "function") {
+    return { promoted: false, reason: "Queue promotion is unavailable." };
+  }
+  const result = await promote(messageId, "steer");
+  if (result.promoted) return { promoted: true };
+  return {
+    promoted: false,
+    reason:
+      result.reason === "already_dispatching"
+        ? "Message is already being sent."
+        : "Queued message was already dispatched.",
+  };
+}

@@ -16,15 +16,19 @@ import {
   allPanelKeys,
   choosePanel,
   createBoard,
+  DEFAULT_FONT_SCALE,
   deleteBoard,
   exclusivePanelKeys,
   MAX_BOARD_NAME,
   MAX_BOARDS,
+  MAX_FONT_SCALE,
   MAX_PANELS,
+  MIN_FONT_SCALE,
   migrateWorkspace,
   movePanel,
   panelKey,
   renameBoard,
+  stepFontScale,
   switchBoard,
   updateActiveBoard,
   workspaceSchema,
@@ -66,6 +70,7 @@ interface LiveProps {
   mode: Board["mode"];
   writing: boolean;
   expanded: boolean;
+  fontScale: number;
   store: DraftStore;
   theme: Theme;
 }
@@ -77,6 +82,7 @@ const LiveChat = memo(
     mode,
     writing,
     expanded,
+    fontScale,
     store,
     theme,
   }: LiveProps) {
@@ -88,9 +94,13 @@ const LiveChat = memo(
       mode === "full" ||
       (mode === "focus" && writing) ||
       (mode === "compact" && !compact);
+    const chatScaleStyle =
+      Platform.OS === "web" && fontScale !== DEFAULT_FONT_SCALE
+        ? ({ zoom: fontScale / 100 } as Record<string, unknown>)
+        : undefined;
     return (
       <>
-        <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+        <View style={[{ flex: 1, minHeight: 0, minWidth: 0 }, chatScaleStyle]}>
           <AgentChat
             hostId={agent.hostId}
             agentId={agent.id}
@@ -103,6 +113,7 @@ const LiveChat = memo(
             provider={provider}
             theme={theme}
             store={store}
+            fontScale={fontScale}
             label={`${title} on ${host}`}
           />
         )}
@@ -116,6 +127,7 @@ const LiveChat = memo(
     prev.mode === next.mode &&
     prev.writing === next.writing &&
     prev.expanded === next.expanded &&
+    prev.fontScale === next.fontScale &&
     prev.store === next.store &&
     prev.theme === next.theme,
 );
@@ -124,6 +136,7 @@ function CardHeaderIdentity({
   agent,
   host,
   showUsage,
+  fontScale,
   usageStore,
   theme,
   onOpenUsage,
@@ -131,6 +144,7 @@ function CardHeaderIdentity({
   agent: AgentRef;
   host: string;
   showUsage: boolean;
+  fontScale: number;
   usageStore: UsageStore;
   theme: Theme;
   onOpenUsage(): void;
@@ -142,6 +156,7 @@ function CardHeaderIdentity({
   }));
   const colors = surfaceColors(theme);
   const dotColor = agentStatusColor(theme, info?.status);
+  const scale = fontScale / 100;
   return (
     <View
       style={{
@@ -164,7 +179,7 @@ function CardHeaderIdentity({
         <ProviderIcon
           provider={info.provider}
           hostId={agent.hostId}
-          size={13}
+          size={Math.round(13 * scale)}
           color={colors.foregroundMuted}
         />
       )}
@@ -172,7 +187,7 @@ function CardHeaderIdentity({
         <Text
           numberOfLines={1}
           style={{
-            fontSize: 12,
+            fontSize: Math.round(12 * scale),
             fontWeight: "600",
             color: colors.foreground,
           }}
@@ -181,7 +196,10 @@ function CardHeaderIdentity({
         </Text>
         <Text
           numberOfLines={1}
-          style={{ fontSize: 10, color: colors.foregroundMuted }}
+          style={{
+            fontSize: Math.max(9, Math.round(10 * scale)),
+            color: colors.foregroundMuted,
+          }}
         >
           {host} · {info?.status ?? "loading"}
         </Text>
@@ -541,6 +559,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               agent={ref}
               host={host.label}
               showUsage={workspace.showUsage && !editing}
+              fontScale={workspace.fontScale}
               usageStore={usageStore}
               theme={theme}
               onOpenUsage={openUsageModal}
@@ -635,6 +654,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             mode={resolvedMode}
             writing={active}
             expanded={!!focus}
+            fontScale={workspace.fontScale}
             store={store}
             theme={theme}
           />
@@ -718,6 +738,44 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               />
             ))}
             <View style={{ flex: 1 }} />
+            <Button
+              label="A−"
+              accessibilityLabel="Decrease text size"
+              theme={theme}
+              disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
+              action={() =>
+                void saveWorkspace({
+                  ...workspace,
+                  fontScale: stepFontScale(workspace.fontScale, -1),
+                })
+              }
+            />
+            {workspace.fontScale !== DEFAULT_FONT_SCALE && (
+              <Button
+                label={`${workspace.fontScale}%`}
+                accessibilityLabel="Reset text size"
+                theme={theme}
+                disabled={busy}
+                action={() =>
+                  void saveWorkspace({
+                    ...workspace,
+                    fontScale: DEFAULT_FONT_SCALE,
+                  })
+                }
+              />
+            )}
+            <Button
+              label="A+"
+              accessibilityLabel="Increase text size"
+              theme={theme}
+              disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
+              action={() =>
+                void saveWorkspace({
+                  ...workspace,
+                  fontScale: stepFontScale(workspace.fontScale, 1),
+                })
+              }
+            />
             <UsageToolbarButton
               hostIds={onlineHostIds}
               store={usageStore}

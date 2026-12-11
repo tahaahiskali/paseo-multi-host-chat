@@ -10,10 +10,13 @@ import {
   deleteBoard,
   exclusivePanelKeys,
   MAX_BOARDS,
+  MAX_FONT_SCALE,
+  MIN_FONT_SCALE,
   migrateWorkspace,
   movePanel,
   panelKey,
   renameBoard,
+  stepFontScale,
   switchBoard,
   updateActiveBoard,
   workspaceSchema,
@@ -75,6 +78,15 @@ test("v1 settings migrate losslessly to v2 while invalid v1 data stays rejected"
   assert.equal(migrated.boards[0].columns, 3);
   assert.equal(migrated.boards[0].mode, "focus");
   assert.equal(migrated.showUsage, true);
+  assert.equal(migrated.fontScale, 100);
+
+  // Font scale clamps cleanly to supported bounds.
+  assert.equal(stepFontScale(100, 1), 110);
+  assert.equal(stepFontScale(100, -1), 90);
+  assert.equal(stepFontScale(MAX_FONT_SCALE, 1), MAX_FONT_SCALE);
+  assert.equal(stepFontScale(MIN_FONT_SCALE, -1), MIN_FONT_SCALE);
+  assert.equal(workspaceSchema.safeParse({ fontScale: 50 }).success, false);
+  assert.equal(workspaceSchema.safeParse({ fontScale: 200 }).success, false);
 
   const corrupt = { panels: "invalid", columns: 2, mode: "compact" };
   assert.equal(

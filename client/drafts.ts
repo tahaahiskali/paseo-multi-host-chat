@@ -20,12 +20,16 @@ const empty: Draft = Object.freeze({ text: "", images: Object.freeze([]) });
 const changingLayout: Draft = Object.freeze({ ...empty, busy: "layout" });
 export class AttachmentReadError extends Error {}
 
+export function isAntigravityProvider(provider?: string): boolean {
+  return (provider ?? "").trim().split("/")[0].toLowerCase() === "antigravity";
+}
+
 export function compactBehavior(
   modifier: boolean,
   provider?: string,
 ): Delivery {
   // Querying turn status before dispatch races the next turn on ACP hosts.
-  return modifier || provider === "antigravity" ? "queue" : "steer";
+  return modifier || isAntigravityProvider(provider) ? "queue" : "steer";
 }
 
 export class DraftStore {

@@ -5,6 +5,10 @@ export const MAX_BOARDS = 8;
 export const MAX_BOARD_NAME = 32;
 export const DEFAULT_BOARD_ID = "main";
 export const DEFAULT_BOARD_NAME = "Main";
+export const MIN_FONT_SCALE = 80;
+export const MAX_FONT_SCALE = 150;
+export const FONT_SCALE_STEP = 10;
+export const DEFAULT_FONT_SCALE = 100;
 
 export const panelSchema = z.object({
   hostId: z.string().min(1),
@@ -76,6 +80,12 @@ export const workspaceSchema = z
       )
       .default([defaultBoard]),
     showUsage: z.boolean().default(true),
+    fontScale: z
+      .number()
+      .int()
+      .min(MIN_FONT_SCALE)
+      .max(MAX_FONT_SCALE)
+      .default(DEFAULT_FONT_SCALE),
   })
   .strict()
   .refine(
@@ -100,7 +110,13 @@ export function migrateWorkspace(values: unknown, fromVersion: number): unknown 
       },
     ],
     showUsage: true,
+    fontScale: DEFAULT_FONT_SCALE,
   };
+}
+
+export function stepFontScale(current: number, delta: -1 | 1): number {
+  const next = current + delta * FONT_SCALE_STEP;
+  return Math.max(MIN_FONT_SCALE, Math.min(MAX_FONT_SCALE, next));
 }
 
 export function activeBoard(workspace: Workspace): NamedBoard {

@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeQueueItems,
+  previewQueueItem,
+  promoteQueuedMessage,
+  subscribeAgentQueue,
+  withdrawQueuedMessage,
+} from "../client/queue.ts";
+import { compactBehavior, isAntigravityProvider } from "../client/drafts.ts";
+
+test("isAntigravityProvider and compactBehavior handle qualified provider names", () => {
+  assert.equal(isAntigravityProvider("antigravity"), true);
+  assert.equal(isAntigravityProvider("antigravity/gemini-4-neon"), true);
+  assert.equal(isAntigravityProvider("codex/gpt-6.2-astra"), false);
+  assert.equal(compactBehavior(false, "antigravity/gemini-4-neon"), "queue");
+  assert.equal(compactBehavior(true, "codex/gpt-6.2-astra"), "queue");
+  assert.equal(compactBehavior(false, "codex/gpt-6.2-astra"), "steer");
+});
+
+test("previewQueueItem collapses whitespace, clips long text and counts attachments", () => {
+  const [a, b, c] = normalizeQueueItems([
+    {
+      id: "1",
+      text: "  First\n  line   message ",
+      state: "queued",
+      attachments: [{}, {}],
+    },
+    { id: "2", text: "   ", state: "dispatching", attachments: [{}] },
+    { id: "3", text: "x".repeat(120), state: "queued" },
+  ]);
+  assert.equal(previewQueueItem(a), "First line message (+2 files)");
+  assert.equal(previewQueueItem(b), "[1 attachment]");
+  assert.equal(b.state, "dispatching");
+  assert.ok(previewQueueItem(c).endsWith("…"));
+  assert.ok(previewQueueItem(c).length <= 90);
+});
+
+test("subscribeAgentQueue delivers live updates, isolates errors and unsubscribes cleanly", () => {
+  let push;
+  let pushError;
+  let unsubscribed = false;
+  const connect = (hostId) => {
+    if (hostId === "legacy") return { agents: { ref: () => ({}) } };
+    return {
+      agents: {
+        ref: () => ({
+          queue: {
+            subscribe(listener, options) {
+              push = listener;
+              pushError = options?.onError;
+              return () => {
+                unsubscribed = true;
+              };
+            },
+          },
+        }),
+      },
+    };
+  };
+
+  const legacySeen = [];
+  const offLegacy = subscribeAgentQueue(connect, "legacy", "a1", (v) =>
+    legacySeen.push(v),
+  );
+  assert.equal(legacySeen[0].supported, false);
+  offLegacy();
+
+  const seen = [];
+  const off = subscribeAgentQueue(connect, "h1", "a1", (v) => seen.push(v));
+  push({
+    held: true,
+    items: [{ id: "m1", text: "Check logs", state: "queued" }],
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].supported, true);
+  assert.equal(seen[0].held, true);
+  assert.equal(seen[0].items[0].text, "Check logs");
+
+  pushError(new Error("Queue stream offline"));
+  assert.match(seen[1].error ?? "", /offline/);
+
+  off();
+  assert.equal(unsubscribed, true);
+  push({ held: false, items: [] });
+  assert.equal(seen.length, 2);
+});
+
+test("withdrawQueuedMessage and promoteQueuedMessage report outcomes cleanly", async () => {
+  const connect = () => ({
+    agents: {
+      ref: () => ({
+        queue: {
+          async withdraw(id) {
+            if (id === "ok")
+              return { withdrawn: true, item: { id, text: "Restore me" } };
+            return { withdrawn: false, reason: "already_dispatching" };
+          },
+          async promote(id, behavior) {
+            assert.equal(behavior, "steer");
+            if (id === "ok") return { promoted: true };
+            return { promoted: false, reason: "not_found" };
+          },
+        },
+      }),
+    },
+  });
+  const w1 = await withdrawQueuedMessage(connect, "h1", "a1", "ok");
+  assert.deepEqual(w1, { withdrawn: true, text: "Restore me" });
+  const w2 = await withdrawQueuedMessage(connect, "h1", "a1", "busy");
+  assert.equal(w2.withdrawn, false);
+  assert.match(w2.reason ?? "", /already being sent/);
+
+  const p1 = await promoteQueuedMessage(connect, "h1", "a1", "ok");
+  assert.deepEqual(p1, { promoted: true });
+  const p2 = await promoteQueuedMessage(connect, "h1", "a1", "gone");
+  assert.equal(p2.promoted, false);
+  assert.match(p2.reason ?? "", /already dispatched/);
+});

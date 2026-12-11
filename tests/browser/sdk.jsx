@@ -70,6 +70,12 @@ export const theme = darkTheme;
 
 const streamChunks = new Map();
 const streamListeners = new Map();
+const queueItems = new Map();
+const queueListeners = new Map();
+function notifyQueue(key) {
+  const state = { held: false, items: [...(queueItems.get(key) ?? [])] };
+  queueListeners.get(key)?.forEach((fn) => fn(state));
+}
 const EMPTY_CHUNKS = Object.freeze([]);
 function subscribeStream(key, fn) {
   const set = streamListeners.get(key) ?? new Set();
@@ -116,6 +122,7 @@ function replace(next, nextVersion = 2) {
 
 window.fixture = {
   calls: [],
+  queueActions: [],
   renders: 0,
   usageCalls: 0,
   liveStreams: false,
@@ -123,6 +130,11 @@ window.fixture = {
   failSave: false,
   failSend: false,
   holdSave: false,
+  setQueued(hostId, agentId, items) {
+    const key = hostId + "/" + agentId;
+    queueItems.set(key, items);
+    notifyQueue(key);
+  },
   pushStreamChunk(hostId, agentId, text) {
     appendStreamChunk(hostId + "/" + agentId, text);
   },
@@ -333,19 +345,69 @@ export const getPaseoClient = (hostId) => ({
     },
   },
   agents: {
-    ref: (agentId) => ({
-      async send(text, options) {
-        window.fixture.calls.push({ hostId, agentId, text, options });
-        if (window.sendViaTestHost)
-          return window.sendViaTestHost({ hostId, agentId, text, options });
-        if (window.fixture.failSend)
-          throw new Error("Connection closed before receipt");
-        if (window.fixture.hold)
-          await new Promise((resolve) => {
-            window.fixture.release = resolve;
-          });
-      },
-    }),
+    ref: (agentId) => {
+      const qKey = hostId + "/" + agentId;
+      return {
+        queue: {
+          subscribe(listener) {
+            const set = queueListeners.get(qKey) ?? new Set();
+            set.add(listener);
+            queueListeners.set(qKey, set);
+            listener({ held: false, items: [...(queueItems.get(qKey) ?? [])] });
+            return () => {
+              set.delete(listener);
+              if (set.size === 0) queueListeners.delete(qKey);
+            };
+          },
+          async withdraw(messageId) {
+            window.fixture.queueActions.push({
+              kind: "withdraw",
+              hostId,
+              agentId,
+              messageId,
+            });
+            const list = queueItems.get(qKey) ?? [];
+            const found = list.find((item) => item.id === messageId);
+            if (!found) return { withdrawn: false, reason: "not_found" };
+            queueItems.set(
+              qKey,
+              list.filter((item) => item.id !== messageId),
+            );
+            notifyQueue(qKey);
+            return { withdrawn: true, item: found };
+          },
+          async promote(messageId, activeTurnBehavior) {
+            window.fixture.queueActions.push({
+              kind: "promote",
+              hostId,
+              agentId,
+              messageId,
+              activeTurnBehavior,
+            });
+            const list = queueItems.get(qKey) ?? [];
+            if (!list.some((item) => item.id === messageId))
+              return { promoted: false, reason: "not_found" };
+            queueItems.set(
+              qKey,
+              list.filter((item) => item.id !== messageId),
+            );
+            notifyQueue(qKey);
+            return { promoted: true };
+          },
+        },
+        async send(text, options) {
+          window.fixture.calls.push({ hostId, agentId, text, options });
+          if (window.sendViaTestHost)
+            return window.sendViaTestHost({ hostId, agentId, text, options });
+          if (window.fixture.failSend)
+            throw new Error("Connection closed before receipt");
+          if (window.fixture.hold)
+            await new Promise((resolve) => {
+              window.fixture.release = resolve;
+            });
+        },
+      };
+    },
   },
 });
 export function Button() {
