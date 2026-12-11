@@ -12,7 +12,7 @@ Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, 
 
 | Mode | Composer |
 | --- | --- |
-| Compact | A 32 px desktop text box that grows with multiline input. Paste a screenshot to preview and attach it. |
+| Compact | A 32 px desktop text box that grows with multiline input. Paste, drag-and-drop, or pick screenshots to preview and attach them. |
 | Focus | Use **Write** on one card to open its full Paseo composer. |
 | Full | Use the native Paseo composer on every card, including its model and attachment controls. |
 
@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.4
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.5
 ```
 
 Use Node.js 22.13 or later to run the local checks.

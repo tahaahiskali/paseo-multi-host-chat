@@ -7,7 +7,12 @@ import {
   MAX_TEXT_LENGTH,
 } from "../client/drafts.ts";
 import { deliver } from "../client/delivery.ts";
-import { inspectImage, MAX_IMAGE_BYTES } from "../client/images.ts";
+import {
+  extractClipboardImages,
+  inspectImage,
+  MAX_IMAGE_BYTES,
+  sniffImageMime,
+} from "../client/images.ts";
 const target = { hostId: "second", id: "same" };
 function deferred() {
   let resolve, reject;
@@ -346,4 +351,30 @@ test("an unreadable attachment fails before connecting and remains removable", a
   assert.equal(contacted, false);
   assert.match(store.get("p").error, /Attachment could not be read/);
   assert.equal(store.get("p").images.length, 1);
+});
+
+test("empty-MIME clipboard images sniff magic bytes and extractClipboardImages covers files fallback while rejecting SVG", async () => {
+  assert.equal(sniffImageMime(new Uint8Array(png)), "image/png");
+  assert.deepEqual(await inspectImage(new Blob([png], { type: "" })), {
+    width: 1,
+    height: 1,
+  });
+  assert.deepEqual(
+    await inspectImage(new Blob([png], { type: "application/octet-stream" })),
+    { width: 1, height: 1 },
+  );
+
+  const fPng = new File([png], "shot.png", { type: "" });
+  const fSvg = new File(["<svg/>"], "icon.svg", { type: "image/svg+xml" });
+  const fTxt = new File(["notes"], "readme.txt", { type: "" });
+  const extracted = extractClipboardImages({
+    items: [
+      { kind: "file", type: "", getAsFile: () => fPng },
+      { kind: "file", type: "image/svg+xml", getAsFile: () => fSvg },
+      { kind: "file", type: "", getAsFile: () => fTxt },
+    ],
+    files: [fPng, fSvg],
+  });
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0].name, "shot.png");
 });

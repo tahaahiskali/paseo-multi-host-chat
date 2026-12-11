@@ -38,6 +38,12 @@ await withBoardPage(async (page, url) => {
   });
   await field.fill("Field to replace");
   await field.evaluate((el) => el.setSelectionRange(6, el.value.length));
+  await page.evaluate(() => {
+    window.__pasteBubbleSwallowed = 0;
+    document.addEventListener("paste", () => {
+      window.__pasteBubbleSwallowed += 1;
+    });
+  });
   await field.evaluate((el) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 24;
@@ -60,6 +66,37 @@ await withBoardPage(async (page, url) => {
   await page
     .getByRole("img", { name: "Pasted image" })
     .waitFor({ timeout: 5000 });
+  assert.equal(
+    await page.evaluate(() => window.__pasteBubbleSwallowed),
+    0,
+    "Capture-phase paste must handle image attachments before document bubble listeners",
+  );
+  // Also verify empty-MIME file (Finder/macOS copy) attaches cleanly via magic-byte sniffing.
+  await field.evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 16;
+    canvas.getContext("2d").fillRect(0, 0, 8, 8);
+    const bytes = Uint8Array.from(
+      atob(canvas.toDataURL("image/png").split(",")[1]),
+      (c) => c.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "finder-shot.png", { type: "" }));
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: transfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll('img[alt="Pasted image"]').length === 2,
+  );
+  await page.getByRole("button", { name: "Remove image" }).nth(1).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('img[alt="Pasted image"]').length === 1,
+  );
   await page.evaluate(() => {
     window.fixture.hold = true;
   });

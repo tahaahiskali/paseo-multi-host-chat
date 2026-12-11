@@ -5,11 +5,16 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ClipboardEvent,
+  type ChangeEvent,
+  type DragEvent,
 } from "react";
 import { View, Text } from "react-native";
 import { getPaseoClient, useAgent, type AgentRef } from "@getpaseo/plugin/client";
-import { prepareAttachment } from "./images";
+import {
+  extractClipboardImages,
+  prepareAttachment,
+  readClipboardApiImages,
+} from "./images";
 import {
   compactBehavior,
   DraftStore,
@@ -69,9 +74,11 @@ export function CompactComposer({
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState<AgentQueueView>(EMPTY_QUEUE_VIEW);
   const [queueBusyId, setQueueBusyId] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const historyNavRef = useRef<HistoryNavState>(INITIAL_HISTORY_NAV);
   const stoppingRef = useRef(false);
@@ -121,18 +128,37 @@ export function CompactComposer({
     }
   }, [draft.text, minFieldHeight, maxFieldHeight]);
 
-  async function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = Array.from(event.clipboardData.items)
-      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => file !== null);
-    if (!files.length) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setIssue("");
-    try {
-      const field = event.currentTarget;
-      const text = event.clipboardData.getData("text/plain");
+  const attachFiles = useCallback(
+    async (files: readonly File[]) => {
+      if (!files.length) return;
+      setIssue("");
+      try {
+        await store.paste(key, files, prepareAttachment);
+      } catch (error) {
+        setIssue(error instanceof Error ? error.message : "Paste failed.");
+      }
+    },
+    [key, store],
+  );
+
+  const handleNativePaste = useCallback(
+    async (
+      field: HTMLTextAreaElement,
+      files: readonly File[],
+      text: string,
+    ) => {
+      if (!files.length) {
+        // Some WebView / Electron environments strip image blobs from ClipboardEvent.clipboardData
+        // while keeping them readable via navigator.clipboard.read().
+        if (!text) {
+          const fromApi = await readClipboardApiImages();
+          if (fromApi.length) {
+            await attachFiles(fromApi);
+          }
+        }
+        return;
+      }
+      setIssue("");
       if (text && !store.get(key).busy) {
         historyNavRef.current = INITIAL_HISTORY_NAV;
         const start = field.selectionStart;
@@ -148,10 +174,64 @@ export function CompactComposer({
             field.setSelectionRange(caret, caret);
         });
       }
-      await store.paste(key, files, prepareAttachment);
-    } catch (error) {
-      setIssue(error instanceof Error ? error.message : "Paste failed.");
-    }
+      await attachFiles(files);
+    },
+    [attachFiles, key, store],
+  );
+
+  const pasteRef = useRef(handleNativePaste);
+  pasteRef.current = handleNativePaste;
+
+  // Capture-phase paste on window ensures image pastes reach CompactComposer
+  // before desktop or embedded AgentChat global paste listeners can intercept them.
+  // Extract files and text synchronously before the browser clears clipboardData.
+  useEffect(() => {
+    const onNativePaste = (event: globalThis.ClipboardEvent) => {
+      const field = input.current;
+      if (!field) return;
+      if (event.target !== field && document.activeElement !== field) return;
+      const files = extractClipboardImages(event.clipboardData);
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      if (files.length) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      void pasteRef.current(field, files, text);
+    };
+    window.addEventListener("paste", onNativePaste, { capture: true });
+    return () =>
+      window.removeEventListener("paste", onNativePaste, { capture: true });
+  }, []);
+
+  function handleFilePick(event: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (picked.length) void attachFiles(picked);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer?.types?.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dragging) setDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    )
+      return;
+    if (dragging) setDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!dragging && !event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    const files = extractClipboardImages(event.dataTransfer);
+    if (files.length) void attachFiles(files);
   }
 
   const send = useCallback(
@@ -465,15 +545,31 @@ export function CompactComposer({
   const metaFontSize = Math.max(10, Math.round(11 * scale));
 
   return (
-    <View
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       style={{
+        display: "flex",
+        flexDirection: "column",
         gap: 4,
         padding: 5,
-        borderTopWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface1,
+        borderTop: `1px solid ${dragging ? colors.accent : colors.border}`,
+        background: colors.surface1,
+        outline: dragging ? `1px dashed ${colors.accent}` : "none",
+        outlineOffset: -2,
       }}
     >
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        onChange={handleFilePick}
+        style={{ display: "none" }}
+        aria-hidden="true"
+        tabIndex={-1}
+      />
       {queue.items.length > 0 && (
         <View
           accessibilityLabel={`Queued messages for ${label}`}
@@ -568,18 +664,27 @@ export function CompactComposer({
         </View>
       )}
       {draft.images.length > 0 && (
-        <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {draft.images.map((image, index) => (
             <View
               key={index}
-              style={{ flexDirection: "row", alignItems: "center" }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                padding: 3,
+                borderRadius: 6,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface2,
+              }}
             >
               <img
                 alt="Pasted image"
                 src={image.preview}
-                width={34}
-                height={34}
-                style={{ objectFit: "contain" }}
+                width={38}
+                height={38}
+                style={{ objectFit: "contain", borderRadius: 3 }}
               />
               <Button
                 label="×"
@@ -592,7 +697,19 @@ export function CompactComposer({
           ))}
         </View>
       )}
+      {draft.busy === "reading" && (
+        <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
+          Attaching image…
+        </Text>
+      )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <Button
+          label="+"
+          accessibilityLabel={`Attach image to ${label}`}
+          theme={theme}
+          disabled={!!draft.busy}
+          action={() => fileInput.current?.click()}
+        />
         <textarea
           ref={input}
           aria-label={`Compact message: ${label}`}
@@ -615,7 +732,6 @@ export function CompactComposer({
               );
             }
           }}
-          onPaste={paste}
           onChange={(event) => {
             try {
               historyNavRef.current = INITIAL_HISTORY_NAV;
@@ -682,6 +798,6 @@ export function CompactComposer({
           {notice}
         </Text>
       )}
-    </View>
+    </div>
   );
 }
