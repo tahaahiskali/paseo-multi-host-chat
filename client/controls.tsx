@@ -63,6 +63,7 @@ export function Button({
       disabled={disabled}
       onPress={action}
       style={{
+        flexShrink: 0,
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 5,
@@ -77,6 +78,7 @@ export function Button({
       }}
     >
       <Text
+        numberOfLines={1}
         style={{
           fontSize: 11,
           fontWeight: selected ? "600" : "500",

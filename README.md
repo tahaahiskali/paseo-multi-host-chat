@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.5
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.6
 ```
 
 Use Node.js 22.13 or later to run the local checks.

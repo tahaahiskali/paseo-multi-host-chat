@@ -153,11 +153,24 @@ await withBoardPage(async (page, url) => {
   await page.evaluate(() => window.fixture.setHostOnline("lab", true));
   assert.equal(await field.inputValue(), "Keep this draft on Lab");
   await click("Edit layout");
-  await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
+  // Change still guards an unsent draft; Hide removes the card immediately and retains
+  // the draft in memory with the recovery banner until re-added or discarded.
+  await page.getByRole("button", { name: "Change", exact: true }).nth(1).click();
   await page.getByText(/Finish or discard/).waitFor();
   assert.equal(await field.inputValue(), "Keep this draft on Lab");
+  await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 1,
+  );
+  await page.getByRole("button", { name: /Discard hidden drafts \(1\)/ }).waitFor();
+  // Re-adding Lab recovers the draft cleanly.
+  await click("Add chat");
+  await click("Lab");
+  await click("Select Session 0");
+  await field.waitFor();
+  assert.equal(await field.inputValue(), "Keep this draft on Lab");
   await field.fill("");
-  // A pending Hide must reserve the empty draft until the revisioned write settles.
+  // A pending Hide on an empty panel must reserve the empty draft until the revisioned write settles.
   await page.evaluate(() => {
     window.fixture.holdSave = true;
     window.fixture.failSave = true;
@@ -178,6 +191,18 @@ await withBoardPage(async (page, url) => {
   await page.waitForFunction(
     () => !document.querySelector('textarea[aria-label$="on Lab"]').disabled,
   );
+  // Once save succeeds, Hide actually removes the empty panel too.
+  await page.evaluate(() => {
+    window.fixture.failSave = false;
+  });
+  await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 1,
+  );
+  await click("Add chat");
+  await click("Lab");
+  await click("Select Session 0");
+  await field.waitFor();
   await page.evaluate(() => {
     window.fixture.failSave = false;
     window.fixture.hold = false;

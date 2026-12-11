@@ -139,6 +139,41 @@ const LiveChat = memo(
     prev.theme === next.theme,
 );
 
+function CardDiscardDraftButton({
+  draftKey,
+  store,
+  theme,
+  disabled,
+  onAfterDiscard,
+}: {
+  draftKey: string;
+  store: DraftStore;
+  theme: Theme;
+  disabled: boolean;
+  onAfterDiscard(): void;
+}) {
+  const hasDraft = useSyncExternalStore(
+    (notify) => store.subscribe(draftKey, notify),
+    () => {
+      const d = store.get(draftKey);
+      return Boolean(d.text.trim()) || d.images.length > 0;
+    },
+    () => false,
+  );
+  if (!hasDraft) return null;
+  return (
+    <Button
+      label="Discard draft"
+      theme={theme}
+      disabled={disabled}
+      action={() => {
+        store.discard(draftKey);
+        onAfterDiscard();
+      }}
+    />
+  );
+}
+
 function CardHeaderIdentity({
   agent,
   host,
@@ -400,8 +435,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       setIssue(
         "The layout changed or could not be saved. Check the board and retry.",
       );
-    } catch {
-      setIssue("Could not save the layout.");
+    } catch (err) {
+      setIssue(
+        err instanceof Error && err.message
+          ? `Could not save the layout: ${err.message}`
+          : "Could not save the layout.",
+      );
     } finally {
       saving.current = false;
     }
@@ -409,7 +448,16 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   }
 
   function saveBoard(change: Partial<Board>, detachingKey?: string) {
-    return saveWorkspace(updateActiveBoard(workspace, change), detachingKey);
+    try {
+      return saveWorkspace(updateActiveBoard(workspace, change), detachingKey);
+    } catch (err) {
+      setIssue(
+        err instanceof Error && err.message
+          ? `Could not update the board: ${err.message}`
+          : "Could not update the board.",
+      );
+      return Promise.resolve(false);
+    }
   }
 
   function isExclusiveToActiveBoard(key: string) {
@@ -418,6 +466,23 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       if ((other.panels ?? []).some((p) => panelKey(p) === key)) return false;
     }
     return true;
+  }
+
+  async function handleHidePanel(key: string) {
+    const draft = store.get(key);
+    if (draft.busy) {
+      setIssue("Wait for the pending send or paste to finish before hiding.");
+      return;
+    }
+    const nextPanels = panels.filter((p) => panelKey(p) !== key);
+    // Lock and release empty exclusive entries during the write; panels with an
+    // idle draft hide immediately while keeping the draft recoverable in memory.
+    const detachingKey =
+      isExclusiveToActiveBoard(key) && store.canDetach(key) ? key : undefined;
+    if (await saveBoard({ panels: nextPanels }, detachingKey)) {
+      if (writing === key) setWriting("");
+      if (expanded === key) setExpanded("");
+    }
   }
 
   function detachable(key: string) {
@@ -613,28 +678,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 label="Hide"
                 theme={theme}
                 disabled={busy}
-                action={() => {
-                  if (detachable(key))
-                    void saveBoard(
-                      {
-                        panels: panels.filter((p) => panelKey(p) !== key),
-                      },
-                      isExclusiveToActiveBoard(key) ? key : undefined,
-                    );
-                }}
+                action={() => void handleHidePanel(key)}
               />
-              <Button
-                label="Discard draft"
+              <CardDiscardDraftButton
+                draftKey={key}
+                store={store}
                 theme={theme}
                 disabled={busy}
-                action={() => {
-                  store.discard(key);
+                onAfterDiscard={() =>
                   setIssue(
                     store.canDetach(key)
                       ? ""
                       : "Wait for the pending operation to finish.",
-                  );
-                }}
+                  )
+                }
               />
             </>
           ) : (
@@ -897,9 +954,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       )}
 
       {!!(issue || settings.saveError) && (
-        <Text style={{ fontSize: 11, color: colors.statusDanger }}>
-          {issue || settings.saveError}
-        </Text>
+        <View
+          style={{
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.statusDanger,
+            backgroundColor: colors.surface1,
+          }}
+        >
+          <Text style={{ fontSize: 11, color: colors.statusDanger }}>
+            {issue || settings.saveError}
+          </Text>
+        </View>
       )}
       {(settings.status === "invalid" || settings.status === "error") && (
         <Text style={{ fontSize: 11, color: colors.statusDanger }}>
