@@ -63,15 +63,13 @@ test("delivery uses the selected host and session, also with a matching ID on an
     /offline/,
   );
 });
-test("queue and steer follow the documented keyboard and image delivery policy", () => {
-  for (const provider of ["claude", "codex", "antigravity"]) {
-    assert.equal(compactBehavior(true, provider), "queue");
-    assert.equal(compactBehavior(true, provider, true), "queue");
-    assert.equal(compactBehavior(false, provider, true), "queue");
-  }
-  assert.equal(compactBehavior(false, "antigravity"), "queue");
-  assert.equal(compactBehavior(false, "claude"), "steer");
-  assert.equal(compactBehavior(false, "codex"), "steer");
+test("queue and steer follow the uniform keyboard and image delivery policy", () => {
+  assert.equal(compactBehavior(false), "steer");
+  assert.equal(compactBehavior(false, false), "steer");
+  assert.equal(compactBehavior(true), "queue");
+  assert.equal(compactBehavior(true, false), "queue");
+  assert.equal(compactBehavior(false, true), "queue");
+  assert.equal(compactBehavior(true, true), "queue");
 });
 test("an in-flight send survives composer remount and preserves host isolation", async () => {
   const store = new DraftStore();

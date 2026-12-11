@@ -217,13 +217,13 @@ try {
     "Matching session on the other host must remain untouched",
   );
   // Verify compact image sends persist user_message.images on the real daemon timeline
-  // for non-antigravity providers too (via queued delivery rather than direct steer).
+  // via queued delivery rather than direct steer.
   const imageMarker = "Image turn " + randomUUID();
   const samplePngB64 =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WnkAAAAASUVORK5CYII=";
   await right.agent.send(imageMarker, {
     messageId: randomUUID(),
-    activeTurnBehavior: compactBehavior(false, "codex", true),
+    activeTurnBehavior: compactBehavior(false, true),
     images: [{ data: samplePngB64, mimeType: "image/png" }],
   });
   await right.agent.waitForFinish(20000);

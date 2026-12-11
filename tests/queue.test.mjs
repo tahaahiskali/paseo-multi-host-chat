@@ -8,15 +8,13 @@ import {
   subscribeAgentQueue,
   withdrawQueuedMessage,
 } from "../client/queue.ts";
-import { compactBehavior, isAntigravityProvider } from "../client/drafts.ts";
+import { compactBehavior } from "../client/drafts.ts";
 
-test("isAntigravityProvider and compactBehavior handle qualified provider names", () => {
-  assert.equal(isAntigravityProvider("antigravity"), true);
-  assert.equal(isAntigravityProvider("antigravity/gemini-4-neon"), true);
-  assert.equal(isAntigravityProvider("codex/gpt-6.2-astra"), false);
-  assert.equal(compactBehavior(false, "antigravity/gemini-4-neon"), "queue");
-  assert.equal(compactBehavior(true, "codex/gpt-6.2-astra"), "queue");
-  assert.equal(compactBehavior(false, "codex/gpt-6.2-astra"), "steer");
+test("compactBehavior applies the same keyboard and image delivery policy across providers", () => {
+  assert.equal(compactBehavior(false, false), "steer");
+  assert.equal(compactBehavior(true, false), "queue");
+  assert.equal(compactBehavior(false, true), "queue");
+  assert.equal(compactBehavior(true, true), "queue");
 });
 
 test("previewQueueItem collapses whitespace, clips long text and counts attachments", () => {

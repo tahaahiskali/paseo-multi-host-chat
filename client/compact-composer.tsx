@@ -15,12 +15,7 @@ import {
   prepareAttachment,
   readClipboardApiImages,
 } from "./images";
-import {
-  compactBehavior,
-  DraftStore,
-  isAntigravityProvider,
-  MAX_TEXT_LENGTH,
-} from "./drafts";
+import { compactBehavior, DraftStore, MAX_TEXT_LENGTH } from "./drafts";
 import { deliver } from "./delivery";
 import {
   INITIAL_HISTORY_NAV,
@@ -47,7 +42,6 @@ const NOTICE_MS = 2500;
 
 export function CompactComposer({
   agent,
-  provider,
   theme,
   label,
   store,
@@ -55,7 +49,6 @@ export function CompactComposer({
   fontScale = DEFAULT_FONT_SCALE,
 }: {
   agent: AgentRef;
-  provider: string;
   theme: Theme;
   label: string;
   store: DraftStore;
@@ -84,7 +77,6 @@ export function CompactComposer({
   const stoppingRef = useRef(false);
   const isRunningRef = useRef(isRunning);
   isRunningRef.current = isRunning;
-  const antigravity = isAntigravityProvider(provider);
   const scale = fontScale / 100;
   const fieldFontSize = Math.round(13 * scale);
   const fieldLineHeight = Math.round(18 * scale);
@@ -243,7 +235,7 @@ export function CompactComposer({
         Boolean(before.text.trim()) || before.images.length > 0;
       if (!hadContent) return;
       const hasImages = before.images.length > 0;
-      const behavior = compactBehavior(modifier, provider, hasImages);
+      const behavior = compactBehavior(modifier, hasImages);
       const sentText = before.text;
       try {
         await store.send(key, behavior, (submitted, attempt) =>
@@ -254,9 +246,7 @@ export function CompactComposer({
           if (sentText.trim()) historyStore.record(key, sentText);
           historyNavRef.current = INITIAL_HISTORY_NAV;
           flashNotice(
-            modifier ||
-              antigravity ||
-              (behavior === "queue" && isRunningRef.current)
+            modifier || (behavior === "queue" && isRunningRef.current)
               ? "Queued"
               : "Sent",
           );
@@ -267,7 +257,7 @@ export function CompactComposer({
         );
       }
     },
-    [agent, antigravity, flashNotice, historyStore, key, provider, store],
+    [agent, flashNotice, historyStore, key, store],
   );
 
   const handleInterrupt = useCallback(async () => {
@@ -647,15 +637,13 @@ export function CompactComposer({
                   </Text>
                 ) : (
                   <>
-                    {!antigravity && (
-                      <Button
-                        label="Now"
-                        accessibilityLabel="Send queued message now"
-                        theme={theme}
-                        disabled={busyItem}
-                        action={() => void handlePromote(item.id)}
-                      />
-                    )}
+                    <Button
+                      label="Now"
+                      accessibilityLabel="Send queued message now"
+                      theme={theme}
+                      disabled={busyItem}
+                      action={() => void handlePromote(item.id)}
+                    />
                     <Button
                       label="×"
                       accessibilityLabel="Remove queued message"
@@ -720,11 +708,7 @@ export function CompactComposer({
         <textarea
           ref={input}
           aria-label={`Compact message: ${label}`}
-          placeholder={
-            antigravity
-              ? "Queue message… (Enter / ⌘↵)"
-              : "Message… (Enter · ⌘↵ queue)"
-          }
+          placeholder="Message… (Enter · ⌘↵ queue)"
           rows={1}
           value={draft.text}
           maxLength={MAX_TEXT_LENGTH}
@@ -776,20 +760,16 @@ export function CompactComposer({
             action={() => void handleInterrupt()}
           />
         )}
-        {!antigravity && (
-          <Button
-            label="Q"
-            accessibilityLabel={`Queue to ${label}`}
-            theme={theme}
-            disabled={!canSend}
-            action={() => void send(true)}
-          />
-        )}
         <Button
-          label={draft.busy ? "…" : antigravity ? "Queue" : "↑"}
-          accessibilityLabel={
-            antigravity ? `Queue to ${label}` : `Send to ${label}`
-          }
+          label="Q"
+          accessibilityLabel={`Queue to ${label}`}
+          theme={theme}
+          disabled={!canSend}
+          action={() => void send(true)}
+        />
+        <Button
+          label={draft.busy ? "…" : "↑"}
+          accessibilityLabel={`Send to ${label}`}
           theme={theme}
           disabled={!canSend}
           action={() => void send(false)}

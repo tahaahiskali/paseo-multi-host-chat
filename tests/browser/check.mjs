@@ -242,9 +242,19 @@ await withBoardPage(async (page, url) => {
       (a) =>
         a.hostId === "lab" &&
         a.agentId === "chat-0" &&
-        a.options.activeTurnBehavior === "queue",
+        a.options.activeTurnBehavior === "steer",
     ),
   );
+  // Cmd/Ctrl+Enter queues uniformly on Antigravity cards as well.
+  await field.fill("Queue on Lab");
+  await field.press("Meta+Enter");
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label$="on Lab"]').value === "",
+  );
+  const labQueued = await page.evaluate(() => window.fixture.calls.at(-1));
+  assert.equal(labQueued.hostId, "lab");
+  assert.equal(labQueued.text, "Queue on Lab");
+  assert.equal(labQueued.options.activeTurnBehavior, "queue");
   await field.fill("Retained after a layout reset");
   await page.evaluate(() => window.fixture.corruptSettings());
   await click("Reset invalid layout");
@@ -510,7 +520,7 @@ await withBoardPage(async (page, url) => {
   await field.fill("Lab draft");
   await field.focus();
   await field.press("ArrowUp");
-  assert.match(await field.inputValue(), /Retry on Lab/);
+  assert.equal(await field.inputValue(), "Queue on Lab");
   await field.press("Escape");
   assert.equal(await field.inputValue(), "Lab draft");
   assert.equal(

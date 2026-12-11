@@ -91,7 +91,6 @@ const LiveChat = memo(
     historyStore,
     theme,
   }: LiveProps) {
-    const provider = useAgent(agent, (a) => a.provider) ?? "";
     const title = useAgent(agent, (a) => a.title) ?? "Chat";
     const compact = mode === "compact" && !expanded && Platform.OS === "web";
     const nativeInput =
@@ -115,7 +114,6 @@ const LiveChat = memo(
         {compact && (
           <CompactComposer
             agent={agent}
-            provider={provider}
             theme={theme}
             store={store}
             historyStore={historyStore}
