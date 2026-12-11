@@ -28,6 +28,8 @@ import {
   movePanel,
   panelKey,
   renameBoard,
+  resetUsageProviderOverrides,
+  setUsageProviderVisibility,
   stepFontScale,
   switchBoard,
   updateActiveBoard,
@@ -786,6 +788,9 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             />
             <UsageToolbarButton
               hosts={hosts}
+              panels={panels}
+              usageScope={workspace.usageScope}
+              usageOverrides={workspace.usageProviders}
               store={usageStore}
               theme={theme}
               onPress={openUsageModal}
@@ -981,14 +986,32 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       {usageOpen && (
         <UsageModal
           hosts={hosts}
+          panels={panels}
           store={usageStore}
           theme={theme}
           showUsage={workspace.showUsage}
+          usageScope={workspace.usageScope}
+          usageOverrides={workspace.usageProviders}
           onToggleShowUsage={() =>
             void saveWorkspace({
               ...workspace,
               showUsage: !workspace.showUsage,
             })
+          }
+          onToggleUsageScope={() =>
+            void saveWorkspace({
+              ...workspace,
+              usageScope:
+                workspace.usageScope === "board" ? "enabled" : "board",
+            })
+          }
+          onToggleProvider={(baseId, nextVisible) =>
+            void saveWorkspace(
+              setUsageProviderVisibility(workspace, baseId, nextVisible),
+            )
+          }
+          onResetProviders={() =>
+            void saveWorkspace(resetUsageProviderOverrides(workspace))
           }
           onRefresh={refreshAllUsage}
           close={() => setUsageOpen(false)}

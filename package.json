@@ -1,6 +1,6 @@
 {
   "name": "paseo-multi-host-chat",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "description": "View and compose in existing conversations across connected Paseo hosts.",

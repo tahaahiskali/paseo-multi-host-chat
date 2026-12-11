@@ -16,6 +16,8 @@ import {
   movePanel,
   panelKey,
   renameBoard,
+  resetUsageProviderOverrides,
+  setUsageProviderVisibility,
   stepFontScale,
   switchBoard,
   updateActiveBoard,
@@ -183,4 +185,22 @@ test("five thousand seeded layout operations preserve identity, bounds and previ
     assert.ok(boardSchema.safeParse({ panels: current }).success);
   }
   assert.ok(hits.every((n) => n > 500));
+});
+
+test("existing v2 settings parse with usage filter defaults and update provider overrides cleanly", () => {
+  const existingV2 = workspaceSchema.parse({
+    activeBoardId: "main",
+    boards: [{ id: "main", name: "Main", panels: null, columns: 2, mode: "compact" }],
+    showUsage: true,
+    fontScale: 100,
+  });
+  assert.equal(existingV2.usageScope, "enabled");
+  assert.deepEqual(existingV2.usageProviders, {});
+
+  const hiddenCursor = setUsageProviderVisibility(existingV2, "Cursor/pro", false);
+  assert.deepEqual(hiddenCursor.usageProviders, { cursor: false });
+  assert.equal(workspaceSchema.safeParse(hiddenCursor).success, true);
+
+  const reset = resetUsageProviderOverrides(hiddenCursor);
+  assert.deepEqual(reset.usageProviders, {});
 });

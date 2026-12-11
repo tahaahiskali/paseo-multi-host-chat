@@ -235,6 +235,11 @@ await withBoardPage(async (page, url) => {
     "Non-summary 0% provider must not hijack the toolbar usage strip",
   );
   assert.equal(
+    (usageToolbarText ?? "").includes("88%"),
+    false,
+    "Unenabled provider (Cursor) must be automatically hidden from the toolbar strip",
+  );
+  assert.equal(
     await page.locator("body").textContent().then((t) => t.includes("@example.com")),
     false,
     "Account email addresses must never be rendered in the UI",
@@ -253,11 +258,53 @@ await withBoardPage(async (page, url) => {
     rendersBeforeUsage,
     "Refreshing multi-host usage must not re-render AgentChat transcripts",
   );
-  // Toggle card badges off and back on, then close Usage modal cleanly.
+  // Toggle card badges, pin/reset unenabled Cursor, and switch Enabled <-> Board only scope.
   await click("Card badges: On");
   await page.getByRole("button", { name: "Card badges: Off" }).waitFor();
   await click("Card badges: Off");
   await page.getByRole("button", { name: "Card badges: On" }).waitFor();
+  await page.getByText("Not enabled", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Toggle Cursor in toolbar" }).click();
+  await page.waitForFunction(() =>
+    (
+      document.querySelector('[aria-label="Provider usage across hosts"]')
+        ?.textContent ?? ""
+    ).includes("88%"),
+  );
+  await page
+    .getByRole("button", { name: "Reset toolbar providers to automatic" })
+    .click();
+  await page.waitForFunction(
+    () =>
+      !(
+        document.querySelector('[aria-label="Provider usage across hosts"]')
+          ?.textContent ?? ""
+      ).includes("88%"),
+  );
+  await page
+    .getByRole("button", { name: "Toggle toolbar usage scope" })
+    .click();
+  await page.waitForFunction(
+    () =>
+      !(
+        document.querySelector('[aria-label="Provider usage across hosts"]')
+          ?.textContent ?? ""
+      ).includes("62%"),
+  );
+  await page
+    .getByRole("button", { name: "Toggle toolbar usage scope" })
+    .click();
+  await page.waitForFunction(() =>
+    (
+      document.querySelector('[aria-label="Provider usage across hosts"]')
+        ?.textContent ?? ""
+    ).includes("62%"),
+  );
+  assert.equal(
+    await page.evaluate(() => window.fixture.renders),
+    rendersBeforeUsage,
+    "Toggling usage scope and toolbar providers must not re-render AgentChat transcripts",
+  );
   await click("Close");
   await page
     .getByRole("dialog", { name: "Provider usage across hosts" })

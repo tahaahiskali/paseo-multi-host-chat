@@ -20,7 +20,7 @@ In Compact, Enter sends, Shift+Enter adds a line, and Cmd/Ctrl+Enter (or the **Q
 
 ### Multi-host provider usage and themes
 
-- **Usage across hosts:** The board queries each online host's `providers.listUsage()` API through Paseo's existing connection. Card headers show a compact remaining-quota badge for the active provider when available; select **Usage** (or any card badge) to view all providers, quota windows, reset countdowns, and balances across connected hosts, refresh on demand, or toggle card badges. Account email addresses are stripped from provider labels before rendering.
+- **Usage across hosts:** The board queries each online host's `providers.listUsage()` and `providers.listAvailable()` APIs through Paseo's existing connection. By default, the toolbar strip displays compact per-provider summary chips only for providers enabled in Paseo on those hosts (automatically filtering out disabled or unconfigured providers) and deduplicates identical shared accounts across hosts. Card headers show a compact remaining-quota badge for the active provider when available. Select the usage strip (or any card badge) to inspect every host, provider, quota window, reset countdown, and balance, switch between **Enabled** and **Board only** toolbar scope, or toggle individual providers in the bar with persistent per-device overrides. Account email addresses are stripped from provider labels before rendering.
 - **Themes:** Every surface, card header, status indicator, and quota bar uses Paseo's semantic `PluginTheme` tokens so installed Paseo themes (dark or light) apply seamlessly. The plugin also registers four high-contrast multi-pane themes (**Cockpit Slate**, **Midnight Pine**, **Warm Graphite**, and **Nordic Paper**) in Paseo's native theme picker via `client.addTheme`.
 
 ## Data and limits
@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.3
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.4
 ```
 
 Use Node.js 22.13 or later to run the local checks.

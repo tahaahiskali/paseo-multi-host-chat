@@ -236,14 +236,33 @@ const watch = (fn) => {
 export const useThemeFixture = () =>
   useSyncExternalStore(watch, () => activeTheme);
 export const useHosts = () => useSyncExternalStore(watch, () => hosts);
-export const useAgents = (query) =>
-  agents
-    .filter(
-      (a) =>
-        (!query.hosts || query.hosts.includes(a.hostId)) &&
-        (!query.where || query.where(a)),
-    )
-    .map((a) => a.ref);
+export const useAgents = (query = {}) => {
+  const matched = agents.filter(
+    (a) =>
+      (!query.hosts || query.hosts.includes(a.hostId)) &&
+      (!query.where || query.where(a)),
+  );
+  if (typeof query.groupBy === "function") {
+    const groups = new Map();
+    for (const a of matched) {
+      const raw = query.groupBy(a);
+      const keys = Array.isArray(raw) ? raw : [raw];
+      for (const entry of keys) {
+        const key = typeof entry === "string" ? entry : entry.key;
+        const list = groups.get(key) ?? [];
+        list.push(a.ref);
+        groups.set(key, list);
+      }
+    }
+    return [...groups.entries()].map(([key, items]) => ({
+      key,
+      title: null,
+      color: null,
+      items,
+    }));
+  }
+  return matched.map((a) => a.ref);
+};
 export function useAgent(ref, select = (x) => x) {
   useSyncExternalStore(
     (fn) => {
@@ -295,6 +314,19 @@ export function useSettings(definition) {
 }
 export const getPaseoClient = (hostId) => ({
   providers: {
+    async listAvailable() {
+      if (hostId === "studio") {
+        return {
+          providers: [
+            { provider: "codex", available: true },
+            { provider: "claude", available: true },
+          ],
+        };
+      }
+      return {
+        providers: [{ provider: "antigravity", available: true }],
+      };
+    },
     async listUsage() {
       usageCalls += 1;
       window.fixture.usageCalls = usageCalls;
@@ -374,6 +406,24 @@ export const getPaseoClient = (hostId) => ({
                 remainingPct: 97,
                 usedPct: 3,
                 resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+                tone: "ok",
+              },
+            ],
+          },
+          {
+            providerId: "cursor",
+            displayName: "Cursor",
+            status: "available",
+            planLabel: "pro",
+            windows: [
+              {
+                id: "monthly",
+                label: "Monthly",
+                shortLabel: "mo",
+                summary: true,
+                remainingPct: 88,
+                usedPct: 12,
+                resetsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
                 tone: "ok",
               },
             ],

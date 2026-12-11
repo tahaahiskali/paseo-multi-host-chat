@@ -7,6 +7,7 @@ import {
   findProviderUsage,
   formatBalance,
   formatResetCountdown,
+  listUsageProviderFilters,
   normalizeProviderUsage,
   sanitizeProviderName,
   selectPrimaryWindow,
@@ -134,13 +135,14 @@ test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates 
       },
     ],
   });
-  const mkState = (providers) => ({
+  const mkState = (providers, enabledProviders = null) => ({
     status: "ready",
     loading: false,
     fetchedAt: "2026-12-11T00:00:00Z",
     lastAttemptMs: 1,
     nextRefreshMs: 2,
     providers,
+    enabledProviders,
     error: null,
   });
   const chips = buildToolbarUsageChips([
@@ -327,4 +329,96 @@ test("UsageStore isolates per-host notifications, deduplicates in-flight calls a
   store.dispose();
   await store.refreshHost("host-a", connect, { force: true, now: 999_999 });
   assert.equal(hostANotifications, before);
+});
+
+test("enabled provider filtering hides unenabled cursor by default and honors overrides and board scope", async () => {
+  const store = new UsageStore(60_000);
+  const connect = () => ({
+    providers: {
+      async listAvailable() {
+        return {
+          providers: [
+            { provider: "claude", available: true },
+            { provider: "codex", available: true },
+          ],
+        };
+      },
+      async listUsage() {
+        return {
+          fetchedAt: "2026-12-11T11:30:00Z",
+          providers: [
+            {
+              providerId: "claude",
+              displayName: "Claude",
+              status: "available",
+              windows: [
+                { id: "weekly", label: "Weekly", shortLabel: "wk", summary: true, remainingPct: 60 },
+              ],
+            },
+            {
+              providerId: "codex",
+              displayName: "Codex",
+              status: "available",
+              windows: [
+                { id: "weekly", label: "Weekly", shortLabel: "wk", summary: true, remainingPct: 18 },
+              ],
+            },
+            {
+              providerId: "cursor",
+              displayName: "Cursor",
+              status: "available",
+              windows: [
+                { id: "monthly", label: "Monthly", shortLabel: "mo", summary: true, remainingPct: 88 },
+              ],
+            },
+          ],
+        };
+      },
+    },
+  });
+
+  await store.refreshHost("h1", connect, { now: 1000 });
+  const state = store.getHost("h1");
+  assert.deepEqual(state.enabledProviders, ["claude", "codex"]);
+
+  const hostList = [{ serverId: "h1", label: "Host 1", state }];
+  // Default enabled scope automatically hides cursor because listAvailable omitted it.
+  const defaultChips = buildToolbarUsageChips(hostList, { scope: "enabled", overrides: {} });
+  assert.deepEqual(
+    defaultChips.map((c) => c.baseId),
+    ["claude", "codex"],
+  );
+
+  // Explicit override true pins cursor; false hides claude.
+  const overridden = buildToolbarUsageChips(hostList, {
+    scope: "enabled",
+    overrides: { cursor: true, claude: false },
+  });
+  assert.deepEqual(
+    overridden.map((c) => c.baseId),
+    ["codex", "cursor"],
+  );
+
+  // Board scope shows only active board providers unless explicitly overridden.
+  const boardOnly = buildToolbarUsageChips(hostList, {
+    scope: "board",
+    activeProviders: new Set(["codex"]),
+    overrides: {},
+  });
+  assert.deepEqual(
+    boardOnly.map((c) => c.baseId),
+    ["codex"],
+  );
+
+  const filters = listUsageProviderFilters(hostList, {
+    scope: "enabled",
+    overrides: { claude: false },
+  });
+  const byId = Object.fromEntries(filters.map((f) => [f.baseId, f]));
+  assert.equal(byId.cursor.enabledOnAnyHost, false);
+  assert.equal(byId.cursor.visibleInToolbar, false);
+  assert.equal(byId.claude.enabledOnAnyHost, true);
+  assert.equal(byId.claude.visibleInToolbar, false);
+  assert.equal(byId.claude.overridden, true);
+  assert.equal(byId.codex.visibleInToolbar, true);
 });

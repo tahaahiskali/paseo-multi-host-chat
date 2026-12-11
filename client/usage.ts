@@ -41,9 +41,27 @@ export interface RawUsageResponse {
   providers: readonly RawProviderUsage[];
 }
 
+export interface RawAvailableProvider {
+  provider?: string;
+  id?: string;
+  available?: boolean;
+}
+
+export interface RawProviderSnapshotEntry {
+  provider?: string;
+  enabled?: boolean;
+  status?: string;
+}
+
 export interface UsageHostClient {
   providers?: {
     listUsage?: (options?: { requestId?: string }) => Promise<RawUsageResponse>;
+    listAvailable?: (options?: { requestId?: string }) => Promise<{
+      providers?: readonly RawAvailableProvider[];
+    }>;
+    snapshot?: (options?: { requestId?: string }) => Promise<{
+      entries?: readonly RawProviderSnapshotEntry[];
+    }>;
   };
 }
 
@@ -88,6 +106,7 @@ export interface HostUsageState {
   readonly lastAttemptMs: number;
   readonly nextRefreshMs: number;
   readonly providers: readonly NormalizedProviderUsage[];
+  readonly enabledProviders: readonly string[] | null;
   readonly error: string | null;
 }
 
@@ -99,6 +118,7 @@ const EMPTY_HOST_STATE: HostUsageState = Object.freeze({
   lastAttemptMs: 0,
   nextRefreshMs: 0,
   providers: Object.freeze([]),
+  enabledProviders: null,
   error: null,
 });
 
@@ -285,21 +305,134 @@ export interface ToolbarUsageChip {
   readonly showHostTag: boolean;
 }
 
+export interface ToolbarUsageOptions {
+  readonly activeProviders?: ReadonlySet<string>;
+  readonly scope?: "enabled" | "board";
+  readonly overrides?: Readonly<Record<string, boolean>>;
+}
+
+export interface UsageProviderFilterItem {
+  readonly baseId: string;
+  readonly providerId: string;
+  readonly hostId: string;
+  readonly name: string;
+  readonly enabledOnAnyHost: boolean;
+  readonly visibleInToolbar: boolean;
+  readonly overridden: boolean;
+}
+
+function selectToolbarWindow(
+  provider: NormalizedProviderUsage,
+  allowPrimaryFallback: boolean,
+): NormalizedWindow | null {
+  const summary = provider.windows.find(
+    (w) => w.summary && w.remainingPct !== null,
+  );
+  if (summary) return summary;
+  if (allowPrimaryFallback && provider.primary?.remainingPct !== null) {
+    return provider.primary ?? null;
+  }
+  return null;
+}
+
+export function isProviderEnabledOnHost(
+  state: HostUsageState,
+  baseId: string,
+): boolean | null {
+  if (state.enabledProviders === null) return null;
+  return state.enabledProviders.includes(baseId);
+}
+
+export function isProviderVisibleInToolbar(
+  provider: NormalizedProviderUsage,
+  hostState: HostUsageState,
+  options?: ToolbarUsageOptions,
+): NormalizedWindow | null {
+  if (provider.status !== "available") return null;
+  const override = options?.overrides?.[provider.baseId];
+  if (override === false) return null;
+  if (override === true) {
+    return selectToolbarWindow(provider, true);
+  }
+  const active = options?.activeProviders?.has(provider.baseId) === true;
+  const scope = options?.scope ?? "enabled";
+  if (scope === "board") {
+    if (!active) return null;
+    return selectToolbarWindow(provider, true);
+  }
+  const enabledOnHost = isProviderEnabledOnHost(hostState, provider.baseId);
+  if (enabledOnHost === false && !active) return null;
+  return selectToolbarWindow(provider, active);
+}
+
+export function listUsageProviderFilters(
+  hosts: readonly { serverId: string; label: string; state: HostUsageState }[],
+  options?: ToolbarUsageOptions,
+): UsageProviderFilterItem[] {
+  const byBase = new Map<
+    string,
+    {
+      baseId: string;
+      providerId: string;
+      hostId: string;
+      name: string;
+      enabledOnAnyHost: boolean;
+      visibleInToolbar: boolean;
+      overridden: boolean;
+    }
+  >();
+  for (const host of hosts) {
+    for (const provider of host.state.providers) {
+      if (provider.status !== "available") continue;
+      if (!provider.windows.some((w) => w.remainingPct !== null)) continue;
+      const enabledOnHost = isProviderEnabledOnHost(
+        host.state,
+        provider.baseId,
+      );
+      const visible =
+        isProviderVisibleInToolbar(provider, host.state, options) !== null;
+      const existing = byBase.get(provider.baseId);
+      if (existing) {
+        existing.enabledOnAnyHost =
+          existing.enabledOnAnyHost || enabledOnHost !== false;
+        existing.visibleInToolbar = existing.visibleInToolbar || visible;
+      } else {
+        byBase.set(provider.baseId, {
+          baseId: provider.baseId,
+          providerId: provider.providerId,
+          hostId: host.serverId,
+          name: provider.name,
+          enabledOnAnyHost: enabledOnHost !== false,
+          visibleInToolbar: visible,
+          overridden:
+            options?.overrides !== undefined &&
+            Object.prototype.hasOwnProperty.call(
+              options.overrides,
+              provider.baseId,
+            ),
+        });
+      }
+    }
+  }
+  return [...byBase.values()];
+}
+
 export function buildToolbarUsageChips(
   hosts: readonly { serverId: string; label: string; state: HostUsageState }[],
-  activeProviders?: ReadonlySet<string>,
+  options?: ToolbarUsageOptions,
 ): ToolbarUsageChip[] {
   const raw: Omit<ToolbarUsageChip, "showHostTag">[] = [];
   const seenExact = new Set<string>();
   for (const host of hosts) {
     for (const provider of host.state.providers) {
-      if (provider.status !== "available") continue;
-      const summaryWindow =
-        provider.windows.find((w) => w.summary && w.remainingPct !== null) ??
-        (activeProviders?.has(provider.baseId) ? provider.primary : null);
-      if (!summaryWindow || summaryWindow.remainingPct === null) continue;
-      const unitTag = compactWindowTag(summaryWindow);
-      const dedupeKey = `${provider.baseId}:${summaryWindow.remainingPct}:${unitTag}`;
+      const chosenWindow = isProviderVisibleInToolbar(
+        provider,
+        host.state,
+        options,
+      );
+      if (!chosenWindow || chosenWindow.remainingPct === null) continue;
+      const unitTag = compactWindowTag(chosenWindow);
+      const dedupeKey = `${provider.baseId}:${chosenWindow.remainingPct}:${unitTag}`;
       if (seenExact.has(dedupeKey)) continue;
       seenExact.add(dedupeKey);
       raw.push({
@@ -309,9 +442,9 @@ export function buildToolbarUsageChips(
         providerId: provider.providerId,
         baseId: provider.baseId,
         name: provider.name,
-        remainingPct: summaryWindow.remainingPct,
+        remainingPct: chosenWindow.remainingPct,
         unitTag,
-        tone: summaryWindow.tone,
+        tone: chosenWindow.tone,
       });
     }
   }
@@ -326,6 +459,42 @@ export function buildToolbarUsageChips(
     ...item,
     showHostTag: (countsByProvider.get(item.baseId) ?? 0) > 1,
   }));
+}
+
+async function readEnabledProviders(
+  providersApi: UsageHostClient["providers"],
+  fallback: readonly string[] | null,
+): Promise<readonly string[] | null> {
+  if (!providersApi) return fallback;
+  if (typeof providersApi.listAvailable === "function") {
+    try {
+      const res = await providersApi.listAvailable();
+      const ids = [
+        ...new Set(
+          (res?.providers ?? [])
+            .filter((p) => p.available === true)
+            .map((p) => baseProviderId(p.provider ?? p.id ?? ""))
+            .filter(Boolean),
+        ),
+      ];
+      if (ids.length > 0) return ids;
+    } catch {}
+  }
+  if (typeof providersApi.snapshot === "function") {
+    try {
+      const snap = await providersApi.snapshot();
+      const ids = [
+        ...new Set(
+          (snap?.entries ?? [])
+            .filter((e) => e.enabled === true)
+            .map((e) => baseProviderId(e.provider ?? ""))
+            .filter(Boolean),
+        ),
+      ];
+      if (ids.length > 0) return ids;
+    } catch {}
+  }
+  return fallback;
 }
 
 export function summarizeHostsUsage(
@@ -425,11 +594,9 @@ export class UsageStore {
       return Promise.resolve();
     }
 
-    let listUsage:
-      | ((opts?: { requestId?: string }) => Promise<RawUsageResponse>)
-      | undefined;
+    let providersApi: UsageHostClient["providers"];
     try {
-      listUsage = connect(hostId)?.providers?.listUsage;
+      providersApi = connect(hostId)?.providers;
     } catch (error) {
       this.write(hostId, {
         ...current,
@@ -442,6 +609,7 @@ export class UsageStore {
       return Promise.resolve();
     }
 
+    const listUsage = providersApi?.listUsage;
     if (typeof listUsage !== "function") {
       this.write(hostId, {
         ...EMPTY_HOST_STATE,
@@ -460,8 +628,11 @@ export class UsageStore {
       error: null,
     });
 
-    const task = listUsage()
-      .then((response) => {
+    const task = Promise.all([
+      listUsage(),
+      readEnabledProviders(providersApi, current.enabledProviders),
+    ])
+      .then(([response, enabledProviders]) => {
         const providers = (response.providers ?? []).map(
           normalizeProviderUsage,
         );
@@ -480,6 +651,7 @@ export class UsageStore {
           lastAttemptMs: now,
           nextRefreshMs,
           providers,
+          enabledProviders,
           error: null,
         });
       })

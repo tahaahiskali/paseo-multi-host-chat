@@ -9,6 +9,8 @@ export const MIN_FONT_SCALE = 80;
 export const MAX_FONT_SCALE = 150;
 export const FONT_SCALE_STEP = 10;
 export const DEFAULT_FONT_SCALE = 100;
+export const MAX_USAGE_OVERRIDES = 32;
+export type UsageScope = "enabled" | "board";
 
 export const panelSchema = z.object({
   hostId: z.string().min(1),
@@ -80,6 +82,14 @@ export const workspaceSchema = z
       )
       .default([defaultBoard]),
     showUsage: z.boolean().default(true),
+    usageScope: z.enum(["enabled", "board"]).default("enabled"),
+    usageProviders: z
+      .record(z.string().min(1).max(64), z.boolean())
+      .refine(
+        (map) => Object.keys(map).length <= MAX_USAGE_OVERRIDES,
+        "Too many provider usage overrides",
+      )
+      .default({}),
     fontScale: z
       .number()
       .int()
@@ -117,6 +127,28 @@ export function migrateWorkspace(values: unknown, fromVersion: number): unknown 
 export function stepFontScale(current: number, delta: -1 | 1): number {
   const next = current + delta * FONT_SCALE_STEP;
   return Math.max(MIN_FONT_SCALE, Math.min(MAX_FONT_SCALE, next));
+}
+
+export function setUsageProviderVisibility(
+  workspace: Workspace,
+  providerId: string,
+  visible: boolean,
+): Workspace {
+  const key = providerId.trim().split("/")[0].toLowerCase();
+  if (!key) return workspace;
+  const current = workspace.usageProviders ?? {};
+  if (current[key] === visible) return workspace;
+  const next: Record<string, boolean> = { ...current, [key]: visible };
+  const keys = Object.keys(next);
+  if (keys.length > MAX_USAGE_OVERRIDES) {
+    delete next[keys[0]];
+  }
+  return { ...workspace, usageProviders: next };
+}
+
+export function resetUsageProviderOverrides(workspace: Workspace): Workspace {
+  if (!Object.keys(workspace.usageProviders ?? {}).length) return workspace;
+  return { ...workspace, usageProviders: {} };
 }
 
 export function activeBoard(workspace: Workspace): NamedBoard {

@@ -1,17 +1,30 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { PluginHostSummary as Host } from "@getpaseo/plugin/client";
+import { useAgents, type PluginHostSummary as Host } from "@getpaseo/plugin/client";
 import { Modal, ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, toneColor, type Theme } from "./controls";
+import { panelKey, type Panel, type UsageScope } from "./layout";
 import {
+  baseProviderId,
   buildToolbarUsageChips,
   compactWindowTag,
   findProviderUsage,
   formatBalance,
   formatResetCountdown,
+  isProviderEnabledOnHost,
+  listUsageProviderFilters,
   type NormalizedProviderUsage,
   type UsageStore,
 } from "./usage";
+
+function useActiveBoardProviders(panels: readonly Panel[]): ReadonlySet<string> {
+  const keys = new Set(panels.map(panelKey));
+  const groups = useAgents({
+    where: (a) => keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
+    groupBy: (a) => baseProviderId(a.provider),
+  });
+  return new Set(groups.map((g) => g.key).filter(Boolean));
+}
 
 function ProviderBadgeIcon({
   provider,
@@ -87,18 +100,23 @@ export function CardUsageBadge({
 
 export function UsageToolbarButton({
   hosts,
-  activeProviders,
+  panels,
+  usageScope,
+  usageOverrides,
   store,
   theme,
   onPress,
 }: {
   hosts: readonly Host[];
-  activeProviders?: ReadonlySet<string>;
+  panels: readonly Panel[];
+  usageScope: UsageScope;
+  usageOverrides: Readonly<Record<string, boolean>>;
   store: UsageStore;
   theme: Theme;
   onPress(): void;
 }) {
   useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
+  const activeProviders = useActiveBoardProviders(panels);
   const colors = surfaceColors(theme);
   const hostEntries = hosts
     .filter((h) => h.status === "online")
@@ -107,7 +125,11 @@ export function UsageToolbarButton({
       label: h.label,
       state: store.getHost(h.serverId),
     }));
-  const chips = buildToolbarUsageChips(hostEntries, activeProviders);
+  const chips = buildToolbarUsageChips(hostEntries, {
+    activeProviders,
+    scope: usageScope,
+    overrides: usageOverrides,
+  });
   const loading = hostEntries.some((h) => h.state.loading);
 
   return (
@@ -199,10 +221,12 @@ export function UsageToolbarButton({
 function ProviderUsageCard({
   hostId,
   provider,
+  enabledOnHost,
   theme,
 }: {
   hostId: string;
   provider: NormalizedProviderUsage;
+  enabledOnHost: boolean | null;
   theme: Theme;
 }) {
   const colors = surfaceColors(theme);
@@ -252,6 +276,20 @@ function ProviderUsageCard({
               }}
             >
               {provider.planLabel}
+            </Text>
+          )}
+          {enabledOnHost === false && (
+            <Text
+              style={{
+                fontSize: 10,
+                paddingHorizontal: 5,
+                paddingVertical: 1,
+                borderRadius: 4,
+                backgroundColor: colors.surface2,
+                color: colors.foregroundMuted,
+              }}
+            >
+              Not enabled
             </Text>
           )}
         </View>
@@ -347,25 +385,49 @@ function ProviderUsageCard({
 
 export function UsageModal({
   hosts,
+  panels,
   store,
   theme,
   showUsage,
+  usageScope,
+  usageOverrides,
   onToggleShowUsage,
+  onToggleUsageScope,
+  onToggleProvider,
+  onResetProviders,
   onRefresh,
   close,
 }: {
   hosts: readonly Host[];
+  panels: readonly Panel[];
   store: UsageStore;
   theme: Theme;
   showUsage: boolean;
+  usageScope: UsageScope;
+  usageOverrides: Readonly<Record<string, boolean>>;
   onToggleShowUsage(): void;
+  onToggleUsageScope(): void;
+  onToggleProvider(baseId: string, nextVisible: boolean): void;
+  onResetProviders(): void;
   onRefresh(): void;
   close(): void;
 }) {
   useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
+  const activeProviders = useActiveBoardProviders(panels);
   const colors = surfaceColors(theme);
   const online = hosts.filter((h) => h.status === "online");
-  const anyLoading = online.some((h) => store.getHost(h.serverId).loading);
+  const hostEntries = online.map((h) => ({
+    serverId: h.serverId,
+    label: h.label,
+    state: store.getHost(h.serverId),
+  }));
+  const filterItems = listUsageProviderFilters(hostEntries, {
+    activeProviders,
+    scope: usageScope,
+    overrides: usageOverrides,
+  });
+  const hasOverrides = Object.keys(usageOverrides).length > 0;
+  const anyLoading = hostEntries.some((h) => h.state.loading);
 
   return (
     <Modal
@@ -386,12 +448,25 @@ export function UsageModal({
               flexWrap: "wrap",
             }}
           >
-            <Button
-              label={showUsage ? "Card badges: On" : "Card badges: Off"}
-              theme={theme}
-              selected={showUsage}
-              action={onToggleShowUsage}
-            />
+            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+              <Button
+                label={showUsage ? "Card badges: On" : "Card badges: Off"}
+                theme={theme}
+                selected={showUsage}
+                action={onToggleShowUsage}
+              />
+              <Button
+                label={
+                  usageScope === "board"
+                    ? "Toolbar: Board only"
+                    : "Toolbar: Enabled"
+                }
+                accessibilityLabel="Toggle toolbar usage scope"
+                theme={theme}
+                selected={usageScope === "board"}
+                action={onToggleUsageScope}
+              />
+            </View>
             <View style={{ flexDirection: "row", gap: 6 }}>
               <Button
                 label={anyLoading ? "Refreshing…" : "Refresh all"}
@@ -402,6 +477,76 @@ export function UsageModal({
               <Button label="Close" theme={theme} action={close} />
             </View>
           </View>
+          {filterItems.length > 0 && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                flexWrap: "wrap",
+              }}
+            >
+              <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+                Show in bar:
+              </Text>
+              {filterItems.map((item) => (
+                <Pressable
+                  key={item.baseId}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Toggle ${item.name} in toolbar`}
+                  accessibilityState={{ selected: item.visibleInToolbar }}
+                  onPress={() =>
+                    onToggleProvider(item.baseId, !item.visibleInToolbar)
+                  }
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    paddingHorizontal: 7,
+                    paddingVertical: 3,
+                    borderRadius: 5,
+                    borderWidth: 1,
+                    borderColor: item.visibleInToolbar
+                      ? colors.accent
+                      : colors.border,
+                    backgroundColor: item.visibleInToolbar
+                      ? colors.surface2
+                      : colors.surface0,
+                    opacity: item.visibleInToolbar ? 1 : 0.65,
+                  }}
+                >
+                  <ProviderBadgeIcon
+                    provider={item.providerId}
+                    hostId={item.hostId}
+                    color={
+                      item.visibleInToolbar
+                        ? colors.foreground
+                        : colors.foregroundMuted
+                    }
+                  />
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: item.visibleInToolbar ? "600" : "400",
+                      color: item.visibleInToolbar
+                        ? colors.foreground
+                        : colors.foregroundMuted,
+                    }}
+                  >
+                    {item.name}
+                  </Text>
+                </Pressable>
+              ))}
+              {hasOverrides && (
+                <Button
+                  label="Reset auto"
+                  accessibilityLabel="Reset toolbar providers to automatic"
+                  theme={theme}
+                  action={onResetProviders}
+                />
+              )}
+            </View>
+          )}
           <ScrollView style={{ flex: 1, minHeight: 220 }}>
             <View style={{ gap: 12 }}>
               {online.map((host) => {
@@ -441,6 +586,10 @@ export function UsageModal({
                         key={`${host.serverId}:${provider.providerId}`}
                         hostId={host.serverId}
                         provider={provider}
+                        enabledOnHost={isProviderEnabledOnHost(
+                          state,
+                          provider.baseId,
+                        )}
                         theme={theme}
                       />
                     ))}
