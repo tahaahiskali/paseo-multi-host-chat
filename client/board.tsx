@@ -15,6 +15,7 @@ import {
   activeBoard,
   allPanelKeys,
   choosePanel,
+  COLUMN_CHOICES,
   createBoard,
   DEFAULT_FONT_SCALE,
   deleteBoard,
@@ -27,6 +28,7 @@ import {
   migrateWorkspace,
   movePanel,
   panelKey,
+  partitionBoardRows,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
@@ -407,11 +409,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
 
   const focus = keys.has(expanded) ? expanded : "";
   const visible = focus ? panels.filter((p) => panelKey(p) === focus) : panels;
-  const columns = Math.min(board.columns, Math.max(visible.length, 1));
-  const rows = Array.from(
-    { length: Math.ceil(visible.length / columns) },
-    (_, i) => visible.slice(i * columns, (i + 1) * columns),
-  );
+  const rows = partitionBoardRows(visible, board.columns);
 
   async function saveWorkspace(next: Workspace, detachingKey?: string) {
     if (settings.status !== "ready" || settings.saving || saving.current) {
@@ -938,14 +936,14 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
             Columns
           </Text>
-          {[1, 2, 3, 4, 5].map((n) => (
+          {COLUMN_CHOICES.map((choice) => (
             <Button
-              key={n}
-              label={String(n)}
+              key={String(choice)}
+              label={choice === "auto" ? "Auto" : String(choice)}
               theme={theme}
               disabled={busy}
-              selected={board.columns === n}
-              action={() => void saveBoard({ columns: n })}
+              selected={board.columns === choice}
+              action={() => void saveBoard({ columns: choice })}
             />
           ))}
         </View>
@@ -1013,12 +1011,10 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       {rows.map((row, i) => (
         <View
           key={i}
+          testID="mhc-row"
           style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
         >
           {row.map(card)}
-          {Array.from({ length: columns - row.length }, (_, j) => (
-            <View key={`blank-${j}`} style={{ flex: 1 }} />
-          ))}
         </View>
       ))}
       {!panels.length && settings.status === "ready" && (

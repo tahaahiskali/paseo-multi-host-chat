@@ -15,6 +15,7 @@ import {
   migrateWorkspace,
   movePanel,
   panelKey,
+  partitionBoardRows,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
@@ -203,4 +204,30 @@ test("existing v2 settings parse with usage filter defaults and update provider 
 
   const reset = resetUsageProviderOverrides(hiddenCursor);
   assert.deepEqual(reset.usageProviders, {});
+});
+
+test("partitionBoardRows balances dynamic auto grids across 1..10 panels and fills fixed rows cleanly", () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => i);
+  const shapes = (n, cols) => partitionBoardRows(mk(n), cols).map((r) => r.length);
+  assert.deepEqual(shapes(0, "auto"), []);
+  assert.deepEqual(shapes(1, "auto"), [1]);
+  assert.deepEqual(shapes(2, "auto"), [2]);
+  assert.deepEqual(shapes(3, "auto"), [2, 1]);
+  assert.deepEqual(shapes(4, "auto"), [2, 2]);
+  assert.deepEqual(shapes(5, "auto"), [3, 2]);
+  assert.deepEqual(shapes(6, "auto"), [3, 3]);
+  assert.deepEqual(shapes(7, "auto"), [4, 3]);
+  assert.deepEqual(shapes(8, "auto"), [4, 4]);
+  assert.deepEqual(shapes(9, "auto"), [3, 3, 3]);
+  assert.deepEqual(shapes(10, "auto"), [4, 3, 3]);
+  // Explicit column caps keep at most that many cards per row (and no blank holes).
+  assert.deepEqual(shapes(3, 2), [2, 1]);
+  assert.deepEqual(shapes(5, 2), [2, 2, 1]);
+  assert.deepEqual(shapes(5, 3), [3, 2]);
+  assert.deepEqual(shapes(3, 3), [3]);
+  // Schema accepts both "auto" (new default) and legacy fixed 1..5 while rejecting invalid values.
+  assert.equal(boardSchema.parse({}).columns, "auto");
+  assert.equal(boardSchema.parse({ columns: 2 }).columns, 2);
+  assert.equal(boardSchema.safeParse({ columns: 0 }).success, false);
+  assert.equal(boardSchema.safeParse({ columns: "wide" }).success, false);
 });

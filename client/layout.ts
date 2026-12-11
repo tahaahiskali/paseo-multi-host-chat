@@ -11,6 +11,15 @@ export const FONT_SCALE_STEP = 10;
 export const DEFAULT_FONT_SCALE = 100;
 export const MAX_USAGE_OVERRIDES = 32;
 export type UsageScope = "enabled" | "board";
+export type BoardColumns = "auto" | 1 | 2 | 3 | 4 | 5;
+export const COLUMN_CHOICES: readonly BoardColumns[] = [
+  "auto",
+  1,
+  2,
+  3,
+  4,
+  5,
+];
 
 export const panelSchema = z.object({
   hostId: z.string().min(1),
@@ -39,9 +48,18 @@ const panels = z
     "Duplicate conversations",
   );
 
+export const boardColumnsSchema = z.union([
+  z.literal("auto"),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+]);
+
 export const boardSchema = z.object({
   panels: panels.nullable().default(null),
-  columns: z.number().int().min(1).max(5).default(2),
+  columns: boardColumnsSchema.default("auto"),
   mode: z.enum(["focus", "compact", "full"]).default("compact"),
 });
 export type Board = z.output<typeof boardSchema>;
@@ -66,7 +84,7 @@ const defaultBoard: NamedBoard = {
   id: DEFAULT_BOARD_ID,
   name: DEFAULT_BOARD_NAME,
   panels: null,
-  columns: 2,
+  columns: "auto",
   mode: "compact",
 };
 
@@ -271,7 +289,7 @@ export function createBoard(
         id,
         name,
         panels: null,
-        columns: 2,
+        columns: "auto",
         mode: "compact",
       };
   return {
@@ -355,4 +373,38 @@ export function movePanel(
     [next[index], next[destination]] = [next[destination], next[index]];
   }
   return next;
+}
+
+/**
+ * Partition visible cards into rows without leaving blank grid holes.
+ * In "auto" mode, rows balance smoothly across 1..10 panels:
+ * 1:[1], 2:[2], 3:[2,1], 4:[2,2], 5:[3,2], 6:[3,3], 7:[4,3], 8:[4,4], 9:[3,3,3], 10:[4,3,3].
+ * With an explicit column cap (1..5), each row holds up to that many cards and
+ * any partial final row stretches to fill the full row width.
+ */
+export function partitionBoardRows<T>(
+  items: readonly T[],
+  columns: BoardColumns,
+): T[][] {
+  const n = items.length;
+  if (n === 0) return [];
+  if (columns === "auto") {
+    const rowCount = n <= 2 ? 1 : n <= 8 ? 2 : 3;
+    const base = Math.floor(n / rowCount);
+    const extra = n % rowCount;
+    const rows: T[][] = [];
+    let offset = 0;
+    for (let i = 0; i < rowCount; i++) {
+      const size = base + (i < extra ? 1 : 0);
+      rows.push(items.slice(offset, offset + size));
+      offset += size;
+    }
+    return rows;
+  }
+  const perRow = Math.min(columns, n);
+  const rows: T[][] = [];
+  for (let i = 0; i < n; i += perRow) {
+    rows.push(items.slice(i, i + perRow));
+  }
+  return rows;
 }

@@ -624,6 +624,42 @@ await withBoardPage(async (page, url) => {
   await page.getByRole("button", { name: "Reset text size" }).waitFor();
   await click("Reset text size");
 
+  // Verify dynamic Auto layout and full-width bottom rows (no blank grid holes).
+  await page.evaluate(() => window.fixture.resetPanels(3));
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 3,
+  );
+  const threeCardLayout = await page.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll('[data-testid="mhc-row"]'));
+    return rows.map((row) => ({
+      width: row.getBoundingClientRect().width,
+      cards: Array.from(row.querySelectorAll('[data-testid="mhc-card"]')).map(
+        (c) => c.getBoundingClientRect().width,
+      ),
+    }));
+  });
+  assert.equal(threeCardLayout.length, 2);
+  assert.equal(threeCardLayout[0].cards.length, 2);
+  assert.equal(threeCardLayout[1].cards.length, 1);
+  assert.ok(
+    Math.abs(threeCardLayout[1].cards[0] - threeCardLayout[1].width) < 2,
+    "The single bottom-row card must span the full row width with no blank hole",
+  );
+  // Switch to Auto and verify 5 panels balance cleanly into [3, 2] across full width.
+  await page.evaluate(() => window.fixture.resetPanels(5));
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 5,
+  );
+  await click("Auto");
+  await page.waitForFunction(() => {
+    const rows = Array.from(document.querySelectorAll('[data-testid="mhc-row"]'));
+    return (
+      rows.length === 2 &&
+      rows[0].querySelectorAll('[data-testid="mhc-card"]').length === 3 &&
+      rows[1].querySelectorAll('[data-testid="mhc-card"]').length === 2
+    );
+  });
+
   // Verify v1 legacy migration loads cleanly in browser.
   await page.evaluate(() => window.fixture.seedLegacyV1(3));
   await page.waitForFunction(
