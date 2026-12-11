@@ -8,7 +8,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { panelKey, type Panel } from "./layout";
-import { Button, type Theme } from "./controls";
+import { Button, surfaceColors, type Theme } from "./controls";
 
 const toPanel = (ref: AgentRef): Panel => ({
   hostId: ref.hostId,
@@ -30,6 +30,7 @@ function AgentChoice({
 }) {
   const a = useAgent(agent);
   if (!a) return null;
+  const colors = surfaceColors(theme);
   return (
     <Pressable
       accessibilityRole="button"
@@ -38,14 +39,15 @@ function AgentChoice({
       onPress={choose}
       style={{
         padding: 9,
-        opacity: selected ? 0.4 : 1,
+        opacity: selected ? 0.45 : 1,
         borderBottomWidth: 1,
-        borderColor: theme.colors.border,
+        borderColor: colors.border,
+        backgroundColor: colors.surface1,
       }}
     >
       <Text
         style={{
-          color: theme.colors.foreground,
+          color: colors.foreground,
           fontSize: 12,
           fontWeight: "600",
         }}
@@ -55,7 +57,7 @@ function AgentChoice({
       </Text>
       <Text
         numberOfLines={1}
-        style={{ color: theme.colors.foregroundMuted, fontSize: 10 }}
+        style={{ color: colors.foregroundMuted, fontSize: 10 }}
       >
         {a.provider} · {a.status} · {a.cwd}
       </Text>
@@ -96,6 +98,7 @@ export function Picker({
         [a.title, a.provider, a.cwd].some((v) => v?.toLowerCase().includes(q))),
     orderBy: ["lastActivityAt", "desc"],
   });
+  const colors = surfaceColors(theme);
   const added = new Set(existing.map(panelKey));
   return (
     <Modal
@@ -122,7 +125,7 @@ export function Picker({
             ))}
           </View>
           {!!error && (
-            <Text style={{ color: theme.colors.foreground }}>{error}</Text>
+            <Text style={{ color: colors.statusDanger }}>{error}</Text>
           )}
           <TextInput
             value={query}
@@ -131,13 +134,14 @@ export function Picker({
               setLimit(30);
             }}
             placeholder="Search existing sessions"
-            placeholderTextColor={theme.colors.foregroundMuted}
+            placeholderTextColor={colors.foregroundMuted}
             style={{
               borderWidth: 1,
-              borderColor: theme.colors.border,
+              borderColor: colors.border,
               borderRadius: 5,
               padding: 8,
-              color: theme.colors.foreground,
+              backgroundColor: colors.surface2,
+              color: colors.foreground,
             }}
           />
           <ScrollView style={{ flex: 1, minHeight: 200 }}>

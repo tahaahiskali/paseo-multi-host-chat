@@ -1,10 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  activeBoard,
+  allPanelKeys,
   boardSchema,
   choosePanel,
+  createBoard,
+  DEFAULT_BOARD_ID,
+  deleteBoard,
+  exclusivePanelKeys,
+  MAX_BOARDS,
+  migrateWorkspace,
   movePanel,
   panelKey,
+  renameBoard,
+  switchBoard,
+  updateActiveBoard,
+  workspaceSchema,
 } from "../client/layout.ts";
 
 const a = { hostId: "lab-a", agentId: "one" };
@@ -51,6 +63,72 @@ test("adding never replaces a card, enforces ten, and leaves input untouched", (
 test("move respects bounds and leaves previous state untouched", () => {
   assert.deepEqual(movePanel([a, b], panelKey(a), 1), [b, a]);
   assert.deepEqual(movePanel([a, b], panelKey(a), -1), [a, b]);
+});
+
+test("v1 settings migrate losslessly to v2 while invalid v1 data stays rejected", () => {
+  const legacy = { panels: [a, b], columns: 3, mode: "focus" };
+  const migrated = workspaceSchema.parse(migrateWorkspace(legacy, 1));
+  assert.equal(migrated.activeBoardId, DEFAULT_BOARD_ID);
+  assert.equal(migrated.boards.length, 1);
+  assert.equal(migrated.boards[0].name, "Main");
+  assert.deepEqual(migrated.boards[0].panels, [a, b]);
+  assert.equal(migrated.boards[0].columns, 3);
+  assert.equal(migrated.boards[0].mode, "focus");
+  assert.equal(migrated.showUsage, true);
+
+  const corrupt = { panels: "invalid", columns: 2, mode: "compact" };
+  assert.equal(
+    workspaceSchema.safeParse(migrateWorkspace(corrupt, 1)).success,
+    false,
+  );
+});
+
+test("named boards support create, duplicate, switch, rename, delete and bounds", () => {
+  let ws = workspaceSchema.parse({});
+  ws = updateActiveBoard(ws, { panels: [a], columns: 3, mode: "compact" });
+
+  ws = createBoard(ws, "  Field   Ops ");
+  assert.equal(ws.boards.length, 2);
+  assert.equal(activeBoard(ws).name, "Field Ops");
+  assert.equal(activeBoard(ws).panels, null);
+
+  // Duplicate copies panels and settings independently.
+  const dup = createBoard(ws, "Copy", { duplicateFromId: DEFAULT_BOARD_ID });
+  assert.deepEqual(activeBoard(dup).panels, [a]);
+  assert.equal(activeBoard(dup).columns, 3);
+  assert.notEqual(activeBoard(dup).panels, ws.boards[0].panels);
+
+  // Shared panel is not exclusive to either board; unique panel is exclusive.
+  const withUnique = updateActiveBoard(dup, { panels: [a, b] });
+  assert.deepEqual(exclusivePanelKeys(withUnique, activeBoard(withUnique).id), [
+    panelKey(b),
+  ]);
+  assert.equal(allPanelKeys(withUnique).size, 2);
+
+  // Reject duplicate names case-insensitively and blank names.
+  assert.throws(() => createBoard(ws, "field ops"), /already exists/);
+  assert.throws(() => createBoard(ws, "   "), /Enter a board name/);
+
+  // Rename and switch.
+  const renamed = renameBoard(ws, activeBoard(ws).id, "Ops Live");
+  assert.equal(activeBoard(renamed).name, "Ops Live");
+  const switched = switchBoard(renamed, DEFAULT_BOARD_ID);
+  assert.equal(activeBoard(switched).id, DEFAULT_BOARD_ID);
+
+  // Delete selects adjacent board and refuses deleting the final board.
+  const deleted = deleteBoard(renamed, activeBoard(renamed).id);
+  assert.equal(deleted.boards.length, 1);
+  assert.equal(deleted.activeBoardId, DEFAULT_BOARD_ID);
+  assert.throws(() => deleteBoard(deleted, DEFAULT_BOARD_ID), /at least one/);
+
+  // Enforce MAX_BOARDS cap.
+  let full = workspaceSchema.parse({});
+  for (let i = 2; i <= MAX_BOARDS; i++) {
+    full = createBoard(full, `Board ${i}`);
+  }
+  assert.equal(full.boards.length, MAX_BOARDS);
+  assert.throws(() => createBoard(full, "Overflow"), /up to/);
+  assert.ok(workspaceSchema.safeParse(full).success);
 });
 
 test("five thousand seeded layout operations preserve identity, bounds and previous state", () => {

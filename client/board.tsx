@@ -1,7 +1,8 @@
-import { useRef, useState, useSyncExternalStore } from "react";
-import { Platform, Text, View } from "react-native";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Platform, Text, TextInput, View } from "react-native";
 import { defineSettings } from "@getpaseo/plugin";
 import {
+  getPaseoClient,
   useAgent,
   useAgents,
   useHosts,
@@ -9,30 +10,55 @@ import {
   type AgentRef,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
-import { AgentChat } from "@getpaseo/plugin/client/ui";
+import { AgentChat, Modal, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import {
-  boardSchema,
+  activeBoard,
+  allPanelKeys,
   choosePanel,
+  createBoard,
+  deleteBoard,
+  exclusivePanelKeys,
+  MAX_BOARD_NAME,
+  MAX_BOARDS,
   MAX_PANELS,
+  migrateWorkspace,
   movePanel,
   panelKey,
+  renameBoard,
+  switchBoard,
+  updateActiveBoard,
+  workspaceSchema,
   type Board,
   type Panel,
   type PickTarget,
+  type Workspace,
 } from "./layout";
-import { Button, type Theme } from "./controls";
+import {
+  agentStatusColor,
+  Button,
+  surfaceColors,
+  type Theme,
+} from "./controls";
 import { CompactComposer } from "./compact-composer";
 import { DraftStore } from "./drafts";
 import { Picker } from "./picker";
+import { UsageStore } from "./usage";
+import {
+  CardUsageBadge,
+  UsageModal,
+  UsageToolbarButton,
+} from "./usage-ui";
 
 const settingsDefinition = defineSettings({
   id: "board",
   scope: "device",
-  version: 1,
-  schema: boardSchema,
+  version: 2,
+  schema: workspaceSchema,
+  migrate: migrateWorkspace,
 });
-const initial = boardSchema.parse({});
+const initial = workspaceSchema.parse({});
 const fullComposer = { controls: "all" } as const;
+const USAGE_POLL_MS = 180_000;
 
 interface LiveProps {
   agent: AgentRef;
@@ -44,86 +70,234 @@ interface LiveProps {
   theme: Theme;
 }
 
-function LiveChat({
-  agent,
-  host,
-  mode,
-  writing,
-  expanded,
-  store,
-  theme,
-}: LiveProps) {
-  const provider = useAgent(agent, (a) => a.provider) ?? "";
-  const title = useAgent(agent, (a) => a.title) ?? "Chat";
-  const compact = mode === "compact" && !expanded && Platform.OS === "web";
-  const nativeInput =
-    expanded ||
-    mode === "full" ||
-    (mode === "focus" && writing) ||
-    (mode === "compact" && !compact);
-  return (
-    <>
-      <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-        <AgentChat
-          hostId={agent.hostId}
-          agentId={agent.id}
-          composer={nativeInput ? fullComposer : false}
-        />
-      </View>
-      {compact && (
-        <CompactComposer
-          agent={agent}
-          provider={provider}
-          theme={theme}
-          store={store}
-          label={`${title} on ${host}`}
-        />
-      )}
-    </>
-  );
-}
+const LiveChat = memo(
+  function LiveChat({
+    agent,
+    host,
+    mode,
+    writing,
+    expanded,
+    store,
+    theme,
+  }: LiveProps) {
+    const provider = useAgent(agent, (a) => a.provider) ?? "";
+    const title = useAgent(agent, (a) => a.title) ?? "Chat";
+    const compact = mode === "compact" && !expanded && Platform.OS === "web";
+    const nativeInput =
+      expanded ||
+      mode === "full" ||
+      (mode === "focus" && writing) ||
+      (mode === "compact" && !compact);
+    return (
+      <>
+        <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+          <AgentChat
+            hostId={agent.hostId}
+            agentId={agent.id}
+            composer={nativeInput ? fullComposer : false}
+          />
+        </View>
+        {compact && (
+          <CompactComposer
+            agent={agent}
+            provider={provider}
+            theme={theme}
+            store={store}
+            label={`${title} on ${host}`}
+          />
+        )}
+      </>
+    );
+  },
+  (prev, next) =>
+    prev.agent.hostId === next.agent.hostId &&
+    prev.agent.id === next.agent.id &&
+    prev.host === next.host &&
+    prev.mode === next.mode &&
+    prev.writing === next.writing &&
+    prev.expanded === next.expanded &&
+    prev.store === next.store &&
+    prev.theme === next.theme,
+);
 
-function Name({
+function CardHeaderIdentity({
   agent,
   host,
+  showUsage,
+  usageStore,
   theme,
+  onOpenUsage,
 }: {
   agent: AgentRef;
   host: string;
+  showUsage: boolean;
+  usageStore: UsageStore;
   theme: Theme;
+  onOpenUsage(): void;
 }) {
   const info = useAgent(agent, (a) => ({
     title: a.title ?? a.provider,
     status: a.status,
+    provider: a.provider,
   }));
+  const colors = surfaceColors(theme);
+  const dotColor = agentStatusColor(theme, info?.status);
   return (
-    <View style={{ flex: 1, minWidth: 0 }}>
-      <Text
-        numberOfLines={1}
+    <View
+      style={{
+        flex: 1,
+        minWidth: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
+      <View
         style={{
-          fontSize: 12,
-          fontWeight: "600",
-          color: theme.colors.foreground,
+          width: 7,
+          height: 7,
+          borderRadius: 4,
+          backgroundColor: dotColor,
         }}
-      >
-        {info?.title ?? "Chat"}
-      </Text>
-      <Text
-        numberOfLines={1}
-        style={{ fontSize: 10, color: theme.colors.foregroundMuted }}
-      >
-        {host} · {info?.status ?? "loading"}
-      </Text>
+      />
+      {typeof ProviderIcon === "function" && !!info?.provider && (
+        <ProviderIcon
+          provider={info.provider}
+          hostId={agent.hostId}
+          size={13}
+          color={colors.foregroundMuted}
+        />
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 12,
+            fontWeight: "600",
+            color: colors.foreground,
+          }}
+        >
+          {info?.title ?? "Chat"}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: 10, color: colors.foregroundMuted }}
+        >
+          {host} · {info?.status ?? "loading"}
+        </Text>
+      </View>
+      {showUsage && !!info?.provider && (
+        <CardUsageBadge
+          hostId={agent.hostId}
+          provider={info.provider}
+          store={usageStore}
+          theme={theme}
+          onPress={onOpenUsage}
+        />
+      )}
     </View>
   );
 }
 
+function NewBoardModal({
+  theme,
+  currentName,
+  disabled,
+  error,
+  onCreate,
+  close,
+}: {
+  theme: Theme;
+  currentName: string;
+  disabled: boolean;
+  error: string;
+  onCreate(name: string, duplicate: boolean): void;
+  close(): void;
+}) {
+  const [name, setName] = useState("");
+  const [duplicate, setDuplicate] = useState(false);
+  const colors = surfaceColors(theme);
+  return (
+    <Modal
+      title="New board"
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Modal.Content scrollable={false}>
+        <View style={{ gap: 10 }}>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            onSubmitEditing={() => {
+              if (!disabled && name.trim()) onCreate(name, duplicate);
+            }}
+            maxLength={MAX_BOARD_NAME}
+            placeholder="Board name (e.g. Lab + Edge)"
+            placeholderTextColor={colors.foregroundMuted}
+            accessibilityLabel="New board name"
+            style={{
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 5,
+              padding: 8,
+              backgroundColor: colors.surface2,
+              color: colors.foreground,
+            }}
+          />
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            <Button
+              label="Start empty"
+              theme={theme}
+              selected={!duplicate}
+              disabled={disabled}
+              action={() => setDuplicate(false)}
+            />
+            <Button
+              label={`Duplicate "${currentName}"`}
+              theme={theme}
+              selected={duplicate}
+              disabled={disabled}
+              action={() => setDuplicate(true)}
+            />
+          </View>
+          {!!error && (
+            <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
+              {error}
+            </Text>
+          )}
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "flex-end",
+              gap: 6,
+            }}
+          >
+            <Button label="Cancel" theme={theme} action={close} />
+            <Button
+              label="Create board"
+              theme={theme}
+              selected
+              disabled={disabled || !name.trim()}
+              action={() => onCreate(name, duplicate)}
+            />
+          </View>
+        </View>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
 export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
+  const colors = surfaceColors(theme);
   const hosts = useHosts();
   const settings = useSettings(settingsDefinition);
-  const board = settings.status === "ready" ? settings.values : initial;
+  const workspace = settings.status === "ready" ? settings.values : initial;
+  const board = activeBoard(workspace);
   const panels = board.panels ?? [];
   const keys = new Set(panels.map(panelKey));
+  const workspaceKeys = allPanelKeys(workspace);
   const matches = useAgents({
     where: (a) => keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
   });
@@ -131,18 +305,47 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     matches.map((a) => [panelKey({ hostId: a.hostId, agentId: a.id }), a]),
   );
   const [store] = useState(() => new DraftStore());
+  const [usageStore] = useState(() => new UsageStore());
   const hiddenDraftCount = useSyncExternalStore(
     store.subscribeInventory,
-    () => store.hiddenIdleKeys(keys).length,
+    () => store.hiddenIdleKeys(workspaceKeys).length,
     () => 0,
   );
   const [writing, setWriting] = useState("");
   const [expanded, setExpanded] = useState("");
   const [editing, setEditing] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(board.name);
+  const [creatingBoard, setCreatingBoard] = useState(false);
+  const [usageOpen, setUsageOpen] = useState(false);
   const [picker, setPicker] = useState<PickTarget | null>(null);
   const [issue, setIssue] = useState("");
   const saving = useRef(false);
   const busy = settings.status !== "ready" || settings.saving;
+
+  const onlineHostIds = hosts
+    .filter((h) => h.status === "online")
+    .map((h) => h.serverId);
+  const onlineHostKey = onlineHostIds.join("\0");
+
+  useEffect(() => () => usageStore.dispose(), [usageStore]);
+
+  useEffect(() => {
+    const ids = onlineHostKey ? onlineHostKey.split("\0") : [];
+    if (!ids.length) return;
+    const poll = () => {
+      for (const id of ids) {
+        void usageStore.refreshHost(id, getPaseoClient);
+      }
+    };
+    poll();
+    const timer = setInterval(poll, USAGE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [onlineHostKey, usageStore]);
+
+  useEffect(() => {
+    setRenameDraft(board.name);
+  }, [board.id, board.name]);
+
   const focus = keys.has(expanded) ? expanded : "";
   const visible = focus ? panels.filter((p) => panelKey(p) === focus) : panels;
   const columns = Math.min(board.columns, Math.max(visible.length, 1));
@@ -151,15 +354,14 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     (_, i) => visible.slice(i * columns, (i + 1) * columns),
   );
 
-  async function save(change: Partial<Board>, detachingKey?: string) {
+  async function saveWorkspace(next: Workspace, detachingKey?: string) {
     if (settings.status !== "ready" || settings.saving || saving.current) {
       setIssue("A layout change is pending. Try again in a moment.");
       return false;
     }
     saving.current = true;
     try {
-      const persist = () =>
-        settings.save({ ...board, ...change }, settings.revision);
+      const persist = () => settings.save(next, settings.revision);
       const accepted =
         detachingKey === undefined
           ? await persist()
@@ -180,8 +382,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     return false;
   }
 
+  function saveBoard(change: Partial<Board>, detachingKey?: string) {
+    return saveWorkspace(updateActiveBoard(workspace, change), detachingKey);
+  }
+
+  function isExclusiveToActiveBoard(key: string) {
+    for (const other of workspace.boards) {
+      if (other.id === board.id) continue;
+      if ((other.panels ?? []).some((p) => panelKey(p) === key)) return false;
+    }
+    return true;
+  }
+
   function detachable(key: string) {
-    if (store.canDetach(key)) return true;
+    if (!isExclusiveToActiveBoard(key) || store.canDetach(key)) return true;
     setIssue(
       "Finish or discard this chat’s compact draft before changing the panel.",
     );
@@ -193,27 +407,96 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       return;
     try {
       const next = choosePanel(panels, picker, panel);
-      if (
-        await save(
-          { panels: next },
-          picker.kind === "replace" ? picker.key : undefined,
-        )
-      )
-        setPicker(null);
+      const detaching =
+        picker.kind === "replace" && isExclusiveToActiveBoard(picker.key)
+          ? picker.key
+          : undefined;
+      if (await saveBoard({ panels: next }, detaching)) setPicker(null);
     } catch (err) {
       setIssue(err instanceof Error ? err.message : "Selection unavailable.");
     }
   }
 
+  async function handleSelectBoard(boardId: string) {
+    if (boardId === board.id) return;
+    try {
+      const next = switchBoard(workspace, boardId);
+      if (await saveWorkspace(next)) {
+        setExpanded("");
+        setWriting("");
+        setPicker(null);
+      }
+    } catch (err) {
+      setIssue(err instanceof Error ? err.message : "Board unavailable.");
+    }
+  }
+
+  async function handleCreateBoard(name: string, duplicate: boolean) {
+    try {
+      const next = createBoard(workspace, name, {
+        duplicateFromId: duplicate ? board.id : undefined,
+      });
+      if (await saveWorkspace(next)) {
+        setCreatingBoard(false);
+        setExpanded("");
+        setWriting("");
+      }
+    } catch (err) {
+      setIssue(err instanceof Error ? err.message : "Could not create board.");
+    }
+  }
+
+  async function handleRenameBoard() {
+    try {
+      const next = renameBoard(workspace, board.id, renameDraft);
+      if (next !== workspace) await saveWorkspace(next);
+    } catch (err) {
+      setIssue(err instanceof Error ? err.message : "Could not rename board.");
+    }
+  }
+
+  async function handleDeleteBoard() {
+    const exclusive = exclusivePanelKeys(workspace, board.id);
+    if (exclusive.some((key) => !store.canDetach(key))) {
+      setIssue(
+        "Finish or discard compact drafts unique to this board before deleting it.",
+      );
+      return;
+    }
+    try {
+      const next = deleteBoard(workspace, board.id);
+      if (await saveWorkspace(next)) {
+        setExpanded("");
+        setWriting("");
+        setPicker(null);
+      }
+    } catch (err) {
+      setIssue(err instanceof Error ? err.message : "Could not delete board.");
+    }
+  }
+
+  function openUsageModal() {
+    setUsageOpen(true);
+    for (const id of onlineHostIds) {
+      void usageStore.refreshHost(id, getPaseoClient);
+    }
+  }
+
+  function refreshAllUsage() {
+    for (const id of onlineHostIds) {
+      void usageStore.refreshHost(id, getPaseoClient, { force: true });
+    }
+  }
+
   if (typeof AgentChat !== "function")
     return (
-      <Text style={{ color: theme.colors.foreground }}>
+      <Text style={{ color: colors.foreground }}>
         Update Paseo to use embedded chats.
       </Text>
     );
   if (layout.compact)
     return (
-      <Text style={{ color: theme.colors.foreground }}>
+      <Text style={{ color: colors.foreground }}>
         Widen the window to open this board.
       </Text>
     );
@@ -235,10 +518,10 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           minWidth: 0,
           minHeight: 0,
           borderWidth: 1,
-          borderColor: theme.colors.border,
+          borderColor: colors.border,
           borderRadius: 7,
           overflow: "hidden",
-          backgroundColor: theme.colors.surface0,
+          backgroundColor: colors.surface0,
         }}
       >
         <View
@@ -246,14 +529,24 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             flexDirection: "row",
             alignItems: "center",
             gap: 5,
-            paddingHorizontal: 7,
-            paddingVertical: 3,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderBottomWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface1,
           }}
         >
           {ref && host ? (
-            <Name agent={ref} host={host.label} theme={theme} />
+            <CardHeaderIdentity
+              agent={ref}
+              host={host.label}
+              showUsage={workspace.showUsage && !editing}
+              usageStore={usageStore}
+              theme={theme}
+              onOpenUsage={openUsageModal}
+            />
           ) : (
-            <Text style={{ flex: 1, color: theme.colors.foregroundMuted }}>
+            <Text style={{ flex: 1, fontSize: 11, color: colors.foregroundMuted }}>
               Unavailable · {host?.label ?? "Unknown host"}
             </Text>
           )}
@@ -264,14 +557,18 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 accessibilityLabel="Move earlier"
                 theme={theme}
                 disabled={busy || index === 0}
-                action={() => void save({ panels: movePanel(panels, key, -1) })}
+                action={() =>
+                  void saveBoard({ panels: movePanel(panels, key, -1) })
+                }
               />
               <Button
                 label="→"
                 accessibilityLabel="Move later"
                 theme={theme}
                 disabled={busy || index === panels.length - 1}
-                action={() => void save({ panels: movePanel(panels, key, 1) })}
+                action={() =>
+                  void saveBoard({ panels: movePanel(panels, key, 1) })
+                }
               />
               <Button
                 label="Change"
@@ -290,11 +587,11 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 disabled={busy}
                 action={() => {
                   if (detachable(key))
-                    void save(
+                    void saveBoard(
                       {
                         panels: panels.filter((p) => panelKey(p) !== key),
                       },
-                      key,
+                      isExclusiveToActiveBoard(key) ? key : undefined,
                     );
                 }}
               />
@@ -352,9 +649,9 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         flex: 1,
         minWidth: 0,
         minHeight: 0,
-        padding: 5,
-        gap: 5,
-        backgroundColor: theme.colors.surface0,
+        padding: 6,
+        gap: 6,
+        backgroundColor: colors.surface0,
       }}
     >
       <View
@@ -363,6 +660,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           alignItems: "center",
           gap: 5,
           flexWrap: "wrap",
+          paddingHorizontal: 6,
+          paddingVertical: 5,
+          borderRadius: 7,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface1,
         }}
       >
         {focus ? (
@@ -373,6 +676,37 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           />
         ) : (
           <>
+            {workspace.boards.map((item) => (
+              <Button
+                key={item.id}
+                label={item.name}
+                accessibilityLabel={`Switch to board ${item.name}`}
+                theme={theme}
+                disabled={busy}
+                selected={item.id === board.id}
+                action={() => void handleSelectBoard(item.id)}
+              />
+            ))}
+            {workspace.boards.length < MAX_BOARDS && (
+              <Button
+                label="+"
+                accessibilityLabel="New board"
+                theme={theme}
+                disabled={busy}
+                action={() => {
+                  setIssue("");
+                  setCreatingBoard(true);
+                }}
+              />
+            )}
+            <View
+              style={{
+                width: 1,
+                height: 16,
+                backgroundColor: colors.border,
+                marginHorizontal: 2,
+              }}
+            />
             {modes.map((mode) => (
               <Button
                 key={mode}
@@ -380,27 +714,16 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 theme={theme}
                 disabled={busy}
                 selected={resolvedMode === mode}
-                action={() => void save({ mode })}
+                action={() => void saveBoard({ mode })}
               />
             ))}
             <View style={{ flex: 1 }} />
-            {editing && (
-              <>
-                <Text style={{ color: theme.colors.foregroundMuted }}>
-                  Columns
-                </Text>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Button
-                    key={n}
-                    label={String(n)}
-                    theme={theme}
-                    disabled={busy}
-                    selected={board.columns === n}
-                    action={() => void save({ columns: n })}
-                  />
-                ))}
-              </>
-            )}
+            <UsageToolbarButton
+              hostIds={onlineHostIds}
+              store={usageStore}
+              theme={theme}
+              onPress={openUsageModal}
+            />
             <Button
               label="Add chat"
               theme={theme}
@@ -414,21 +737,103 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               label={editing ? "Done" : "Edit layout"}
               theme={theme}
               disabled={busy}
+              selected={editing}
               action={() => setEditing(!editing)}
             />
-            <Text style={{ color: theme.colors.foregroundMuted }}>
+            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
               {panels.length}/{MAX_PANELS}
             </Text>
           </>
         )}
       </View>
+
+      {editing && !focus && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderRadius: 7,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface1,
+          }}
+        >
+          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+            Board
+          </Text>
+          <TextInput
+            value={renameDraft}
+            onChangeText={setRenameDraft}
+            onSubmitEditing={() => {
+              if (
+                !busy &&
+                renameDraft.trim() &&
+                renameDraft.trim() !== board.name
+              )
+                void handleRenameBoard();
+            }}
+            maxLength={MAX_BOARD_NAME}
+            accessibilityLabel="Rename active board"
+            style={{
+              minWidth: 120,
+              maxWidth: 180,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 5,
+              paddingHorizontal: 7,
+              paddingVertical: 3,
+              fontSize: 11,
+              backgroundColor: colors.surface2,
+              color: colors.foreground,
+            }}
+          />
+          <Button
+            label="Rename"
+            theme={theme}
+            disabled={
+              busy || !renameDraft.trim() || renameDraft.trim() === board.name
+            }
+            action={() => void handleRenameBoard()}
+          />
+          {workspace.boards.length > 1 && (
+            <Button
+              label="Delete board"
+              theme={theme}
+              danger
+              disabled={busy}
+              action={() => void handleDeleteBoard()}
+            />
+          )}
+          <View style={{ flex: 1 }} />
+          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+            Columns
+          </Text>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Button
+              key={n}
+              label={String(n)}
+              theme={theme}
+              disabled={busy}
+              selected={board.columns === n}
+              action={() => void saveBoard({ columns: n })}
+            />
+          ))}
+        </View>
+      )}
+
       {!!(issue || settings.saveError) && (
-        <Text style={{ color: theme.colors.foreground }}>
+        <Text style={{ fontSize: 11, color: colors.statusDanger }}>
           {issue || settings.saveError}
         </Text>
       )}
       {(settings.status === "invalid" || settings.status === "error") && (
-        <Text style={{ color: theme.colors.foreground }}>{settings.error}</Text>
+        <Text style={{ fontSize: 11, color: colors.statusDanger }}>
+          {settings.error}
+        </Text>
       )}
       {settings.status === "invalid" && (
         <Button
@@ -444,6 +849,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               setEditing(false);
               setExpanded("");
               setWriting("");
+              setCreatingBoard(false);
             } catch {
               setIssue(
                 "Could not reset the saved layout. Reopen the board and try again.",
@@ -454,14 +860,15 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       )}
       {settings.status === "ready" && hiddenDraftCount > 0 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <Text style={{ color: theme.colors.foregroundMuted }}>
+          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
             Add the removed chat again to recover its draft.
           </Text>
           <Button
             label={`Discard hidden drafts (${hiddenDraftCount})`}
             theme={theme}
             action={() => {
-              for (const key of store.hiddenIdleKeys(keys)) store.discard(key);
+              for (const key of store.hiddenIdleKeys(workspaceKeys))
+                store.discard(key);
             }}
           />
         </View>
@@ -469,7 +876,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       {rows.map((row, i) => (
         <View
           key={i}
-          style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 5 }}
+          style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
         >
           {row.map(card)}
           {Array.from({ length: columns - row.length }, (_, j) => (
@@ -478,7 +885,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         </View>
       ))}
       {!panels.length && settings.status === "ready" && (
-        <Text style={{ color: theme.colors.foregroundMuted, padding: 12 }}>
+        <Text style={{ color: colors.foregroundMuted, padding: 12 }}>
           Choose Add chat to open an existing conversation.
         </Text>
       )}
@@ -493,6 +900,32 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           close={() => setPicker(null)}
           disabled={busy}
           error={issue}
+        />
+      )}
+      {creatingBoard && (
+        <NewBoardModal
+          theme={theme}
+          currentName={board.name}
+          disabled={busy}
+          error={issue}
+          onCreate={(name, duplicate) => void handleCreateBoard(name, duplicate)}
+          close={() => setCreatingBoard(false)}
+        />
+      )}
+      {usageOpen && (
+        <UsageModal
+          hosts={hosts}
+          store={usageStore}
+          theme={theme}
+          showUsage={workspace.showUsage}
+          onToggleShowUsage={() =>
+            void saveWorkspace({
+              ...workspace,
+              showUsage: !workspace.showUsage,
+            })
+          }
+          onRefresh={refreshAllUsage}
+          close={() => setUsageOpen(false)}
         />
       )}
     </View>

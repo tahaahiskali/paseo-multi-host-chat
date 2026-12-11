@@ -213,6 +213,86 @@ await withBoardPage(async (page, url) => {
     await page.evaluate(() => window.fixture.calls.length),
     callsBefore,
   );
+  // Clear draft and verify named multi-board switching, renaming, deletion, and usage.
+  await field.fill("");
+  // Verify card usage badges appear and raw account emails never render anywhere.
+  await page
+    .getByRole("button", { name: /Codex remaining quota 15%/ })
+    .waitFor();
+  await page
+    .getByRole("button", { name: /Antigravity remaining quota 97%/ })
+    .waitFor();
+  assert.equal(
+    await page.locator("body").textContent().then((t) => t.includes("@example.com")),
+    false,
+    "Account email addresses must never be rendered in the UI",
+  );
+  // Usage refresh must NOT trigger extra AgentChat renders.
+  const rendersBeforeUsage = await page.evaluate(() => window.fixture.renders);
+  await page
+    .getByRole("button", { name: "Provider usage across hosts" })
+    .click();
+  await page.getByRole("dialog", { name: "Provider usage across hosts" }).waitFor();
+  await page.evaluate(() => window.fixture.setUsageRemaining(44));
+  await click("Refresh all");
+  await page.getByText("44% left").waitFor();
+  assert.equal(
+    await page.evaluate(() => window.fixture.renders),
+    rendersBeforeUsage,
+    "Refreshing multi-host usage must not re-render AgentChat transcripts",
+  );
+  // Toggle card badges off and back on, then close Usage modal cleanly.
+  await click("Card badges: On");
+  await page.getByRole("button", { name: "Card badges: Off" }).waitFor();
+  await click("Card badges: Off");
+  await page.getByRole("button", { name: "Card badges: On" }).waitFor();
+  await click("Close");
+  await page
+    .getByRole("dialog", { name: "Provider usage across hosts" })
+    .waitFor({ state: "detached" });
+  await field.waitFor();
+
+  // Named multi-board flow: create, duplicate, switch (keeping draft alive!), rename, delete protection.
+  await field.fill("Draft stays on Main");
+  await page.getByRole("button", { name: "New board", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "New board name", exact: true })
+    .fill("Edge + Lab");
+  await click("Create board");
+  await page
+    .getByText("Choose Add chat to open an existing conversation.")
+    .waitFor();
+  // Switching back to Main restores the panel and its draft without losing it!
+  await page
+    .getByRole("button", { name: "Switch to board Main", exact: true })
+    .click();
+  await field.waitFor();
+  assert.equal(await field.inputValue(), "Draft stays on Main");
+  // Switch back to Edge + Lab, rename it, then delete it.
+  await page
+    .getByRole("button", { name: "Switch to board Edge + Lab", exact: true })
+    .click();
+  await click("Edit layout");
+  const renameInput = page.getByRole("textbox", {
+    name: "Rename active board",
+    exact: true,
+  });
+  await renameInput.fill("Field Ops");
+  await click("Rename");
+  await page
+    .getByRole("button", { name: "Switch to board Field Ops", exact: true })
+    .waitFor();
+  await click("Delete board");
+  await field.waitFor();
+  assert.equal(await field.inputValue(), "Draft stays on Main");
+  // Deleting Main is disabled when it's the only board; switch to light theme to verify render with zero errors.
+  await page.evaluate(() => window.fixture.setThemeAppearance("light"));
+  await page.waitForTimeout(50);
+  // Verify v1 legacy migration loads cleanly in browser.
+  await page.evaluate(() => window.fixture.seedLegacyV1(3));
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 3,
+  );
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

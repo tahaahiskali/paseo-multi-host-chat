@@ -13,7 +13,7 @@ import { prepareAttachment } from "./images";
 import { compactBehavior, DraftStore, MAX_TEXT_LENGTH } from "./drafts";
 import { deliver } from "./delivery";
 import { panelKey } from "./layout";
-import { Button, type Theme } from "./controls";
+import { Button, surfaceColors, type Theme } from "./controls";
 
 export function CompactComposer({
   agent,
@@ -107,13 +107,15 @@ export function CompactComposer({
     if (!event.repeat) void send(event.metaKey || event.ctrlKey);
   }
 
+  const colors = surfaceColors(theme);
   return (
     <View
       style={{
         gap: 4,
         padding: 5,
         borderTopWidth: 1,
-        borderColor: theme.colors.border,
+        borderColor: colors.border,
+        backgroundColor: colors.surface1,
       }}
     >
       {draft.images.length > 0 && (
@@ -168,14 +170,14 @@ export function CompactComposer({
             boxSizing: "border-box",
             resize: "none",
             borderRadius: 6,
-            border: `1px solid ${theme.colors.border}`,
+            border: `1px solid ${colors.border}`,
             padding: "6px 8px",
             lineHeight: "18px",
             height: 32,
             fontFamily: "inherit",
             fontSize: 13,
-            background: theme.colors.surface0,
-            color: theme.colors.foreground,
+            background: colors.surface2,
+            color: colors.foreground,
           }}
         />
         <Button
@@ -189,7 +191,7 @@ export function CompactComposer({
         />
       </View>
       {!!(issue || draft.error) && (
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+        <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
           {issue || draft.error}
         </Text>
       )}

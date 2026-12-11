@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 export const MAX_PANELS = 10;
+export const MAX_BOARDS = 8;
+export const MAX_BOARD_NAME = 32;
+export const DEFAULT_BOARD_ID = "main";
+export const DEFAULT_BOARD_NAME = "Main";
+
 export const panelSchema = z.object({
   hostId: z.string().min(1),
   agentId: z.string().min(1),
@@ -12,6 +17,12 @@ export type PickTarget = { kind: "add" } | { kind: "replace"; key: string };
 
 function isBoundedList(value: unknown): value is unknown[] {
   return Array.isArray(value) && value.length <= MAX_PANELS;
+}
+
+function isBoundedBoards(value: unknown): value is unknown[] {
+  return (
+    Array.isArray(value) && value.length >= 1 && value.length <= MAX_BOARDS
+  );
 }
 
 const panels = z
@@ -28,6 +39,240 @@ export const boardSchema = z.object({
   mode: z.enum(["focus", "compact", "full"]).default("compact"),
 });
 export type Board = z.output<typeof boardSchema>;
+
+const boardIdSchema = z.string().min(1).max(64);
+const boardNameSchema = z
+  .string()
+  .min(1)
+  .max(MAX_BOARD_NAME)
+  .refine(
+    (value) => value.trim().length > 0 && value.trim() === value,
+    "Board name must not be blank",
+  );
+
+export const namedBoardSchema = boardSchema.extend({
+  id: boardIdSchema,
+  name: boardNameSchema,
+});
+export type NamedBoard = z.output<typeof namedBoardSchema>;
+
+const defaultBoard: NamedBoard = {
+  id: DEFAULT_BOARD_ID,
+  name: DEFAULT_BOARD_NAME,
+  panels: null,
+  columns: 2,
+  mode: "compact",
+};
+
+export const workspaceSchema = z
+  .object({
+    activeBoardId: boardIdSchema.default(DEFAULT_BOARD_ID),
+    boards: z
+      .custom<unknown[]>(isBoundedBoards)
+      .pipe(z.array(namedBoardSchema))
+      .refine(
+        (items) => new Set(items.map((item) => item.id)).size === items.length,
+        "Duplicate board identifiers",
+      )
+      .default([defaultBoard]),
+    showUsage: z.boolean().default(true),
+  })
+  .strict()
+  .refine(
+    (workspace) =>
+      workspace.boards.some((item) => item.id === workspace.activeBoardId),
+    "Active board does not exist",
+  );
+export type Workspace = z.output<typeof workspaceSchema>;
+
+export function migrateWorkspace(values: unknown, fromVersion: number): unknown {
+  if (fromVersion >= 2) return values;
+  if (values === null || values === undefined) return {};
+  const legacy = boardSchema.safeParse(values);
+  if (!legacy.success) return values;
+  return {
+    activeBoardId: DEFAULT_BOARD_ID,
+    boards: [
+      {
+        id: DEFAULT_BOARD_ID,
+        name: DEFAULT_BOARD_NAME,
+        ...legacy.data,
+      },
+    ],
+    showUsage: true,
+  };
+}
+
+export function activeBoard(workspace: Workspace): NamedBoard {
+  return (
+    workspace.boards.find((item) => item.id === workspace.activeBoardId) ??
+    workspace.boards[0]
+  );
+}
+
+export function allPanelKeys(workspace: Workspace): Set<string> {
+  const keys = new Set<string>();
+  for (const board of workspace.boards) {
+    for (const panel of board.panels ?? []) keys.add(panelKey(panel));
+  }
+  return keys;
+}
+
+export function exclusivePanelKeys(
+  workspace: Workspace,
+  boardId: string,
+): string[] {
+  const target = workspace.boards.find((item) => item.id === boardId);
+  if (!target) return [];
+  const otherKeys = new Set<string>();
+  for (const board of workspace.boards) {
+    if (board.id === boardId) continue;
+    for (const panel of board.panels ?? []) otherKeys.add(panelKey(panel));
+  }
+  return (target.panels ?? [])
+    .map(panelKey)
+    .filter((key) => !otherKeys.has(key));
+}
+
+export function normalizeBoardName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (!name) throw new Error("Enter a board name.");
+  if (name.length > MAX_BOARD_NAME)
+    throw new Error(`Board names allow up to ${MAX_BOARD_NAME} characters.`);
+  return name;
+}
+
+function makeBoardId(
+  name: string,
+  existing: ReadonlySet<string>,
+  preferred?: string,
+): string {
+  if (preferred) {
+    if (existing.has(preferred))
+      throw new Error("A board with that identifier already exists.");
+    return preferred;
+  }
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 24) || "board";
+  if (!existing.has(slug)) return slug;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${slug}-${n}`;
+    if (!existing.has(candidate)) return candidate;
+  }
+  throw new Error("Could not allocate a board identifier.");
+}
+
+export function switchBoard(workspace: Workspace, boardId: string): Workspace {
+  if (!workspace.boards.some((item) => item.id === boardId))
+    throw new Error("The selected board no longer exists.");
+  if (workspace.activeBoardId === boardId) return workspace;
+  return { ...workspace, activeBoardId: boardId };
+}
+
+export function updateActiveBoard(
+  workspace: Workspace,
+  patch: Partial<Board>,
+): Workspace {
+  const current = activeBoard(workspace);
+  const nextBoard = namedBoardSchema.parse({ ...current, ...patch });
+  return {
+    ...workspace,
+    boards: workspace.boards.map((item) =>
+      item.id === current.id ? nextBoard : item,
+    ),
+  };
+}
+
+export function createBoard(
+  workspace: Workspace,
+  rawName: string,
+  options?: { duplicateFromId?: string; id?: string },
+): Workspace {
+  if (workspace.boards.length >= MAX_BOARDS)
+    throw new Error(`You can keep up to ${MAX_BOARDS} boards.`);
+  const name = normalizeBoardName(rawName);
+  if (
+    workspace.boards.some(
+      (item) => item.name.toLowerCase() === name.toLowerCase(),
+    )
+  )
+    throw new Error("A board with that name already exists.");
+  const source = options?.duplicateFromId
+    ? workspace.boards.find((item) => item.id === options.duplicateFromId)
+    : undefined;
+  if (options?.duplicateFromId && !source)
+    throw new Error("The source board no longer exists.");
+  const id = makeBoardId(
+    name,
+    new Set(workspace.boards.map((item) => item.id)),
+    options?.id,
+  );
+  const created: NamedBoard = source
+    ? {
+        id,
+        name,
+        panels: source.panels ? source.panels.map((p) => ({ ...p })) : null,
+        columns: source.columns,
+        mode: source.mode,
+      }
+    : {
+        id,
+        name,
+        panels: null,
+        columns: 2,
+        mode: "compact",
+      };
+  return {
+    ...workspace,
+    activeBoardId: id,
+    boards: [...workspace.boards, created],
+  };
+}
+
+export function renameBoard(
+  workspace: Workspace,
+  boardId: string,
+  rawName: string,
+): Workspace {
+  const index = workspace.boards.findIndex((item) => item.id === boardId);
+  if (index < 0) throw new Error("The selected board no longer exists.");
+  const name = normalizeBoardName(rawName);
+  if (
+    workspace.boards.some(
+      (item) =>
+        item.id !== boardId && item.name.toLowerCase() === name.toLowerCase(),
+    )
+  )
+    throw new Error("A board with that name already exists.");
+  if (workspace.boards[index].name === name) return workspace;
+  return {
+    ...workspace,
+    boards: workspace.boards.map((item) =>
+      item.id === boardId ? { ...item, name } : item,
+    ),
+  };
+}
+
+export function deleteBoard(workspace: Workspace, boardId: string): Workspace {
+  if (workspace.boards.length <= 1)
+    throw new Error("Keep at least one board.");
+  const index = workspace.boards.findIndex((item) => item.id === boardId);
+  if (index < 0) throw new Error("The selected board no longer exists.");
+  const boards = workspace.boards.filter((item) => item.id !== boardId);
+  const activeBoardId =
+    workspace.activeBoardId === boardId
+      ? boards[Math.max(0, index - 1)].id
+      : workspace.activeBoardId;
+  return {
+    ...workspace,
+    activeBoardId,
+    boards,
+  };
+}
 
 export function choosePanel(
   current: readonly Panel[],

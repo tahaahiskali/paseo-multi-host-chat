@@ -1,6 +1,6 @@
 {
   "name": "paseo-multi-host-chat",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "View and compose in existing conversations across connected Paseo hosts.",
@@ -16,7 +16,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check": "npm run typecheck && npm test",
     "test:browser": "node tests/browser/check.mjs",
-    "test:hosts": "node --experimental-strip-types tests/host/check.mjs"
+    "test:hosts": "node --experimental-strip-types tests/host/check.mjs",
+    "bench:streams": "node --experimental-strip-types tests/bench/streams.mjs"
   },
   "engines": {
     "node": ">=22.13"

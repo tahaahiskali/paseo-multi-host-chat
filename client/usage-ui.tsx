@@ -1,0 +1,426 @@
+import { useCallback, useSyncExternalStore } from "react";
+import { Pressable, Text, View } from "react-native";
+import type { PluginHostSummary as Host } from "@getpaseo/plugin/client";
+import { Modal, ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Button, surfaceColors, toneColor, type Theme } from "./controls";
+import {
+  findProviderUsage,
+  formatBalance,
+  formatResetCountdown,
+  summarizeHostsUsage,
+  type NormalizedProviderUsage,
+  type UsageStore,
+} from "./usage";
+
+function ProviderBadgeIcon({
+  provider,
+  hostId,
+  color,
+}: {
+  provider: string;
+  hostId: string;
+  color: string;
+}) {
+  if (typeof ProviderIcon !== "function") return null;
+  return (
+    <ProviderIcon provider={provider} hostId={hostId} size={13} color={color} />
+  );
+}
+
+export function CardUsageBadge({
+  hostId,
+  provider,
+  store,
+  theme,
+  onPress,
+}: {
+  hostId: string;
+  provider: string;
+  store: UsageStore;
+  theme: Theme;
+  onPress(): void;
+}) {
+  const subscribe = useCallback(
+    (notify: () => void) => store.subscribeHost(hostId, notify),
+    [store, hostId],
+  );
+  const snapshot = useCallback(() => store.getHost(hostId), [store, hostId]);
+  const state = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const entry = findProviderUsage(state, provider);
+  if (!entry || entry.status !== "available" || !entry.primary) return null;
+  if (entry.primary.remainingPct === null) return null;
+
+  const colors = surfaceColors(theme);
+  const tint = toneColor(theme, entry.primary.tone);
+  const tag = entry.primary.shortLabel
+    ? `${entry.primary.shortLabel} ${entry.primary.remainingPct}%`
+    : `${entry.primary.remainingPct}%`;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.name} remaining quota ${entry.primary.remainingPct}%`}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface2,
+      }}
+    >
+      <View
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: tint,
+        }}
+      />
+      <Text style={{ fontSize: 10, fontWeight: "600", color: tint }}>{tag}</Text>
+    </Pressable>
+  );
+}
+
+export function UsageToolbarButton({
+  hostIds,
+  store,
+  theme,
+  onPress,
+}: {
+  hostIds: readonly string[];
+  store: UsageStore;
+  theme: Theme;
+  onPress(): void;
+}) {
+  useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
+  const summary = summarizeHostsUsage(hostIds.map((id) => store.getHost(id)));
+  const tint = toneColor(theme, summary.tone);
+  const colors = surfaceColors(theme);
+  const label =
+    summary.remainingPct !== null
+      ? `Usage · ${summary.remainingPct}%`
+      : summary.loading
+        ? "Usage…"
+        : "Usage";
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Provider usage across hosts"
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 5,
+        borderWidth: 1,
+        borderColor:
+          summary.tone === "danger" || summary.tone === "warning"
+            ? tint
+            : colors.border,
+        backgroundColor: colors.surface1,
+      }}
+    >
+      {summary.remainingPct !== null && (
+        <View
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: tint,
+          }}
+        />
+      )}
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: "600",
+          color:
+            summary.tone === "danger" || summary.tone === "warning"
+              ? tint
+              : colors.foreground,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ProviderUsageCard({
+  hostId,
+  provider,
+  theme,
+}: {
+  hostId: string;
+  provider: NormalizedProviderUsage;
+  theme: Theme;
+}) {
+  const colors = surfaceColors(theme);
+  return (
+    <View
+      style={{
+        padding: 9,
+        gap: 6,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface1,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 6,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <ProviderBadgeIcon
+            provider={provider.providerId}
+            hostId={hostId}
+            color={colors.foreground}
+          />
+          <Text
+            style={{
+              fontSize: 12,
+              fontWeight: "600",
+              color: colors.foreground,
+            }}
+          >
+            {provider.name}
+          </Text>
+          {!!provider.planLabel && (
+            <Text
+              style={{
+                fontSize: 10,
+                paddingHorizontal: 5,
+                paddingVertical: 1,
+                borderRadius: 4,
+                backgroundColor: colors.surface2,
+                color: colors.foregroundMuted,
+              }}
+            >
+              {provider.planLabel}
+            </Text>
+          )}
+        </View>
+        {provider.status !== "available" && (
+          <Text style={{ fontSize: 10, color: colors.foregroundMuted }}>
+            {provider.status}
+          </Text>
+        )}
+      </View>
+
+      {provider.status === "available" ? (
+        <>
+          {provider.windows.map((window) => {
+            const pct = window.remainingPct;
+            const fillColor = toneColor(theme, window.tone);
+            const countdown = formatResetCountdown(window.resetsAt);
+            return (
+              <View key={window.id} style={{ gap: 3 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <Text
+                    style={{ fontSize: 11, color: colors.foreground }}
+                    numberOfLines={1}
+                  >
+                    {window.label}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+                    {pct !== null ? `${pct}% left` : "—"}
+                    {countdown ? ` · resets ${countdown}` : ""}
+                  </Text>
+                </View>
+                {pct !== null && (
+                  <View
+                    style={{
+                      height: 5,
+                      borderRadius: 3,
+                      overflow: "hidden",
+                      backgroundColor: colors.surface2,
+                    }}
+                  >
+                    <View
+                      style={{
+                        height: "100%",
+                        width: `${pct}%`,
+                        borderRadius: 3,
+                        backgroundColor: fillColor,
+                      }}
+                    />
+                  </View>
+                )}
+              </View>
+            );
+          })}
+          {provider.balances.length > 0 && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {provider.balances.map((balance) => (
+                <Text
+                  key={balance.id}
+                  style={{
+                    fontSize: 10,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 4,
+                    backgroundColor: colors.surface2,
+                    color: colors.foregroundMuted,
+                  }}
+                >
+                  {balance.label}: {formatBalance(balance)}
+                </Text>
+              ))}
+            </View>
+          )}
+          {!provider.windows.length && !provider.balances.length && (
+            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+              No quota windows reported.
+            </Text>
+          )}
+        </>
+      ) : (
+        <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+          {provider.error ?? "Usage data is unavailable on this host."}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function UsageModal({
+  hosts,
+  store,
+  theme,
+  showUsage,
+  onToggleShowUsage,
+  onRefresh,
+  close,
+}: {
+  hosts: readonly Host[];
+  store: UsageStore;
+  theme: Theme;
+  showUsage: boolean;
+  onToggleShowUsage(): void;
+  onRefresh(): void;
+  close(): void;
+}) {
+  useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
+  const colors = surfaceColors(theme);
+  const online = hosts.filter((h) => h.status === "online");
+  const anyLoading = online.some((h) => store.getHost(h.serverId).loading);
+
+  return (
+    <Modal
+      title="Provider usage across hosts"
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Modal.Content scrollable={false} style={{ flex: 1 }}>
+        <View style={{ gap: 10, flex: 1, minHeight: 280 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
+              flexWrap: "wrap",
+            }}
+          >
+            <Button
+              label={showUsage ? "Card badges: On" : "Card badges: Off"}
+              theme={theme}
+              selected={showUsage}
+              action={onToggleShowUsage}
+            />
+            <View style={{ flexDirection: "row", gap: 6 }}>
+              <Button
+                label={anyLoading ? "Refreshing…" : "Refresh all"}
+                theme={theme}
+                disabled={anyLoading || !online.length}
+                action={onRefresh}
+              />
+              <Button label="Close" theme={theme} action={close} />
+            </View>
+          </View>
+          <ScrollView style={{ flex: 1, minHeight: 220 }}>
+            <View style={{ gap: 12 }}>
+              {online.map((host) => {
+                const state = store.getHost(host.serverId);
+                return (
+                  <View key={host.serverId} style={{ gap: 6 }}>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: colors.foreground,
+                        }}
+                      >
+                        {host.label}
+                      </Text>
+                      <Text
+                        style={{ fontSize: 10, color: colors.foregroundMuted }}
+                      >
+                        {state.loading
+                          ? "Updating…"
+                          : state.status === "unsupported"
+                            ? "Host does not report usage"
+                            : state.error
+                              ? state.error
+                              : `${state.providers.filter((p) => p.status === "available").length} available`}
+                      </Text>
+                    </View>
+                    {state.providers.map((provider) => (
+                      <ProviderUsageCard
+                        key={`${host.serverId}:${provider.providerId}`}
+                        hostId={host.serverId}
+                        provider={provider}
+                        theme={theme}
+                      />
+                    ))}
+                    {state.status === "ready" && !state.providers.length && (
+                      <Text
+                        style={{ fontSize: 11, color: colors.foregroundMuted }}
+                      >
+                        No providers reported usage on this host.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })}
+              {!online.length && (
+                <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
+                  Connect a Paseo host to inspect remaining provider quota.
+                </Text>
+              )}
+            </View>
+          </ScrollView>
+        </View>
+      </Modal.Content>
+    </Modal>
+  );
+}

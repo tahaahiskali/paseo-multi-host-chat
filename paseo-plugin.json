@@ -1,7 +1,7 @@
 {
   "id": "multi-host-chat",
   "name": "Multi-Host Chat",
-  "description": "Arrange up to ten existing conversations from connected hosts on one board.",
+  "description": "Arrange up to ten conversations across connected hosts on named boards, with multi-host usage and themes.",
   "requirements": {
     "paseo": ">=0.20.3"
   },

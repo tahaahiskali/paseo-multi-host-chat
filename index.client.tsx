@@ -4,6 +4,7 @@ import type {
   PluginSidebarItemProps,
 } from "@getpaseo/plugin/client";
 import { MultiHostScreen } from "./client/board";
+import { BOARD_THEMES } from "./client/themes";
 
 function SidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
   return (
@@ -26,7 +27,12 @@ export default function contribute(client: PluginClientContext) {
     title: "Multi-Host Chat",
     Component: SidebarItem,
   });
+  const themes =
+    typeof client.addTheme === "function"
+      ? BOARD_THEMES.map((theme) => client.addTheme(theme))
+      : [];
   return () => {
+    for (const dispose of themes) dispose();
     sidebar();
     screen();
   };

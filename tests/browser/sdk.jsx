@@ -1,5 +1,5 @@
 // The tests replace only Paseo's host boundary. AgentChat is a stand-in
-// that counts renders; delivery calls resolve against an in-process fixture.
+// that counts renders; delivery and usage calls resolve against an in-process fixture.
 import React, { useSyncExternalStore } from "react";
 import { ScrollView as NativeScrollView } from "react-native-web";
 
@@ -28,41 +28,135 @@ const agents = Array.from({ length: 10 }, (_, i) => {
     title: "Session " + Math.floor(i / 2),
     provider: i % 2 ? "antigravity" : "codex",
     cwd: "/sample",
-    status: "idle",
+    status: i % 3 === 0 ? "running" : "idle",
     background: false,
     parentAgentId: null,
     lastActivityAt: String(i),
   };
 });
-const theme = {
+
+const darkTheme = {
   colors: {
-    foreground: "#f2f4f6",
-    foregroundMuted: "#a1afb9",
-    accent: "#57b7a4",
-    surface0: "#182127",
-    border: "#47575f",
+    foreground: "#ebf1f7",
+    foregroundMuted: "#97a8bc",
+    accent: "#38bdf8",
+    accentForeground: "#10151c",
+    surface0: "#10151c",
+    surface1: "#171e28",
+    surface2: "#212b38",
+    border: "#2d3b4d",
+    statusSuccess: "#34d399",
+    statusWarning: "#f59e0b",
+    statusDanger: "#f87171",
   },
 };
-export { theme };
+const lightTheme = {
+  colors: {
+    foreground: "#111827",
+    foregroundMuted: "#4b5b70",
+    accent: "#0284c7",
+    accentForeground: "#ffffff",
+    surface0: "#f4f6f9",
+    surface1: "#ffffff",
+    surface2: "#e9eef5",
+    border: "#d0d9e4",
+    statusSuccess: "#059669",
+    statusWarning: "#d97706",
+    statusDanger: "#dc2626",
+  },
+};
+let activeTheme = darkTheme;
+export const theme = darkTheme;
+
+const streamChunks = new Map();
+const streamListeners = new Map();
+const EMPTY_CHUNKS = Object.freeze([]);
+function subscribeStream(key, fn) {
+  const set = streamListeners.get(key) ?? new Set();
+  set.add(fn);
+  streamListeners.set(key, set);
+  return () => {
+    set.delete(fn);
+    if (set.size === 0) streamListeners.delete(key);
+  };
+}
+function getStreamChunks(key) {
+  return streamChunks.get(key) ?? EMPTY_CHUNKS;
+}
+function appendStreamChunk(key, text) {
+  const prev = streamChunks.get(key) ?? [];
+  const next = prev.length >= 250 ? [...prev.slice(-249), text] : [...prev, text];
+  streamChunks.set(key, next);
+  streamListeners.get(key)?.forEach((fn) => fn());
+}
+
 const listeners = new Set();
 let revision = 1;
-const stored = localStorage.getItem("fixture-board");
-let current = stored
-  ? JSON.parse(stored)
-  : { panels: null, columns: 2, mode: "compact" };
-function replace(next) {
+const storedRaw = localStorage.getItem("fixture-board");
+let current = storedRaw
+  ? JSON.parse(storedRaw)
+  : {
+      activeBoardId: "main",
+      boards: [
+        { id: "main", name: "Main", panels: null, columns: 2, mode: "compact" },
+      ],
+      showUsage: true,
+    };
+let storedVersion = storedRaw && !("boards" in current) ? 1 : 2;
+let usageCalls = 0;
+let studioCodexRemaining = 15;
+
+function replace(next, nextVersion = 2) {
   revision += 1;
   current = next;
+  storedVersion = nextVersion;
   localStorage.setItem("fixture-board", JSON.stringify(next));
   listeners.forEach((fn) => fn());
 }
+
 window.fixture = {
   calls: [],
   renders: 0,
+  usageCalls: 0,
+  liveStreams: false,
   hold: false,
   failSave: false,
   failSend: false,
   holdSave: false,
+  pushStreamChunk(hostId, agentId, text) {
+    appendStreamChunk(hostId + "/" + agentId, text);
+  },
+  setCustomAgents(list) {
+    agents.length = 0;
+    for (const item of list) {
+      const ref = {
+        kind: "agent",
+        hostId: item.hostId,
+        id: item.id,
+        key: JSON.stringify([item.hostId, item.id]),
+      };
+      agents.push({
+        id: item.id,
+        hostId: item.hostId,
+        ref,
+        title: item.title,
+        provider: item.provider,
+        cwd: "/bench",
+        status: item.status ?? "running",
+        background: false,
+        parentAgentId: null,
+        lastActivityAt: String(Date.now()),
+      });
+    }
+    listeners.forEach((fn) => fn());
+  },
+  setThemeAppearance(kind) {
+    activeTheme = kind === "light" ? lightTheme : darkTheme;
+    listeners.forEach((fn) => fn());
+  },
+  setUsageRemaining(pct) {
+    studioCodexRemaining = pct;
+  },
   setHostOnline(id, online) {
     hosts = hosts.map((host) =>
       host.serverId === id
@@ -72,21 +166,49 @@ window.fixture = {
     listeners.forEach((fn) => fn());
   },
   corruptSettings() {
-    replace({ panels: "invalid", columns: 2, mode: "compact" });
+    replace({ panels: "invalid", columns: 2, mode: "compact" }, 1);
+  },
+  seedLegacyV1(n) {
+    replace(
+      {
+        panels: agents
+          .slice(0, n)
+          .map(({ hostId, id }) => ({ hostId, agentId: id })),
+        columns: 3,
+        mode: "compact",
+      },
+      1,
+    );
   },
   resetPanels(n) {
-    replace({
-      ...current,
-      panels: agents
-        .slice(0, n)
-        .map(({ hostId, id }) => ({ hostId, agentId: id })),
-    });
+    const panels = agents
+      .slice(0, n)
+      .map(({ hostId, id }) => ({ hostId, agentId: id }));
+    if ("boards" in current && Array.isArray(current.boards)) {
+      replace({
+        ...current,
+        boards: current.boards.map((b) =>
+          b.id === current.activeBoardId ? { ...b, panels } : b,
+        ),
+      });
+    } else {
+      replace({
+        activeBoardId: "main",
+        boards: [
+          { id: "main", name: "Main", panels, columns: 2, mode: "compact" },
+        ],
+        showUsage: true,
+      });
+    }
   },
 };
+
 const watch = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
+export const useThemeFixture = () =>
+  useSyncExternalStore(watch, () => activeTheme);
 export const useHosts = () => useSyncExternalStore(watch, () => hosts);
 export const useAgents = (query) =>
   agents
@@ -101,21 +223,26 @@ export function useAgent(ref, select = (x) => x) {
   return a ? select(a) : null;
 }
 export function useSettings(definition) {
-  const values = useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
     () => current,
   );
+  const candidate =
+    storedVersion < definition.version && typeof definition.migrate === "function"
+      ? definition.migrate(snapshot, storedVersion)
+      : snapshot;
+  const parsed = definition.schema.safeParse(candidate);
   return {
-    status: definition.schema.safeParse(values).success ? "ready" : "invalid",
+    status: parsed.success ? "ready" : "invalid",
     error: "Invalid fixture settings",
     reset: async () => {
       replace(definition.schema.parse({}));
       return true;
     },
-    values,
+    values: parsed.success ? parsed.data : candidate,
     revision: String(revision),
     saving: false,
     reload: async () => {},
@@ -131,6 +258,80 @@ export function useSettings(definition) {
   };
 }
 export const getPaseoClient = (hostId) => ({
+  providers: {
+    async listUsage() {
+      usageCalls += 1;
+      window.fixture.usageCalls = usageCalls;
+      if (window.listUsageViaTestHost)
+        return window.listUsageViaTestHost(hostId);
+      if (hostId === "studio") {
+        return {
+          fetchedAt: new Date().toISOString(),
+          providers: [
+            {
+              providerId: "codex",
+              displayName: "Codex (secret-owner@example.com)",
+              status: "available",
+              planLabel: "pro",
+              windows: [
+                {
+                  id: "weekly",
+                  label: "Weekly",
+                  shortLabel: "wk",
+                  summary: true,
+                  remainingPct: studioCodexRemaining,
+                  usedPct: 100 - studioCodexRemaining,
+                  resetsAt: new Date(Date.now() + 86_400_000).toISOString(),
+                  tone: studioCodexRemaining <= 15 ? "danger" : "warning",
+                },
+              ],
+            },
+            {
+              providerId: "claude",
+              displayName: "Claude (secret-owner@example.com)",
+              status: "available",
+              planLabel: "Max 20x",
+              windows: [
+                {
+                  id: "weekly",
+                  label: "Weekly",
+                  shortLabel: "wk",
+                  summary: true,
+                  remainingPct: 62,
+                  usedPct: 38,
+                  resetsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+                  tone: "ok",
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return {
+        fetchedAt: new Date().toISOString(),
+        providers: [
+          {
+            providerId: "antigravity",
+            displayName: "Antigravity",
+            status: "available",
+            planLabel: null,
+            windows: [
+              {
+                id: "gemini-weekly",
+                label: "Gemini · Weekly",
+                shortLabel: "Gemini wk",
+                summary: true,
+                remainingPct: 97,
+                usedPct: 3,
+                resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+                tone: "ok",
+              },
+            ],
+          },
+        ],
+      };
+    },
+  },
   agents: {
     ref: (agentId) => ({
       async send(text, options) {
@@ -153,9 +354,52 @@ export function Button() {
 export function SidebarRow() {
   return null;
 }
+export function ProviderIcon({ provider }) {
+  return <span data-provider-icon={provider} />;
+}
+function LiveTranscript({ streamKey }) {
+  const chunks = useSyncExternalStore(
+    (fn) => subscribeStream(streamKey, fn),
+    () => getStreamChunks(streamKey),
+  );
+  return (
+    <div
+      data-stream-scroll={streamKey}
+      style={{
+        height: "100%",
+        overflowY: "auto",
+        padding: 8,
+        fontSize: 12,
+        lineHeight: "18px",
+        color: "#cbd5e1",
+        boxSizing: "border-box",
+      }}
+    >
+      {chunks.length ? (
+        chunks.map((line, i) => (
+          <div key={i} style={{ marginBottom: 4 }}>
+            {line}
+          </div>
+        ))
+      ) : (
+        <div>Conversation</div>
+      )}
+    </div>
+  );
+}
+
 export function AgentChat({ agentId, hostId }) {
   window.fixture.renders++;
-  return <div data-chat={hostId + "/" + agentId}>Conversation</div>;
+  const streamKey = hostId + "/" + agentId;
+  return (
+    <div data-chat={streamKey} style={{ height: "100%", overflow: "hidden" }}>
+      {window.fixture.liveStreams ? (
+        <LiveTranscript streamKey={streamKey} />
+      ) : (
+        "Conversation"
+      )}
+    </div>
+  );
 }
 export function Modal({ open, children, title }) {
   return open ? (
