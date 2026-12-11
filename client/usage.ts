@@ -173,27 +173,25 @@ export function selectPrimaryWindow(
   windows: readonly NormalizedWindow[],
 ): NormalizedWindow | null {
   if (!windows.length) return null;
-  const pickLowest = (candidates: readonly NormalizedWindow[]) => {
-    let chosen: NormalizedWindow | null = null;
-    for (const item of candidates) {
-      if (item.remainingPct === null) continue;
-      if (
-        !chosen ||
-        chosen.remainingPct === null ||
-        item.remainingPct < chosen.remainingPct
-      ) {
-        chosen = item;
-      }
-    }
-    return chosen;
-  };
-  const summaryWindows = windows.filter((w) => w.summary);
-  return (
-    pickLowest(summaryWindows) ??
-    pickLowest(windows) ??
-    summaryWindows[0] ??
-    windows[0]
+  const summaryWindows = windows.filter(
+    (w) => w.summary && w.remainingPct !== null,
   );
+  if (summaryWindows.length) return summaryWindows[0];
+  const anyNumeric = windows.filter((w) => w.remainingPct !== null);
+  if (anyNumeric.length) return anyNumeric[0];
+  return windows[0];
+}
+
+export function compactWindowTag(window: NormalizedWindow): string {
+  const source = (window.shortLabel || window.label).trim();
+  if (!source) return "";
+  const lower = source.toLowerCase();
+  if (/\b5h\b/.test(lower)) return "5h";
+  if (/\b(wk|week|weekly)\b/.test(lower)) return "wk";
+  if (/\b(day|daily|24h)\b/.test(lower)) return "1d";
+  if (/\b(mo|month|monthly)\b/.test(lower)) return "mo";
+  const parts = source.split(/\s+/);
+  return parts[parts.length - 1].slice(0, 8);
 }
 
 export function normalizeProviderUsage(
@@ -274,6 +272,62 @@ export function findProviderUsage(
   );
 }
 
+export interface ToolbarUsageChip {
+  readonly key: string;
+  readonly hostId: string;
+  readonly hostLabel: string;
+  readonly providerId: string;
+  readonly baseId: string;
+  readonly name: string;
+  readonly remainingPct: number;
+  readonly unitTag: string;
+  readonly tone: UsageTone;
+  readonly showHostTag: boolean;
+}
+
+export function buildToolbarUsageChips(
+  hosts: readonly { serverId: string; label: string; state: HostUsageState }[],
+  activeProviders?: ReadonlySet<string>,
+): ToolbarUsageChip[] {
+  const raw: Omit<ToolbarUsageChip, "showHostTag">[] = [];
+  const seenExact = new Set<string>();
+  for (const host of hosts) {
+    for (const provider of host.state.providers) {
+      if (provider.status !== "available") continue;
+      const summaryWindow =
+        provider.windows.find((w) => w.summary && w.remainingPct !== null) ??
+        (activeProviders?.has(provider.baseId) ? provider.primary : null);
+      if (!summaryWindow || summaryWindow.remainingPct === null) continue;
+      const unitTag = compactWindowTag(summaryWindow);
+      const dedupeKey = `${provider.baseId}:${summaryWindow.remainingPct}:${unitTag}`;
+      if (seenExact.has(dedupeKey)) continue;
+      seenExact.add(dedupeKey);
+      raw.push({
+        key: `${host.serverId}:${provider.providerId}`,
+        hostId: host.serverId,
+        hostLabel: host.label,
+        providerId: provider.providerId,
+        baseId: provider.baseId,
+        name: provider.name,
+        remainingPct: summaryWindow.remainingPct,
+        unitTag,
+        tone: summaryWindow.tone,
+      });
+    }
+  }
+  const countsByProvider = new Map<string, number>();
+  for (const item of raw) {
+    countsByProvider.set(
+      item.baseId,
+      (countsByProvider.get(item.baseId) ?? 0) + 1,
+    );
+  }
+  return raw.map((item) => ({
+    ...item,
+    showHostTag: (countsByProvider.get(item.baseId) ?? 0) > 1,
+  }));
+}
+
 export function summarizeHostsUsage(
   states: readonly HostUsageState[],
 ): {
@@ -290,9 +344,13 @@ export function summarizeHostsUsage(
     if (state.loading) loading = true;
     for (const provider of state.providers) {
       if (provider.status !== "available") continue;
+      const summaryWin = provider.windows.find(
+        (w) => w.summary && w.remainingPct !== null,
+      );
+      if (!summaryWin) continue;
       availableCount += 1;
-      const pct = provider.primary?.remainingPct ?? null;
-      const tone = provider.primary?.tone ?? "default";
+      const pct = summaryWin.remainingPct;
+      const tone = summaryWin.tone;
       if (pct !== null && (lowest === null || pct < lowest)) {
         lowest = pct;
       }

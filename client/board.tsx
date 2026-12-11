@@ -777,7 +777,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               }
             />
             <UsageToolbarButton
-              hostIds={onlineHostIds}
+              hosts={hosts}
               store={usageStore}
               theme={theme}
               onPress={openUsageModal}

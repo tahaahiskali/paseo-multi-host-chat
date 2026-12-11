@@ -215,13 +215,25 @@ await withBoardPage(async (page, url) => {
   );
   // Clear draft and verify named multi-board switching, renaming, deletion, and usage.
   await field.fill("");
-  // Verify card usage badges appear and raw account emails never render anywhere.
+  // Verify card usage badges appear, non-summary 0% copilot does not pollute the toolbar,
+  // and raw account emails never render anywhere.
   await page
     .getByRole("button", { name: /Codex remaining quota 15%/ })
     .waitFor();
   await page
     .getByRole("button", { name: /Antigravity remaining quota 97%/ })
     .waitFor();
+  const usageToolbarText = await page
+    .getByRole("button", { name: "Provider usage across hosts" })
+    .textContent();
+  assert.match(usageToolbarText ?? "", /15%/);
+  assert.match(usageToolbarText ?? "", /62%/);
+  assert.match(usageToolbarText ?? "", /97%/);
+  assert.equal(
+    (usageToolbarText ?? "").includes("0%"),
+    false,
+    "Non-summary 0% provider must not hijack the toolbar usage strip",
+  );
   assert.equal(
     await page.locator("body").textContent().then((t) => t.includes("@example.com")),
     false,

@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   baseProviderId,
+  buildToolbarUsageChips,
+  compactWindowTag,
   findProviderUsage,
   formatBalance,
   formatResetCountdown,
@@ -31,7 +33,7 @@ test("sanitizeProviderName strips account email addresses without losing provide
   );
 });
 
-test("window normalization selects the tightest summary window and derives remainingPct", () => {
+test("window normalization selects the first summary window and compacts unit tags", () => {
   const provider = normalizeProviderUsage({
     providerId: "antigravity",
     displayName: "Antigravity",
@@ -63,10 +65,99 @@ test("window normalization selects the tightest summary window and derives remai
       },
     ],
   });
-  assert.equal(provider.primary?.id, "3p-weekly");
-  assert.equal(provider.primary?.remainingPct, 14);
-  assert.equal(provider.primary?.tone, "warning");
+  assert.equal(provider.primary?.id, "gemini-weekly");
+  assert.equal(provider.primary?.remainingPct, 97);
+  assert.equal(provider.primary?.tone, "ok");
+  assert.equal(compactWindowTag(provider.primary), "wk");
+  assert.equal(compactWindowTag(provider.windows[2]), "5h");
   assert.equal(selectPrimaryWindow([]), null);
+});
+
+test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates shared accounts across hosts", () => {
+  const copilotZero = normalizeProviderUsage({
+    providerId: "copilot",
+    displayName: "GitHub Copilot",
+    status: "available",
+    planLabel: "individual",
+    windows: [
+      {
+        id: "premium_interactions",
+        label: "Premium requests",
+        usedPct: 100,
+        remainingPct: 0,
+      },
+    ],
+  });
+  const claudeShared = normalizeProviderUsage({
+    providerId: "claude",
+    displayName: "Claude (user@example.com)",
+    status: "available",
+    planLabel: "Max 20x",
+    windows: [
+      {
+        id: "weekly",
+        label: "Weekly",
+        shortLabel: "wk",
+        summary: true,
+        remainingPct: 59,
+        tone: "ok",
+      },
+    ],
+  });
+  const codexA = normalizeProviderUsage({
+    providerId: "codex",
+    displayName: "Codex",
+    status: "available",
+    windows: [
+      {
+        id: "weekly",
+        label: "Weekly",
+        shortLabel: "wk",
+        summary: true,
+        remainingPct: 19,
+        tone: "warning",
+      },
+    ],
+  });
+  const codexB = normalizeProviderUsage({
+    providerId: "codex",
+    displayName: "Codex",
+    status: "available",
+    windows: [
+      {
+        id: "weekly",
+        label: "Weekly",
+        shortLabel: "wk",
+        summary: true,
+        remainingPct: 82,
+        tone: "ok",
+      },
+    ],
+  });
+  const mkState = (providers) => ({
+    status: "ready",
+    loading: false,
+    fetchedAt: "2026-12-11T00:00:00Z",
+    lastAttemptMs: 1,
+    nextRefreshMs: 2,
+    providers,
+    error: null,
+  });
+  const chips = buildToolbarUsageChips([
+    { serverId: "h1", label: "Host 1", state: mkState([copilotZero, claudeShared, codexA]) },
+    { serverId: "h2", label: "Host 2", state: mkState([claudeShared, codexB]) },
+  ]);
+  assert.equal(chips.some((c) => c.baseId === "copilot"), false);
+  const claudeChips = chips.filter((c) => c.baseId === "claude");
+  assert.equal(claudeChips.length, 1);
+  assert.equal(claudeChips[0].showHostTag, false);
+  assert.equal(claudeChips[0].remainingPct, 59);
+  assert.equal(claudeChips[0].unitTag, "wk");
+  const codexChips = chips.filter((c) => c.baseId === "codex");
+  assert.equal(codexChips.length, 2);
+  assert.equal(codexChips.every((c) => c.showHostTag), true);
+  const summary = summarizeHostsUsage([mkState([copilotZero, claudeShared])]);
+  assert.equal(summary.remainingPct, 59);
 });
 
 test("baseProviderId and findProviderUsage match qualified provider/model strings", () => {

@@ -4,10 +4,11 @@ import type { PluginHostSummary as Host } from "@getpaseo/plugin/client";
 import { Modal, ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, toneColor, type Theme } from "./controls";
 import {
+  buildToolbarUsageChips,
+  compactWindowTag,
   findProviderUsage,
   formatBalance,
   formatResetCountdown,
-  summarizeHostsUsage,
   type NormalizedProviderUsage,
   type UsageStore,
 } from "./usage";
@@ -51,10 +52,11 @@ export function CardUsageBadge({
   if (entry.primary.remainingPct === null) return null;
 
   const colors = surfaceColors(theme);
-  const tint = toneColor(theme, entry.primary.tone);
-  const tag = entry.primary.shortLabel
-    ? `${entry.primary.shortLabel} ${entry.primary.remainingPct}%`
-    : `${entry.primary.remainingPct}%`;
+  const pctColor =
+    entry.primary.tone === "danger" || entry.primary.tone === "warning"
+      ? toneColor(theme, entry.primary.tone)
+      : colors.foreground;
+  const unit = compactWindowTag(entry.primary);
 
   return (
     <Pressable
@@ -64,49 +66,49 @@ export function CardUsageBadge({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 4,
+        gap: 3,
         paddingHorizontal: 6,
         paddingVertical: 2,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: colors.border,
+        borderRadius: 5,
         backgroundColor: colors.surface2,
       }}
     >
-      <View
-        style={{
-          width: 6,
-          height: 6,
-          borderRadius: 3,
-          backgroundColor: tint,
-        }}
-      />
-      <Text style={{ fontSize: 10, fontWeight: "600", color: tint }}>{tag}</Text>
+      <Text style={{ fontSize: 10, fontWeight: "600", color: pctColor }}>
+        {entry.primary.remainingPct}%
+      </Text>
+      {!!unit && (
+        <Text style={{ fontSize: 10, color: colors.foregroundMuted }}>
+          {unit}
+        </Text>
+      )}
     </Pressable>
   );
 }
 
 export function UsageToolbarButton({
-  hostIds,
+  hosts,
+  activeProviders,
   store,
   theme,
   onPress,
 }: {
-  hostIds: readonly string[];
+  hosts: readonly Host[];
+  activeProviders?: ReadonlySet<string>;
   store: UsageStore;
   theme: Theme;
   onPress(): void;
 }) {
   useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
-  const summary = summarizeHostsUsage(hostIds.map((id) => store.getHost(id)));
-  const tint = toneColor(theme, summary.tone);
   const colors = surfaceColors(theme);
-  const label =
-    summary.remainingPct !== null
-      ? `Usage · ${summary.remainingPct}%`
-      : summary.loading
-        ? "Usage…"
-        : "Usage";
+  const hostEntries = hosts
+    .filter((h) => h.status === "online")
+    .map((h) => ({
+      serverId: h.serverId,
+      label: h.label,
+      state: store.getHost(h.serverId),
+    }));
+  const chips = buildToolbarUsageChips(hostEntries, activeProviders);
+  const loading = hostEntries.some((h) => h.state.loading);
 
   return (
     <Pressable
@@ -116,40 +118,80 @@ export function UsageToolbarButton({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 5,
+        gap: 8,
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 5,
         borderWidth: 1,
-        borderColor:
-          summary.tone === "danger" || summary.tone === "warning"
-            ? tint
-            : colors.border,
-        backgroundColor: colors.surface1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface0,
       }}
     >
-      {summary.remainingPct !== null && (
-        <View
+      {chips.length > 0 ? (
+        chips.map((chip) => {
+          const pctColor =
+            chip.tone === "danger"
+              ? colors.statusDanger
+              : chip.tone === "warning"
+                ? colors.statusWarning
+                : colors.foreground;
+          return (
+            <View
+              key={chip.key}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 3,
+              }}
+            >
+              <ProviderBadgeIcon
+                provider={chip.providerId}
+                hostId={chip.hostId}
+                color={colors.foregroundMuted}
+              />
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "600",
+                  color: pctColor,
+                }}
+              >
+                {chip.remainingPct}%
+              </Text>
+              {!!chip.unitTag && (
+                <Text
+                  style={{
+                    fontSize: 10,
+                    color: colors.foregroundMuted,
+                  }}
+                >
+                  {chip.unitTag}
+                </Text>
+              )}
+              {chip.showHostTag && (
+                <Text
+                  style={{
+                    fontSize: 9,
+                    color: colors.foregroundMuted,
+                  }}
+                >
+                  ({chip.hostLabel})
+                </Text>
+              )}
+            </View>
+          );
+        })
+      ) : (
+        <Text
           style={{
-            width: 6,
-            height: 6,
-            borderRadius: 3,
-            backgroundColor: tint,
+            fontSize: 11,
+            fontWeight: "500",
+            color: colors.foregroundMuted,
           }}
-        />
+        >
+          {loading ? "Usage…" : "Usage"}
+        </Text>
       )}
-      <Text
-        style={{
-          fontSize: 11,
-          fontWeight: "600",
-          color:
-            summary.tone === "danger" || summary.tone === "warning"
-              ? tint
-              : colors.foreground,
-        }}
-      >
-        {label}
-      </Text>
     </Pressable>
   );
 }

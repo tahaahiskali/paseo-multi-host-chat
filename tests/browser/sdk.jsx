@@ -316,6 +316,20 @@ export const getPaseoClient = (hostId) => ({
                 },
               ],
             },
+            {
+              providerId: "copilot",
+              displayName: "GitHub Copilot",
+              status: "available",
+              planLabel: "individual",
+              windows: [
+                {
+                  id: "premium_interactions",
+                  label: "Premium requests",
+                  remainingPct: 0,
+                  usedPct: 100,
+                },
+              ],
+            },
           ],
         };
       }
