@@ -295,20 +295,19 @@ export function findProviderUsage(
 export interface ToolbarUsageChip {
   readonly key: string;
   readonly hostId: string;
-  readonly hostLabel: string;
   readonly providerId: string;
   readonly baseId: string;
   readonly name: string;
   readonly remainingPct: number;
   readonly unitTag: string;
   readonly tone: UsageTone;
-  readonly showHostTag: boolean;
 }
 
 export interface ToolbarUsageOptions {
   readonly activeProviders?: ReadonlySet<string>;
   readonly scope?: "enabled" | "board";
   readonly overrides?: Readonly<Record<string, boolean>>;
+  readonly nowMs?: number;
 }
 
 export interface UsageProviderFilterItem {
@@ -417,12 +416,21 @@ export function listUsageProviderFilters(
   return [...byBase.values()];
 }
 
+function isWindowExpired(resetsAt: string | null, nowMs: number): boolean {
+  if (!resetsAt) return false;
+  const target = Date.parse(resetsAt);
+  return Number.isFinite(target) && target <= nowMs;
+}
+
 export function buildToolbarUsageChips(
   hosts: readonly { serverId: string; label: string; state: HostUsageState }[],
   options?: ToolbarUsageOptions,
 ): ToolbarUsageChip[] {
-  const raw: Omit<ToolbarUsageChip, "showHostTag">[] = [];
-  const seenExact = new Set<string>();
+  const nowMs = options?.nowMs ?? Date.now();
+  const byProvider = new Map<
+    string,
+    { chip: ToolbarUsageChip; expired: boolean }
+  >();
   for (const host of hosts) {
     for (const provider of host.state.providers) {
       const chosenWindow = isProviderVisibleInToolbar(
@@ -432,33 +440,36 @@ export function buildToolbarUsageChips(
       );
       if (!chosenWindow || chosenWindow.remainingPct === null) continue;
       const unitTag = compactWindowTag(chosenWindow);
-      const dedupeKey = `${provider.baseId}:${chosenWindow.remainingPct}:${unitTag}`;
-      if (seenExact.has(dedupeKey)) continue;
-      seenExact.add(dedupeKey);
-      raw.push({
-        key: `${host.serverId}:${provider.providerId}`,
+      const expired = isWindowExpired(chosenWindow.resetsAt, nowMs);
+      const candidate: ToolbarUsageChip = {
+        key: provider.baseId,
         hostId: host.serverId,
-        hostLabel: host.label,
         providerId: provider.providerId,
         baseId: provider.baseId,
         name: provider.name,
         remainingPct: chosenWindow.remainingPct,
         unitTag,
         tone: chosenWindow.tone,
-      });
+      };
+      const existing = byProvider.get(provider.baseId);
+      if (!existing) {
+        byProvider.set(provider.baseId, { chip: candidate, expired });
+        continue;
+      }
+      // Prefer active (non-expired) quota windows over stale pre-reset caches;
+      // among equal validity, prefer the lowest remaining percentage so cache
+      // drift on shared accounts always shows the latest consumption.
+      if (existing.expired && !expired) {
+        byProvider.set(provider.baseId, { chip: candidate, expired });
+      } else if (
+        existing.expired === expired &&
+        candidate.remainingPct < existing.chip.remainingPct
+      ) {
+        byProvider.set(provider.baseId, { chip: candidate, expired });
+      }
     }
   }
-  const countsByProvider = new Map<string, number>();
-  for (const item of raw) {
-    countsByProvider.set(
-      item.baseId,
-      (countsByProvider.get(item.baseId) ?? 0) + 1,
-    );
-  }
-  return raw.map((item) => ({
-    ...item,
-    showHostTag: (countsByProvider.get(item.baseId) ?? 0) > 1,
-  }));
+  return [...byProvider.values()].map((entry) => entry.chip);
 }
 
 async function readEnabledProviders(

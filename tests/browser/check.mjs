@@ -312,6 +312,11 @@ await withBoardPage(async (page, url) => {
     "Unenabled provider (Cursor) must be automatically hidden from the toolbar strip",
   );
   assert.equal(
+    /Studio|Lab/.test(usageToolbarText ?? ""),
+    false,
+    "Host names must never clutter compact toolbar usage chips",
+  );
+  assert.equal(
     await page.locator("body").textContent().then((t) => t.includes("@example.com")),
     false,
     "Account email addresses must never be rendered in the UI",

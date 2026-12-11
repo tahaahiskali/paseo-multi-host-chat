@@ -74,7 +74,8 @@ test("window normalization selects the first summary window and compacts unit ta
   assert.equal(selectPrimaryWindow([]), null);
 });
 
-test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates shared accounts across hosts", () => {
+test("buildToolbarUsageChips excludes non-summary 0% providers and collapses each provider to one chip across hosts", () => {
+  const nowMs = Date.parse("2026-12-11T12:00:00Z");
   const copilotZero = normalizeProviderUsage({
     providerId: "copilot",
     displayName: "GitHub Copilot",
@@ -89,7 +90,7 @@ test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates 
       },
     ],
   });
-  const claudeShared = normalizeProviderUsage({
+  const claudeFresh = normalizeProviderUsage({
     providerId: "claude",
     displayName: "Claude (user@example.com)",
     status: "available",
@@ -100,27 +101,30 @@ test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates 
         label: "Weekly",
         shortLabel: "wk",
         summary: true,
-        remainingPct: 59,
+        remainingPct: 54,
+        resetsAt: "2026-12-14T09:00:00Z",
         tone: "ok",
       },
     ],
   });
-  const codexA = normalizeProviderUsage({
-    providerId: "codex",
-    displayName: "Codex",
+  const claudeStaleDrift = normalizeProviderUsage({
+    providerId: "claude",
+    displayName: "Claude (user@example.com)",
     status: "available",
+    planLabel: "Max 20x",
     windows: [
       {
         id: "weekly",
         label: "Weekly",
         shortLabel: "wk",
         summary: true,
-        remainingPct: 19,
-        tone: "warning",
+        remainingPct: 56,
+        resetsAt: "2026-12-14T09:00:00Z",
+        tone: "ok",
       },
     ],
   });
-  const codexB = normalizeProviderUsage({
+  const codexExpired = normalizeProviderUsage({
     providerId: "codex",
     displayName: "Codex",
     status: "available",
@@ -130,7 +134,24 @@ test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates 
         label: "Weekly",
         shortLabel: "wk",
         summary: true,
-        remainingPct: 82,
+        remainingPct: 3,
+        resetsAt: "2026-12-11T11:00:00Z",
+        tone: "danger",
+      },
+    ],
+  });
+  const codexReset = normalizeProviderUsage({
+    providerId: "codex",
+    displayName: "Codex",
+    status: "available",
+    windows: [
+      {
+        id: "weekly",
+        label: "Weekly",
+        shortLabel: "wk",
+        summary: true,
+        remainingPct: 98,
+        resetsAt: "2026-12-18T11:00:00Z",
         tone: "ok",
       },
     ],
@@ -138,28 +159,38 @@ test("buildToolbarUsageChips excludes non-summary 0% providers and deduplicates 
   const mkState = (providers, enabledProviders = null) => ({
     status: "ready",
     loading: false,
-    fetchedAt: "2026-12-11T00:00:00Z",
+    fetchedAt: "2026-12-11T12:00:00Z",
     lastAttemptMs: 1,
     nextRefreshMs: 2,
     providers,
     enabledProviders,
     error: null,
   });
-  const chips = buildToolbarUsageChips([
-    { serverId: "h1", label: "Host 1", state: mkState([copilotZero, claudeShared, codexA]) },
-    { serverId: "h2", label: "Host 2", state: mkState([claudeShared, codexB]) },
-  ]);
+  const chips = buildToolbarUsageChips(
+    [
+      {
+        serverId: "h1",
+        label: "Host 1",
+        state: mkState([copilotZero, claudeStaleDrift, codexExpired]),
+      },
+      {
+        serverId: "h2",
+        label: "Host 2",
+        state: mkState([claudeFresh, codexReset]),
+      },
+    ],
+    { nowMs },
+  );
   assert.equal(chips.some((c) => c.baseId === "copilot"), false);
   const claudeChips = chips.filter((c) => c.baseId === "claude");
   assert.equal(claudeChips.length, 1);
-  assert.equal(claudeChips[0].showHostTag, false);
-  assert.equal(claudeChips[0].remainingPct, 59);
+  assert.equal(claudeChips[0].remainingPct, 54);
   assert.equal(claudeChips[0].unitTag, "wk");
   const codexChips = chips.filter((c) => c.baseId === "codex");
-  assert.equal(codexChips.length, 2);
-  assert.equal(codexChips.every((c) => c.showHostTag), true);
-  const summary = summarizeHostsUsage([mkState([copilotZero, claudeShared])]);
-  assert.equal(summary.remainingPct, 59);
+  assert.equal(codexChips.length, 1);
+  assert.equal(codexChips[0].remainingPct, 98);
+  const summary = summarizeHostsUsage([mkState([copilotZero, claudeFresh])]);
+  assert.equal(summary.remainingPct, 54);
 });
 
 test("baseProviderId and findProviderUsage match qualified provider/model strings", () => {

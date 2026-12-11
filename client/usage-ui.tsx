@@ -190,16 +190,6 @@ export function UsageToolbarButton({
                   {chip.unitTag}
                 </Text>
               )}
-              {chip.showHostTag && (
-                <Text
-                  style={{
-                    fontSize: 9,
-                    color: colors.foregroundMuted,
-                  }}
-                >
-                  ({chip.hostLabel})
-                </Text>
-              )}
             </View>
           );
         })
