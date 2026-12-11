@@ -8,7 +8,7 @@ import {
   type ClipboardEvent,
 } from "react";
 import { View, Text } from "react-native";
-import { getPaseoClient, type AgentRef } from "@getpaseo/plugin/client";
+import { getPaseoClient, useAgent, type AgentRef } from "@getpaseo/plugin/client";
 import { prepareAttachment } from "./images";
 import {
   compactBehavior,
@@ -17,10 +17,20 @@ import {
   MAX_TEXT_LENGTH,
 } from "./drafts";
 import { deliver } from "./delivery";
+import {
+  INITIAL_HISTORY_NAV,
+  isCaretOnFirstLine,
+  isCaretOnLastLine,
+  PromptHistoryStore,
+  stepHistoryDown,
+  stepHistoryUp,
+  type HistoryNavState,
+} from "./history";
 import { DEFAULT_FONT_SCALE, panelKey } from "./layout";
 import { Button, surfaceColors, type Theme } from "./controls";
 import {
   EMPTY_QUEUE_VIEW,
+  interruptAgent,
   previewQueueItem,
   promoteQueuedMessage,
   subscribeAgentQueue,
@@ -36,6 +46,7 @@ export function CompactComposer({
   theme,
   label,
   store,
+  historyStore,
   fontScale = DEFAULT_FONT_SCALE,
 }: {
   agent: AgentRef;
@@ -43,6 +54,7 @@ export function CompactComposer({
   theme: Theme;
   label: string;
   store: DraftStore;
+  historyStore: PromptHistoryStore;
   fontScale?: number;
 }) {
   const key = panelKey({ hostId: agent.hostId, agentId: agent.id });
@@ -52,12 +64,19 @@ export function CompactComposer({
   );
   const snapshot = useCallback(() => store.get(key), [store, key]);
   const draft = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const status = useAgent(agent, (a) => a.status);
+  const isRunning = status === "running";
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
+  const [stopping, setStopping] = useState(false);
   const [queue, setQueue] = useState<AgentQueueView>(EMPTY_QUEUE_VIEW);
   const [queueBusyId, setQueueBusyId] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyNavRef = useRef<HistoryNavState>(INITIAL_HISTORY_NAV);
+  const stoppingRef = useRef(false);
+  const isRunningRef = useRef(isRunning);
+  isRunningRef.current = isRunning;
   const antigravity = isAntigravityProvider(provider);
   const scale = fontScale / 100;
   const fieldFontSize = Math.round(13 * scale);
@@ -83,6 +102,7 @@ export function CompactComposer({
 
   useEffect(() => {
     setQueue(EMPTY_QUEUE_VIEW);
+    historyNavRef.current = INITIAL_HISTORY_NAV;
     return subscribeAgentQueue(
       getPaseoClient,
       agent.hostId,
@@ -114,6 +134,7 @@ export function CompactComposer({
       const field = event.currentTarget;
       const text = event.clipboardData.getData("text/plain");
       if (text && !store.get(key).busy) {
+        historyNavRef.current = INITIAL_HISTORY_NAV;
         const start = field.selectionStart;
         store.setText(
           key,
@@ -138,15 +159,19 @@ export function CompactComposer({
       setIssue("");
       setNotice("");
       const behavior = compactBehavior(modifier, provider);
+      const before = store.get(key);
       const hadContent =
-        Boolean(store.get(key).text.trim()) || store.get(key).images.length > 0;
+        Boolean(before.text.trim()) || before.images.length > 0;
       if (!hadContent) return;
+      const sentText = before.text;
       try {
         await store.send(key, behavior, (submitted, attempt) =>
           deliver(getPaseoClient, agent, submitted, attempt),
         );
         const after = store.get(key);
         if (!after.error && !after.busy && !after.text && !after.images.length) {
+          if (sentText.trim()) historyStore.record(key, sentText);
+          historyNavRef.current = INITIAL_HISTORY_NAV;
           flashNotice(behavior === "queue" ? "Queued" : "Sent");
         }
       } catch {
@@ -155,25 +180,228 @@ export function CompactComposer({
         );
       }
     },
-    [agent, flashNotice, key, provider, store],
+    [agent, flashNotice, historyStore, key, provider, store],
+  );
+
+  const handleInterrupt = useCallback(async () => {
+    if (!isRunningRef.current || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setStopping(true);
+    setIssue("");
+    try {
+      await interruptAgent(getPaseoClient, agent.hostId, agent.id);
+      flashNotice("Stopped");
+    } catch {
+      setIssue("Could not stop the active turn.");
+    } finally {
+      stoppingRef.current = false;
+      setStopping(false);
+    }
+  }, [agent.hostId, agent.id, flashNotice]);
+
+  const applyHistoryText = useCallback(
+    (
+      field: HTMLTextAreaElement,
+      nextText: string,
+      nextNav: HistoryNavState,
+      caret: "start" | "end",
+    ) => {
+      try {
+        historyNavRef.current = nextNav;
+        store.setText(key, nextText);
+        setIssue("");
+        setNotice("");
+        const pos = caret === "start" ? 0 : nextText.length;
+        requestAnimationFrame(() => {
+          if (field === document.activeElement) {
+            field.setSelectionRange(pos, pos);
+          }
+        });
+      } catch (e) {
+        setIssue(
+          e instanceof Error ? e.message : "Cannot update this draft.",
+        );
+      }
+    },
+    [key, store],
   );
 
   const sendRef = useRef(send);
   sendRef.current = send;
+  const interruptRef = useRef(handleInterrupt);
+  interruptRef.current = handleInterrupt;
+  const applyHistoryRef = useRef(applyHistoryText);
+  applyHistoryRef.current = applyHistoryText;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const agentRef = useRef(agent);
+  agentRef.current = agent;
 
-  // Capture-phase keydown on window ensures Cmd+Enter / Ctrl+Enter reaches
-  // CompactComposer before desktop global keybinding listeners can swallow it.
+  // Capture-phase keydown on window ensures Enter, Cmd/Ctrl+Enter, ArrowUp/Down
+  // history and Esc interrupt reach CompactComposer before desktop global
+  // keybinding listeners can swallow them.
   useEffect(() => {
     const onNativeKeyDown = (event: globalThis.KeyboardEvent) => {
       const field = input.current;
-      if (!field || event.target !== field) return;
+      if (!field) return;
+
+      if (
+        event.key === "Escape" &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.isComposing
+      ) {
+        if (event.target === field) {
+          if (isRunningRef.current) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) void interruptRef.current();
+            return;
+          }
+          if (historyNavRef.current.index !== -1) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            applyHistoryRef.current(
+              field,
+              historyNavRef.current.savedDraft,
+              INITIAL_HISTORY_NAV,
+              "end",
+            );
+          }
+          return;
+        }
+        if (
+          isRunningRef.current &&
+          event.target instanceof Node &&
+          !document.querySelector('[role="dialog"]')
+        ) {
+          const cardRoot = field.closest('[data-testid="mhc-card"]');
+          if (cardRoot && cardRoot.contains(event.target)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) void interruptRef.current();
+          }
+        }
+        return;
+      }
+
+      if (event.target !== field) return;
+      if (event.isComposing) return;
+
+      if (
+        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        const currentKey = keyRef.current;
+        if (store.get(currentKey).busy) return;
+        if (event.key === "ArrowUp") {
+          if (
+            !isCaretOnFirstLine(
+              field.value,
+              field.selectionStart,
+              field.selectionEnd,
+            )
+          )
+            return;
+          const items = historyStore.get(currentKey);
+          const step = stepHistoryUp(items, historyNavRef.current, field.value);
+          if (step) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            applyHistoryRef.current(
+              field,
+              step.nextText,
+              step.nextNav,
+              step.caret,
+            );
+            return;
+          }
+          if (!historyStore.isHydrated(currentKey)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const snapshotValue = field.value;
+            const prevLen = items.length;
+            const prevNav = historyNavRef.current;
+            const activeAgent = agentRef.current;
+            void historyStore
+              .hydrate(
+                currentKey,
+                getPaseoClient,
+                activeAgent.hostId,
+                activeAgent.id,
+              )
+              .then((hydrated) => {
+                if (
+                  input.current !== field ||
+                  document.activeElement !== field ||
+                  keyRef.current !== currentKey ||
+                  field.value !== snapshotValue ||
+                  store.get(currentKey).busy ||
+                  !hydrated.length
+                )
+                  return;
+                const adjustedNav =
+                  prevNav.index === -1
+                    ? prevNav
+                    : {
+                        index: prevNav.index + (hydrated.length - prevLen),
+                        savedDraft: prevNav.savedDraft,
+                      };
+                const hydratedStep = stepHistoryUp(
+                  hydrated,
+                  adjustedNav,
+                  snapshotValue,
+                );
+                if (hydratedStep) {
+                  applyHistoryRef.current(
+                    field,
+                    hydratedStep.nextText,
+                    hydratedStep.nextNav,
+                    hydratedStep.caret,
+                  );
+                }
+              });
+          }
+          return;
+        }
+        if (historyNavRef.current.index === -1) return;
+        if (
+          !isCaretOnLastLine(
+            field.value,
+            field.selectionStart,
+            field.selectionEnd,
+          )
+        )
+          return;
+        const step = stepHistoryDown(
+          historyStore.get(currentKey),
+          historyNavRef.current,
+        );
+        if (step) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          applyHistoryRef.current(
+            field,
+            step.nextText,
+            step.nextNav,
+            step.caret,
+          );
+        }
+        return;
+      }
+
       if (
         event.key !== "Enter" &&
         event.code !== "Enter" &&
         event.code !== "NumpadEnter"
       )
         return;
-      if (event.shiftKey || event.altKey || event.isComposing) return;
+      if (event.shiftKey || event.altKey) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) void sendRef.current(event.metaKey || event.ctrlKey);
@@ -181,7 +409,7 @@ export function CompactComposer({
     window.addEventListener("keydown", onNativeKeyDown, { capture: true });
     return () =>
       window.removeEventListener("keydown", onNativeKeyDown, { capture: true });
-  }, []);
+  }, [historyStore, store]);
 
   async function handleWithdraw(messageId: string) {
     if (queueBusyId) return;
@@ -197,6 +425,7 @@ export function CompactComposer({
       if (result.withdrawn) {
         const current = store.get(key);
         if (result.text && !current.text.trim() && !current.busy) {
+          historyNavRef.current = INITIAL_HISTORY_NAV;
           store.setText(key, result.text);
         }
         flashNotice("Removed from queue");
@@ -376,9 +605,20 @@ export function CompactComposer({
           value={draft.text}
           maxLength={MAX_TEXT_LENGTH}
           disabled={draft.busy === "sending" || draft.busy === "layout"}
+          onFocus={() => {
+            if (!historyStore.isHydrated(key)) {
+              void historyStore.hydrate(
+                key,
+                getPaseoClient,
+                agent.hostId,
+                agent.id,
+              );
+            }
+          }}
           onPaste={paste}
           onChange={(event) => {
             try {
+              historyNavRef.current = INITIAL_HISTORY_NAV;
               store.setText(key, event.target.value);
               setIssue("");
               if (notice) setNotice("");
@@ -404,6 +644,15 @@ export function CompactComposer({
             color: colors.foreground,
           }}
         />
+        {isRunning && (
+          <Button
+            label={stopping ? "…" : "■"}
+            accessibilityLabel={`Stop ${label}`}
+            theme={theme}
+            disabled={stopping}
+            action={() => void handleInterrupt()}
+          />
+        )}
         {!antigravity && (
           <Button
             label="Q"

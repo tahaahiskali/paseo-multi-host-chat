@@ -72,6 +72,10 @@ const streamChunks = new Map();
 const streamListeners = new Map();
 const queueItems = new Map();
 const queueListeners = new Map();
+const agentListeners = new Set();
+const timelinePrompts = new Map([
+  ["studio/chat-0", ["Earlier daemon prompt 1", "Earlier daemon prompt 2"]],
+]);
 function notifyQueue(key) {
   const state = { held: false, items: [...(queueItems.get(key) ?? [])] };
   queueListeners.get(key)?.forEach((fn) => fn(state));
@@ -123,6 +127,7 @@ function replace(next, nextVersion = 2) {
 window.fixture = {
   calls: [],
   queueActions: [],
+  interrupts: [],
   renders: 0,
   usageCalls: 0,
   liveStreams: false,
@@ -130,6 +135,15 @@ window.fixture = {
   failSave: false,
   failSend: false,
   holdSave: false,
+  setTimelinePrompts(hostId, agentId, prompts) {
+    timelinePrompts.set(hostId + "/" + agentId, [...prompts]);
+  },
+  setAgentStatus(hostId, agentId, status) {
+    for (const a of agents) {
+      if (a.hostId === hostId && a.id === agentId) a.status = status;
+    }
+    agentListeners.forEach((fn) => fn());
+  },
   setQueued(hostId, agentId, items) {
     const key = hostId + "/" + agentId;
     queueItems.set(key, items);
@@ -231,6 +245,16 @@ export const useAgents = (query) =>
     )
     .map((a) => a.ref);
 export function useAgent(ref, select = (x) => x) {
+  useSyncExternalStore(
+    (fn) => {
+      agentListeners.add(fn);
+      return () => agentListeners.delete(fn);
+    },
+    () => {
+      const a = agents.find((item) => item.ref.key === ref.key);
+      return a ? a.status : null;
+    },
+  );
   const a = agents.find((a) => a.ref.key === ref.key);
   return a ? select(a) : null;
 }
@@ -362,6 +386,22 @@ export const getPaseoClient = (hostId) => ({
     ref: (agentId) => {
       const qKey = hostId + "/" + agentId;
       return {
+        timeline: {
+          async refetch() {
+            const prompts = timelinePrompts.get(qKey) ?? [];
+            return {
+              entries: prompts.map((text, idx) => ({
+                seq: idx + 1,
+                item: { type: "user_message", text },
+              })),
+              error: null,
+            };
+          },
+        },
+        async reload() {
+          window.fixture.interrupts.push({ hostId, agentId, method: "reload" });
+          return { agent: agents.find((a) => a.hostId === hostId && a.id === agentId) ?? null };
+        },
         queue: {
           subscribe(listener) {
             const set = queueListeners.get(qKey) ?? new Set();

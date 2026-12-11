@@ -13,6 +13,8 @@ export interface AgentQueueView {
 }
 
 export interface QueueAgentRefLike {
+  cancel?: () => Promise<void>;
+  reload?: () => Promise<unknown>;
   queue?: {
     subscribe?: (
       listener: (state: {
@@ -186,4 +188,24 @@ export async function promoteQueuedMessage(
         ? "Message is already being sent."
         : "Queued message was already dispatched.",
   };
+}
+
+export async function interruptAgent(
+  connect: (hostId: string) => QueueHostClient,
+  hostId: string,
+  agentId: string,
+): Promise<{ method: "cancel" | "reload" }> {
+  const ref = connect(hostId)?.agents?.ref?.(agentId);
+  if (typeof ref?.cancel === "function") {
+    await ref.cancel();
+    return { method: "cancel" };
+  }
+  // @getpaseo/client 0.20.3 exposes cancelAgent only on the internal DaemonClient,
+  // not on PaseoAgentHandle; handle.reload() is the public SDK method documented
+  // to interrupt a running turn while preserving the timeline and holding queued messages.
+  if (typeof ref?.reload === "function") {
+    await ref.reload();
+    return { method: "reload" };
+  }
+  throw new Error("Stopping an active turn is unavailable on this host.");
 }

@@ -18,6 +18,8 @@ import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
 import { withBoardPage } from "../browser/board-page.mjs";
+import { PromptHistoryStore } from "../../client/history.ts";
+import { interruptAgent } from "../../client/queue.ts";
 
 const exec = promisify(execFile);
 await exec("paseo", ["--version"]);
@@ -213,8 +215,52 @@ try {
     0,
     "Matching session on the other host must remain untouched",
   );
+  // Verify prompt history hydration and running-turn interrupt against the real daemon.
+  const historyStore = new PromptHistoryStore();
+  const hydrated = await historyStore.hydrate(
+    `studio/${duplicateAgentId}`,
+    () => right.api,
+    "studio",
+    duplicateAgentId,
+  );
+  assert.ok(
+    hydrated.some((text) => text.includes(marker)),
+    "PromptHistoryStore must hydrate real user messages from daemon timeline",
+  );
+  const streaming = await right.api.agents.create({
+    cwd: path.join(root, "workspace"),
+    config: { provider: "mock/five-minute-stream" },
+    title: "Interrupt probe",
+  });
+  await streaming.send("Long running turn", { messageId: randomUUID() });
+  let running = false;
+  for (let i = 0; i < 30; i++) {
+    const snap = (await streaming.refresh())?.agent;
+    if (snap?.status === "running") {
+      running = true;
+      break;
+    }
+    await delay(100);
+  }
+  assert.equal(running, true, "Streaming probe must reach running state");
+  await streaming.send("Queued follow-up", {
+    messageId: randomUUID(),
+    activeTurnBehavior: "queue",
+  });
+  await delay(100);
+  const interrupted = await interruptAgent(() => right.api, "studio", streaming.id);
+  assert.ok(interrupted.method === "cancel" || interrupted.method === "reload");
+  const afterInterrupt = (await streaming.refresh())?.agent;
+  assert.equal(
+    afterInterrupt?.status,
+    "idle",
+    "Interrupting a running turn must transition the daemon agent back to idle",
+  );
+  const queueAfter = await streaming.queue.list();
+  assert.equal(queueAfter.held, true);
+  assert.equal(queueAfter.items.length, 1);
   console.log(
-    "Packed client bundle served. Two browser sends after a lost receipt produced one message on the chosen daemon and zero on its peer.",
+    "Packed client bundle served. Lost-receipt retry, timeline history hydration, and live turn interrupt passed across two isolated daemons.",
   );
 } finally {
   for (const client of clients) await client.close().catch(() => {});

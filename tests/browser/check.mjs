@@ -351,6 +351,95 @@ await withBoardPage(async (page, url) => {
   assert.equal(qActions[1].kind, "withdraw");
   assert.equal(qActions[1].messageId, "q2");
 
+  // Verify ArrowUp/ArrowDown prompt history (daemon timeline hydration + local sends + draft restore)
+  // and Esc / Stop interrupt without extra AgentChat renders.
+  await page.evaluate(() => {
+    window.fixture.setAgentStatus("studio", "chat-0", "running");
+    window.fixture.setAgentStatus("lab", "chat-0", "idle");
+  });
+  const rendersBeforeHistory = await page.evaluate(() => window.fixture.renders);
+  await studioField.fill("WIP draft text");
+  await studioField.focus();
+  // First ArrowUp recalls "Queue via Cmd+Enter" sent above; next two step into daemon history.
+  await studioField.press("ArrowUp");
+  assert.equal(await studioField.inputValue(), "Queue via Cmd+Enter");
+  await studioField.press("ArrowUp");
+  assert.equal(await studioField.inputValue(), "Earlier daemon prompt 2");
+  await studioField.press("ArrowUp");
+  assert.equal(await studioField.inputValue(), "Earlier daemon prompt 1");
+  // Stepping down restores through history and finally back to WIP draft.
+  await studioField.press("ArrowDown");
+  assert.equal(await studioField.inputValue(), "Earlier daemon prompt 2");
+  await studioField.press("ArrowDown");
+  assert.equal(await studioField.inputValue(), "Queue via Cmd+Enter");
+  await studioField.press("ArrowDown");
+  assert.equal(await studioField.inputValue(), "WIP draft text");
+  // Multiline draft: ArrowUp on line 2 moves caret instead of hijacking history.
+  await studioField.fill("line one\nline two");
+  await studioField.evaluate((el) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  );
+  await studioField.press("ArrowUp");
+  assert.equal(await studioField.inputValue(), "line one\nline two");
+
+  // Esc inside focused running Studio composer interrupts ONLY studio/chat-0.
+  await studioField.press("Escape");
+  await page.getByText("Stopped", { exact: true }).waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.fixture.interrupts),
+    [{ hostId: "studio", agentId: "chat-0", method: "reload" }],
+  );
+  // Stop button (■) also interrupts running Studio agent cleanly.
+  await page
+    .getByRole("button", { name: "Stop Session 0 on Studio", exact: true })
+    .click();
+  assert.equal(
+    await page.evaluate(() => window.fixture.interrupts.length),
+    2,
+  );
+  // Pressing Esc on idle Lab composer never reloads Lab; instead restores draft if browsing history.
+  await field.fill("Lab draft");
+  await field.focus();
+  await field.press("ArrowUp");
+  assert.match(await field.inputValue(), /Retry on Lab/);
+  await field.press("Escape");
+  assert.equal(await field.inputValue(), "Lab draft");
+  assert.equal(
+    await page.evaluate(() => window.fixture.interrupts.length),
+    2,
+    "Esc on an idle card must not interrupt or reload it",
+  );
+  // Clicking inside running card's transcript and pressing Esc interrupts that card;
+  // pressing Esc while a modal is open must NOT interrupt.
+  await page.locator('[data-chat="studio/chat-0"]').evaluate((el) => {
+    el.setAttribute("tabindex", "-1");
+    el.focus();
+  });
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => window.fixture.interrupts.length),
+    3,
+  );
+  await page
+    .getByRole("button", { name: "Provider usage across hosts" })
+    .click();
+  await page.getByRole("dialog", { name: "Provider usage across hosts" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => window.fixture.interrupts.length),
+    3,
+    "Esc while a dialog is open must not trigger agent interrupt",
+  );
+  await click("Close");
+  await page
+    .getByRole("dialog", { name: "Provider usage across hosts" })
+    .waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(() => window.fixture.renders),
+    rendersBeforeHistory,
+    "History navigation and interrupt controls must not re-render AgentChat transcripts",
+  );
+
   // Verify text size controls (A+ / reset / A-) scale AgentChat wrapper and textarea.
   await click("Increase text size");
   await page.getByRole("button", { name: "Reset text size" }).waitFor();

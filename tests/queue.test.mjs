@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  interruptAgent,
   normalizeQueueItems,
   previewQueueItem,
   promoteQueuedMessage,
@@ -116,4 +117,49 @@ test("withdrawQueuedMessage and promoteQueuedMessage report outcomes cleanly", a
   const p2 = await promoteQueuedMessage(connect, "h1", "a1", "gone");
   assert.equal(p2.promoted, false);
   assert.match(p2.reason ?? "", /already dispatched/);
+});
+
+test("interruptAgent prefers native cancel when present and falls back to reload", async () => {
+  const seen = [];
+  const withCancel = () => ({
+    agents: {
+      ref: (id) => ({
+        async cancel() {
+          seen.push(["cancel", id]);
+        },
+        async reload() {
+          seen.push(["reload", id]);
+        },
+      }),
+    },
+  });
+  const withReloadOnly = () => ({
+    agents: {
+      ref: (id) => ({
+        async reload() {
+          seen.push(["reload", id]);
+        },
+      }),
+    },
+  });
+  const unsupported = () => ({
+    agents: {
+      ref: () => ({}),
+    },
+  });
+
+  assert.deepEqual(await interruptAgent(withCancel, "h1", "a1"), {
+    method: "cancel",
+  });
+  assert.deepEqual(await interruptAgent(withReloadOnly, "h1", "a2"), {
+    method: "reload",
+  });
+  assert.deepEqual(seen, [
+    ["cancel", "a1"],
+    ["reload", "a2"],
+  ]);
+  await assert.rejects(
+    () => interruptAgent(unsupported, "h1", "a3"),
+    /unavailable/,
+  );
 });

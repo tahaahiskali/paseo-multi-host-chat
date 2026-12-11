@@ -45,6 +45,7 @@ import {
 } from "./controls";
 import { CompactComposer } from "./compact-composer";
 import { DraftStore } from "./drafts";
+import { PromptHistoryStore } from "./history";
 import { Picker } from "./picker";
 import { UsageStore } from "./usage";
 import {
@@ -72,6 +73,7 @@ interface LiveProps {
   expanded: boolean;
   fontScale: number;
   store: DraftStore;
+  historyStore: PromptHistoryStore;
   theme: Theme;
 }
 
@@ -84,6 +86,7 @@ const LiveChat = memo(
     expanded,
     fontScale,
     store,
+    historyStore,
     theme,
   }: LiveProps) {
     const provider = useAgent(agent, (a) => a.provider) ?? "";
@@ -113,6 +116,7 @@ const LiveChat = memo(
             provider={provider}
             theme={theme}
             store={store}
+            historyStore={historyStore}
             fontScale={fontScale}
             label={`${title} on ${host}`}
           />
@@ -129,6 +133,7 @@ const LiveChat = memo(
     prev.expanded === next.expanded &&
     prev.fontScale === next.fontScale &&
     prev.store === next.store &&
+    prev.historyStore === next.historyStore &&
     prev.theme === next.theme,
 );
 
@@ -323,6 +328,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     matches.map((a) => [panelKey({ hostId: a.hostId, agentId: a.id }), a]),
   );
   const [store] = useState(() => new DraftStore());
+  const [historyStore] = useState(() => new PromptHistoryStore());
   const [usageStore] = useState(() => new UsageStore());
   const hiddenDraftCount = useSyncExternalStore(
     store.subscribeInventory,
@@ -531,6 +537,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     return (
       <View
         key={key}
+        testID="mhc-card"
         style={{
           flex: 1,
           minWidth: 0,
@@ -656,6 +663,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             expanded={!!focus}
             fontScale={workspace.fontScale}
             store={store}
+            historyStore={historyStore}
             theme={theme}
           />
         )}

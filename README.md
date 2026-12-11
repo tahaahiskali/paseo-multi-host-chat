@@ -16,7 +16,7 @@ Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, 
 | Focus | Use **Write** on one card to open its full Paseo composer. |
 | Full | Use the native Paseo composer on every card, including its model and attachment controls. |
 
-In Compact, Enter sends, Shift+Enter adds a line, and Cmd/Ctrl+Enter (or the **Q** / **Queue** button) queues. Antigravity compact sends use queue delivery so its current turn can finish. Other providers use steer on ordinary Enter. When messages are waiting in Paseo's daemon queue, a live **Queued** tray appears above the compact input with **Now** (steer) and **×** (withdraw back to draft) actions. Use **A−** and **A+** in the toolbar to scale board and chat text between 80% and 150%. Paseo controls delivery for native composers.
+In Compact, Enter sends, Shift+Enter adds a line, and Cmd/Ctrl+Enter (or the **Q** / **Queue** button) queues. Press **ArrowUp** / **ArrowDown** on the first or last line to cycle through previous prompts (combining messages sent from the board with recent conversation history) while preserving any unsent draft. While an agent is running, press **Esc** inside its card (or click **■**) to stop the active turn without affecting peer cards; on Paseo 0.20.3 this uses the public session reload API to interrupt the turn while preserving the transcript and holding queued messages. Antigravity compact sends use queue delivery so its current turn can finish. Other providers use steer on ordinary Enter. When messages are waiting in Paseo's daemon queue, a live **Queued** tray appears above the compact input with **Now** (steer) and **×** (withdraw back to draft) actions. Use **A−** and **A+** in the toolbar to scale board and chat text between 80% and 150%. Paseo controls delivery for native composers.
 
 ### Multi-host provider usage and themes
 
@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.2
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.3
 ```
 
 Use Node.js 22.13 or later to run the local checks.
