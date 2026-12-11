@@ -18,6 +18,7 @@ import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
 import { withBoardPage } from "../browser/board-page.mjs";
+import { compactBehavior } from "../../client/drafts.ts";
 import { PromptHistoryStore } from "../../client/history.ts";
 import { interruptAgent } from "../../client/queue.ts";
 
@@ -215,6 +216,33 @@ try {
     0,
     "Matching session on the other host must remain untouched",
   );
+  // Verify compact image sends persist user_message.images on the real daemon timeline
+  // for non-antigravity providers too (via queued delivery rather than direct steer).
+  const imageMarker = "Image turn " + randomUUID();
+  const samplePngB64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WnkAAAAASUVORK5CYII=";
+  await right.agent.send(imageMarker, {
+    messageId: randomUUID(),
+    activeTurnBehavior: compactBehavior(false, "codex", true),
+    images: [{ data: samplePngB64, mimeType: "image/png" }],
+  });
+  await right.agent.waitForFinish(20000);
+  const imageTimeline = await right.agent.timeline.refetch({
+    direction: "tail",
+    limit: 40,
+  });
+  assert.equal(imageTimeline.error, null);
+  const imageMsg = imageTimeline.entries.find(
+    ({ item }) => item.type === "user_message" && item.text.includes(imageMarker),
+  );
+  assert.ok(imageMsg, "Image-bearing user message must appear in daemon timeline");
+  assert.equal(
+    imageMsg.item.images?.length,
+    1,
+    "Inline compact image must be persisted in user_message.images so Paseo renders it in chat bubbles",
+  );
+  assert.equal(imageMsg.item.images[0].mimeType, "image/png");
+  assert.match(imageMsg.item.images[0].id, /^upload_/);
   // Verify prompt history hydration and running-turn interrupt against the real daemon.
   const historyStore = new PromptHistoryStore();
   const hydrated = await historyStore.hydrate(

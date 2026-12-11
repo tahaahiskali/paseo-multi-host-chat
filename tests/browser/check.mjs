@@ -549,6 +549,53 @@ await withBoardPage(async (page, url) => {
     "History navigation and interrupt controls must not re-render AgentChat transcripts",
   );
 
+  // Plain Enter on Codex with an attached image routes via queue so Paseo persists
+  // the inline image into user_message.images; plain text still uses steer.
+  await page.evaluate(() =>
+    window.fixture.setAgentStatus("studio", "chat-0", "idle"),
+  );
+  await studioField.fill("Plain text steer");
+  await studioField.press("Enter");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('textarea[aria-label$="on Studio"]').value === "",
+  );
+  const textCall = await page.evaluate(() => window.fixture.calls.at(-1));
+  assert.equal(textCall.text, "Plain text steer");
+  assert.equal(textCall.options.activeTurnBehavior, "steer");
+
+  await studioField.fill("Screenshot via plain Enter");
+  await studioField.evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 16;
+    canvas.getContext("2d").fillRect(0, 0, 8, 8);
+    const bytes = Uint8Array.from(
+      atob(canvas.toDataURL("image/png").split(",")[1]),
+      (c) => c.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "codex-shot.png", { type: "image/png" }));
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: transfer,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page
+    .getByRole("img", { name: "Pasted image" })
+    .waitFor({ timeout: 5000 });
+  await studioField.press("Enter");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('textarea[aria-label$="on Studio"]').value === "",
+  );
+  const imageCall = await page.evaluate(() => window.fixture.calls.at(-1));
+  assert.equal(imageCall.text, "Screenshot via plain Enter");
+  assert.equal(imageCall.options.activeTurnBehavior, "queue");
+  assert.equal(imageCall.options.images[0].mimeType, "image/png");
+
   // Verify text size controls (A+ / reset / A-) scale AgentChat wrapper and textarea.
   await click("Increase text size");
   await page.getByRole("button", { name: "Reset text size" }).waitFor();

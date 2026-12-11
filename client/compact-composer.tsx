@@ -238,11 +238,12 @@ export function CompactComposer({
     async (modifier: boolean) => {
       setIssue("");
       setNotice("");
-      const behavior = compactBehavior(modifier, provider);
       const before = store.get(key);
       const hadContent =
         Boolean(before.text.trim()) || before.images.length > 0;
       if (!hadContent) return;
+      const hasImages = before.images.length > 0;
+      const behavior = compactBehavior(modifier, provider, hasImages);
       const sentText = before.text;
       try {
         await store.send(key, behavior, (submitted, attempt) =>
@@ -252,7 +253,13 @@ export function CompactComposer({
         if (!after.error && !after.busy && !after.text && !after.images.length) {
           if (sentText.trim()) historyStore.record(key, sentText);
           historyNavRef.current = INITIAL_HISTORY_NAV;
-          flashNotice(behavior === "queue" ? "Queued" : "Sent");
+          flashNotice(
+            modifier ||
+              antigravity ||
+              (behavior === "queue" && isRunningRef.current)
+              ? "Queued"
+              : "Sent",
+          );
         }
       } catch {
         setIssue(
@@ -260,7 +267,7 @@ export function CompactComposer({
         );
       }
     },
-    [agent, flashNotice, historyStore, key, provider, store],
+    [agent, antigravity, flashNotice, historyStore, key, provider, store],
   );
 
   const handleInterrupt = useCallback(async () => {

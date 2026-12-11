@@ -27,9 +27,14 @@ export function isAntigravityProvider(provider?: string): boolean {
 export function compactBehavior(
   modifier: boolean,
   provider?: string,
+  hasImages = false,
 ): Delivery {
   // Querying turn status before dispatch races the next turn on ACP hosts.
-  return modifier || isAntigravityProvider(provider) ? "queue" : "steer";
+  // Paseo persists inline plugin images into timeline `user_message.images`
+  // only on the queued delivery path; direct steer drops them from bubbles.
+  return modifier || hasImages || isAntigravityProvider(provider)
+    ? "queue"
+    : "steer";
 }
 
 export class DraftStore {
