@@ -1,6 +1,6 @@
 # Multi-Host Chat
 
-Arrange up to ten existing agent conversations from different connected hosts on one board, and organize up to eight named boards for fast switching. Choose a connected host, then search its sessions by name, provider or working directory. Choose the column count and expand an individual conversation when you need more space.
+Arrange up to ten existing agent conversations from different connected hosts on one board, and organize up to eight named boards for fast switching. Choose a connected host, then search its sessions by name, provider or working directory. Use dynamic Auto grids, Tall left / Tall right full-height side layouts, drag-and-drop or click-to-swap card positioning, and expand an individual conversation when you need more space.
 
 Use Compact for small text boxes with image paste, ArrowUp/ArrowDown prompt history, live queue controls and Esc turn interruption on desktop; Focus for one native composer at a time; or Full for a native composer in every card. Each card stays bound to its selected host and agent ID when a host is offline or its display name changes, and compact drafts stay intact across board switches.
 

@@ -8,7 +8,7 @@ Open conversations from several connected Paseo hosts in one desktop window. Org
 
 ## Using the board
 
-Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, search its existing sessions, and select one. Add up to ten cards per board. Select **+** in the top bar to create or duplicate up to eight named boards and switch between them in one click. Under **Edit layout**, rename or delete the active board, keep **Auto** dynamic layout (or lock one to five columns), reorder cards, change a session, or hide a card. Every row fills the full width with no empty grid holes (for example, 3 cards arrange as 2 on top and 1 full-width card below; 5 cards as 3 over 2; 6 cards as 3×2). An offline session keeps its place. **Expand** opens one chat and **Back to board** returns to the grid.
+Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, search its existing sessions, and select one. Add up to ten cards per board. Select **+** in the top bar to create or duplicate up to eight named boards and switch between them in one click. Under **Edit layout**, rename or delete the active board, pick **Grid**, **Tall left**, or **Tall right** (pinning one full-height primary chat alongside stacked peers), keep **Auto** dynamic columns (or lock one to five columns), drag a card header onto another card (or click two cards / **Place here**) to swap positions directly, change a session, or hide a card. Every row fills the full width with no empty grid holes (for example, 3 cards arrange as 2 on top and 1 full-width card below in Grid, or 2 stacked vertically beside 1 full-height card in Tall left / Tall right). An offline session keeps its place. **Expand** opens one chat and **Back to board** returns to the grid.
 
 | Mode | Composer |
 | --- | --- |
@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.2.10
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.3.0
 ```
 
 Use Node.js 22.13 or later to run the local checks.

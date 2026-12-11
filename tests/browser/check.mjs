@@ -660,6 +660,121 @@ await withBoardPage(async (page, url) => {
     );
   });
 
+  // Verify Tall right / Tall left layouts, mouse drag-and-drop swap, and click-to-swap
+  // without causing extra AgentChat renders when selecting/deselecting cards.
+  await page.evaluate(() => window.fixture.resetPanels(3));
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 3,
+  );
+  await click("Tall right");
+  await page.locator('[data-testid="mhc-tall-pane"]').waitFor();
+  const tallGeom = await page.evaluate(() => {
+    const container = document
+      .querySelector('[data-testid="mhc-tall-layout"]')
+      .getBoundingClientRect();
+    const tallCard = document
+      .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
+      .getBoundingClientRect();
+    const stackRows = Array.from(
+      document.querySelectorAll('[data-testid="mhc-stack-pane"] [data-testid="mhc-row"]'),
+    ).map((r) => r.getBoundingClientRect());
+    return { container, tallCard, stackRows };
+  });
+  assert.equal(tallGeom.stackRows.length, 2);
+  assert.ok(
+    Math.abs(tallGeom.tallCard.height - tallGeom.container.height) < 2,
+    "Tall pane card must span the full height of the board",
+  );
+  assert.ok(
+    tallGeom.tallCard.left > tallGeom.stackRows[0].left,
+    "Tall right pane must sit to the right of the stacked column",
+  );
+
+  // Drag the first stacked card onto the tall right card to swap them directly.
+  const beforeDrag = await page.evaluate(() => ({
+    stackFirst: document
+      .querySelector('[data-testid="mhc-stack-pane"] [data-testid="mhc-card"]')
+      .getAttribute("data-panel-key"),
+    tallKey: document
+      .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
+      .getAttribute("data-panel-key"),
+  }));
+  await page.evaluate(() => {
+    const source = document.querySelector(
+      '[data-testid="mhc-stack-pane"] [data-testid="mhc-drag-handle"]',
+    );
+    const target = document.querySelector(
+      '[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]',
+    );
+    const dt = new DataTransfer();
+    source.dispatchEvent(
+      new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
+    target.dispatchEvent(
+      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
+    target.dispatchEvent(
+      new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
+    source.dispatchEvent(
+      new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
+  });
+  await page.waitForFunction(
+    (expectedKey) =>
+      document
+        .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
+        ?.getAttribute("data-panel-key") === expectedKey,
+    beforeDrag.stackFirst,
+  );
+  const afterDrag = await page.evaluate(() => ({
+    stackFirst: document
+      .querySelector('[data-testid="mhc-stack-pane"] [data-testid="mhc-card"]')
+      .getAttribute("data-panel-key"),
+    tallKey: document
+      .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
+      .getAttribute("data-panel-key"),
+  }));
+  assert.equal(afterDrag.tallKey, beforeDrag.stackFirst);
+  assert.equal(afterDrag.stackFirst, beforeDrag.tallKey);
+
+  // Click-to-select & Place here swap without extra AgentChat renders during selection.
+  const rendersBeforePick = await page.evaluate(() => window.fixture.renders);
+  await page.locator('[data-testid="mhc-drag-handle"]').first().click();
+  await page.getByRole("button", { name: "Cancel move selection" }).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.fixture.renders),
+    rendersBeforePick,
+    "Selecting a card for swap must not re-render AgentChat transcripts",
+  );
+  await page
+    .locator('[data-testid="mhc-tall-pane"]')
+    .getByRole("button", { name: "Place selected chat here" })
+    .click();
+  await page.waitForFunction(
+    (expectedKey) =>
+      document
+        .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
+        ?.getAttribute("data-panel-key") === expectedKey,
+    afterDrag.stackFirst,
+  );
+
+  // Verify Tall left puts the tall pane on the left, and Grid restores standard rows.
+  await click("Tall left");
+  const tallLeftGeom = await page.evaluate(() => ({
+    tallLeft: document
+      .querySelector('[data-testid="mhc-tall-pane"]')
+      .getBoundingClientRect().left,
+    stackLeft: document
+      .querySelector('[data-testid="mhc-stack-pane"]')
+      .getBoundingClientRect().left,
+  }));
+  assert.ok(tallLeftGeom.tallLeft < tallLeftGeom.stackLeft);
+  await click("Grid");
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="mhc-tall-pane"]'),
+  );
+
   // Verify v1 legacy migration loads cleanly in browser.
   await page.evaluate(() => window.fixture.seedLegacyV1(3));
   await page.waitForFunction(

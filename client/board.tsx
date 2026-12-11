@@ -1,4 +1,11 @@
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type DragEvent,
+} from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import { defineSettings } from "@getpaseo/plugin";
 import {
@@ -14,6 +21,7 @@ import { AgentChat, Modal, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import {
   activeBoard,
   allPanelKeys,
+  ARRANGEMENT_CHOICES,
   choosePanel,
   COLUMN_CHOICES,
   createBoard,
@@ -29,14 +37,17 @@ import {
   movePanel,
   panelKey,
   partitionBoardRows,
+  partitionTallLayout,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
   stepFontScale,
+  swapPanels,
   switchBoard,
   updateActiveBoard,
   workspaceSchema,
   type Board,
+  type BoardArrangement,
   type Panel,
   type PickTarget,
   type Workspace,
@@ -375,6 +386,10 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const [writing, setWriting] = useState("");
   const [expanded, setExpanded] = useState("");
   const [editing, setEditing] = useState(false);
+  const [selectedMoveKey, setSelectedMoveKey] = useState("");
+  const [draggingKey, setDraggingKey] = useState("");
+  const [dragOverKey, setDragOverKey] = useState("");
+  const draggingKeyRef = useRef("");
   const [renameDraft, setRenameDraft] = useState(board.name);
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -409,7 +424,33 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
 
   const focus = keys.has(expanded) ? expanded : "";
   const visible = focus ? panels.filter((p) => panelKey(p) === focus) : panels;
-  const rows = partitionBoardRows(visible, board.columns);
+  const tallSplit =
+    !focus && board.arrangement !== "grid"
+      ? partitionTallLayout(visible, board.arrangement, board.columns)
+      : null;
+  const rows = tallSplit ? [] : partitionBoardRows(visible, board.columns);
+
+  useEffect(() => {
+    if (!editing || focus) {
+      setSelectedMoveKey("");
+      setDraggingKey("");
+      setDragOverKey("");
+      draggingKeyRef.current = "";
+    }
+  }, [editing, focus, board.id]);
+
+  function clearDragState() {
+    setSelectedMoveKey("");
+    setDraggingKey("");
+    setDragOverKey("");
+    draggingKeyRef.current = "";
+  }
+
+  async function handleSwapPanels(fromKey: string, toKey: string) {
+    clearDragState();
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    await saveBoard({ panels: swapPanels(panels, fromKey, toKey) });
+  }
 
   async function saveWorkspace(next: Workspace, detachingKey?: string) {
     if (settings.status !== "ready" || settings.saving || saving.current) {
@@ -597,6 +638,294 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     const host = hosts.find((h) => h.serverId === panel.hostId);
     const ref = host?.status === "online" ? refs.get(key) : undefined;
     const active = writing === key;
+    const canReorder = editing && !focus && panels.length > 1 && !busy;
+    const isSelected = editing && !focus && selectedMoveKey === key;
+    const isSwapTarget =
+      editing && !focus && Boolean(selectedMoveKey) && selectedMoveKey !== key;
+    const isDragging = editing && !focus && draggingKey === key;
+    const isDragOver =
+      editing && !focus && dragOverKey === key && draggingKey !== key;
+    const highlighted = isSelected || isDragOver;
+
+    const identityNode =
+      ref && host ? (
+        <CardHeaderIdentity
+          agent={ref}
+          host={host.label}
+          showUsage={workspace.showUsage && !editing}
+          fontScale={workspace.fontScale}
+          usageStore={usageStore}
+          theme={theme}
+          onOpenUsage={openUsageModal}
+        />
+      ) : (
+        <Text style={{ flex: 1, fontSize: 11, color: colors.foregroundMuted }}>
+          Unavailable · {host?.label ?? "Unknown host"}
+        </Text>
+      );
+
+    const headerActions =
+      editing && !focus ? (
+        <>
+          {isSelected && (
+            <Button
+              label="Selected"
+              accessibilityLabel="Cancel move selection"
+              theme={theme}
+              selected
+              disabled={busy}
+              action={() => setSelectedMoveKey("")}
+            />
+          )}
+          {isSwapTarget && (
+            <Button
+              label="Place here"
+              accessibilityLabel="Place selected chat here"
+              theme={theme}
+              selected
+              disabled={busy}
+              action={() => void handleSwapPanels(selectedMoveKey, key)}
+            />
+          )}
+          <Button
+            label="←"
+            accessibilityLabel="Move earlier"
+            theme={theme}
+            disabled={busy || index === 0}
+            action={() => {
+              clearDragState();
+              void saveBoard({ panels: movePanel(panels, key, -1) });
+            }}
+          />
+          <Button
+            label="→"
+            accessibilityLabel="Move later"
+            theme={theme}
+            disabled={busy || index === panels.length - 1}
+            action={() => {
+              clearDragState();
+              void saveBoard({ panels: movePanel(panels, key, 1) });
+            }}
+          />
+          <Button
+            label="Change"
+            theme={theme}
+            disabled={busy}
+            action={() => {
+              clearDragState();
+              if (detachable(key)) {
+                setIssue("");
+                setPicker({ kind: "replace", key });
+              }
+            }}
+          />
+          <Button
+            label="Hide"
+            theme={theme}
+            disabled={busy}
+            action={() => {
+              clearDragState();
+              void handleHidePanel(key);
+            }}
+          />
+          <CardDiscardDraftButton
+            draftKey={key}
+            store={store}
+            theme={theme}
+            disabled={busy}
+            onAfterDiscard={() =>
+              setIssue(
+                store.canDetach(key)
+                  ? ""
+                  : "Wait for the pending operation to finish.",
+              )
+            }
+          />
+        </>
+      ) : (
+        <>
+          {resolvedMode === "focus" && !focus && ref && (
+            <Button
+              label={active ? "Read" : "Write"}
+              theme={theme}
+              action={() => setWriting(active ? "" : key)}
+            />
+          )}
+          {ref && (
+            <Button
+              label={focus ? "Restore" : "Expand"}
+              theme={theme}
+              action={() => setExpanded(focus ? "" : key)}
+            />
+          )}
+        </>
+      );
+
+    const chatBody =
+      ref && host ? (
+        <LiveChat
+          agent={ref}
+          host={host.label}
+          mode={resolvedMode}
+          writing={active}
+          expanded={!!focus}
+          fontScale={workspace.fontScale}
+          store={store}
+          historyStore={historyStore}
+          theme={theme}
+        />
+      ) : null;
+
+    if (Platform.OS === "web") {
+      return (
+        <div
+          key={key}
+          data-testid="mhc-card"
+          data-panel-key={key}
+          onDragOver={(event: DragEvent<HTMLDivElement>) => {
+            if (!editing || focus) return;
+            const activeDrag = draggingKeyRef.current;
+            if (!activeDrag || activeDrag === key) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            if (dragOverKey !== key) setDragOverKey(key);
+          }}
+          onDragLeave={(event: DragEvent<HTMLDivElement>) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            )
+              return;
+            if (dragOverKey === key) setDragOverKey("");
+          }}
+          onDrop={(event: DragEvent<HTMLDivElement>) => {
+            if (!editing || focus) return;
+            const activeDrag =
+              draggingKeyRef.current ||
+              event.dataTransfer?.getData("application/x-mhc-panel") ||
+              "";
+            if (!activeDrag || activeDrag === key) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void handleSwapPanels(activeDrag, key);
+          }}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            boxSizing: "border-box",
+            border: `1px solid ${highlighted ? colors.accent : colors.border}`,
+            outline: highlighted
+              ? `2px solid ${colors.accent}`
+              : isSwapTarget
+                ? `1px dashed ${colors.accent}`
+                : "none",
+            outlineOffset: -2,
+            borderRadius: 7,
+            overflow: "hidden",
+            backgroundColor: colors.surface0,
+            opacity: isDragging ? 0.6 : 1,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderBottomWidth: 1,
+              borderColor: highlighted ? colors.accent : colors.border,
+              backgroundColor: colors.surface1,
+            }}
+          >
+            <div
+              data-testid="mhc-drag-handle"
+              draggable={canReorder}
+              role={canReorder ? "button" : undefined}
+              tabIndex={canReorder ? 0 : undefined}
+              aria-label={
+                canReorder
+                  ? isSelected
+                    ? "Selected card to move"
+                    : isSwapTarget
+                      ? "Swap selected card into this position"
+                      : "Drag or click to reorder card"
+                  : undefined
+              }
+              title={
+                canReorder
+                  ? "Drag onto another card or click two cards to swap"
+                  : undefined
+              }
+              onDragStart={(event: DragEvent<HTMLDivElement>) => {
+                if (!canReorder) return;
+                draggingKeyRef.current = key;
+                setDraggingKey(key);
+                setSelectedMoveKey("");
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("application/x-mhc-panel", key);
+              }}
+              onDragEnd={() => {
+                draggingKeyRef.current = "";
+                setDraggingKey("");
+                setDragOverKey("");
+              }}
+              onClick={() => {
+                if (!canReorder) return;
+                if (!selectedMoveKey) setSelectedMoveKey(key);
+                else if (selectedMoveKey === key) setSelectedMoveKey("");
+                else void handleSwapPanels(selectedMoveKey, key);
+              }}
+              onKeyDown={(event) => {
+                if (!canReorder) return;
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  if (!selectedMoveKey) setSelectedMoveKey(key);
+                  else if (selectedMoveKey === key) setSelectedMoveKey("");
+                  else void handleSwapPanels(selectedMoveKey, key);
+                }
+              }}
+              style={{
+                display: "flex",
+                flex: 1,
+                minWidth: 0,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                cursor: canReorder
+                  ? isDragging
+                    ? "grabbing"
+                    : isSwapTarget
+                      ? "pointer"
+                      : "grab"
+                  : "default",
+                userSelect: canReorder ? "none" : "auto",
+              }}
+            >
+              {canReorder && (
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: highlighted ? colors.accent : colors.foregroundMuted,
+                    fontWeight: "700",
+                    lineHeight: 14,
+                  }}
+                >
+                  ⋮⋮
+                </Text>
+              )}
+              {identityNode}
+            </div>
+            {headerActions}
+          </View>
+          {chatBody}
+        </div>
+      );
+    }
+
     return (
       <View
         key={key}
@@ -606,7 +935,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           minWidth: 0,
           minHeight: 0,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: highlighted ? colors.accent : colors.border,
           borderRadius: 7,
           overflow: "hidden",
           backgroundColor: colors.surface0,
@@ -620,108 +949,14 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             paddingHorizontal: 8,
             paddingVertical: 4,
             borderBottomWidth: 1,
-            borderColor: colors.border,
+            borderColor: highlighted ? colors.accent : colors.border,
             backgroundColor: colors.surface1,
           }}
         >
-          {ref && host ? (
-            <CardHeaderIdentity
-              agent={ref}
-              host={host.label}
-              showUsage={workspace.showUsage && !editing}
-              fontScale={workspace.fontScale}
-              usageStore={usageStore}
-              theme={theme}
-              onOpenUsage={openUsageModal}
-            />
-          ) : (
-            <Text style={{ flex: 1, fontSize: 11, color: colors.foregroundMuted }}>
-              Unavailable · {host?.label ?? "Unknown host"}
-            </Text>
-          )}
-          {editing && !focus ? (
-            <>
-              <Button
-                label="←"
-                accessibilityLabel="Move earlier"
-                theme={theme}
-                disabled={busy || index === 0}
-                action={() =>
-                  void saveBoard({ panels: movePanel(panels, key, -1) })
-                }
-              />
-              <Button
-                label="→"
-                accessibilityLabel="Move later"
-                theme={theme}
-                disabled={busy || index === panels.length - 1}
-                action={() =>
-                  void saveBoard({ panels: movePanel(panels, key, 1) })
-                }
-              />
-              <Button
-                label="Change"
-                theme={theme}
-                disabled={busy}
-                action={() => {
-                  if (detachable(key)) {
-                    setIssue("");
-                    setPicker({ kind: "replace", key });
-                  }
-                }}
-              />
-              <Button
-                label="Hide"
-                theme={theme}
-                disabled={busy}
-                action={() => void handleHidePanel(key)}
-              />
-              <CardDiscardDraftButton
-                draftKey={key}
-                store={store}
-                theme={theme}
-                disabled={busy}
-                onAfterDiscard={() =>
-                  setIssue(
-                    store.canDetach(key)
-                      ? ""
-                      : "Wait for the pending operation to finish.",
-                  )
-                }
-              />
-            </>
-          ) : (
-            <>
-              {resolvedMode === "focus" && !focus && ref && (
-                <Button
-                  label={active ? "Read" : "Write"}
-                  theme={theme}
-                  action={() => setWriting(active ? "" : key)}
-                />
-              )}
-              {ref && (
-                <Button
-                  label={focus ? "Restore" : "Expand"}
-                  theme={theme}
-                  action={() => setExpanded(focus ? "" : key)}
-                />
-              )}
-            </>
-          )}
+          {identityNode}
+          {headerActions}
         </View>
-        {ref && host && (
-          <LiveChat
-            agent={ref}
-            host={host.label}
-            mode={resolvedMode}
-            writing={active}
-            expanded={!!focus}
-            fontScale={workspace.fontScale}
-            store={store}
-            historyStore={historyStore}
-            theme={theme}
-          />
-        )}
+        {chatBody}
       </View>
     );
   }
@@ -934,6 +1169,25 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           )}
           <View style={{ flex: 1 }} />
           <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+            Layout
+          </Text>
+          {ARRANGEMENT_CHOICES.map((arrangement: BoardArrangement) => (
+            <Button
+              key={arrangement}
+              label={
+                arrangement === "grid"
+                  ? "Grid"
+                  : arrangement === "tall-left"
+                    ? "Tall left"
+                    : "Tall right"
+              }
+              theme={theme}
+              disabled={busy}
+              selected={board.arrangement === arrangement}
+              action={() => void saveBoard({ arrangement })}
+            />
+          ))}
+          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
             Columns
           </Text>
           {COLUMN_CHOICES.map((choice) => (
@@ -946,6 +1200,13 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               action={() => void saveBoard({ columns: choice })}
             />
           ))}
+          {panels.length > 1 && (
+            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+              {selectedMoveKey
+                ? "Click another card or Place here to swap."
+                : "Drag a card header or click two cards to swap."}
+            </Text>
+          )}
         </View>
       )}
 
@@ -1008,15 +1269,58 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           />
         </View>
       )}
-      {rows.map((row, i) => (
+      {tallSplit ? (
         <View
-          key={i}
-          testID="mhc-row"
+          testID="mhc-tall-layout"
           style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
         >
-          {row.map(card)}
+          {tallSplit.side === "left" && (
+            <View
+              testID="mhc-tall-pane"
+              style={{ flex: tallSplit.primaryFlex, minWidth: 0, minHeight: 0 }}
+            >
+              {card(tallSplit.primary)}
+            </View>
+          )}
+          <View
+            testID="mhc-stack-pane"
+            style={{
+              flex: tallSplit.secondaryFlex,
+              minWidth: 0,
+              minHeight: 0,
+              gap: 6,
+            }}
+          >
+            {tallSplit.secondaryRows.map((row, i) => (
+              <View
+                key={i}
+                testID="mhc-row"
+                style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
+              >
+                {row.map(card)}
+              </View>
+            ))}
+          </View>
+          {tallSplit.side === "right" && (
+            <View
+              testID="mhc-tall-pane"
+              style={{ flex: tallSplit.primaryFlex, minWidth: 0, minHeight: 0 }}
+            >
+              {card(tallSplit.primary)}
+            </View>
+          )}
         </View>
-      ))}
+      ) : (
+        rows.map((row, i) => (
+          <View
+            key={i}
+            testID="mhc-row"
+            style={{ flex: 1, flexDirection: "row", minHeight: 0, gap: 6 }}
+          >
+            {row.map(card)}
+          </View>
+        ))
+      )}
       {!panels.length && settings.status === "ready" && (
         <Text style={{ color: colors.foregroundMuted, padding: 12 }}>
           Choose Add chat to open an existing conversation.

@@ -16,10 +16,12 @@ import {
   movePanel,
   panelKey,
   partitionBoardRows,
+  partitionTallLayout,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
   stepFontScale,
+  swapPanels,
   switchBoard,
   updateActiveBoard,
   workspaceSchema,
@@ -30,7 +32,12 @@ const b = { hostId: "lab-b", agentId: "one" };
 
 test("first launch and legacy null layout both open an empty board", () => {
   assert.equal(boardSchema.parse({}).panels, null);
-  const stored = { panels: [a, b], columns: 3, mode: "focus" };
+  const stored = {
+    panels: [a, b],
+    columns: 3,
+    arrangement: "tall-right",
+    mode: "focus",
+  };
   assert.deepEqual(boardSchema.parse(stored), stored);
 });
 test("tuple identity remains unambiguous across hosts and separators", () => {
@@ -227,7 +234,52 @@ test("partitionBoardRows balances dynamic auto grids across 1..10 panels and fil
   assert.deepEqual(shapes(3, 3), [3]);
   // Schema accepts both "auto" (new default) and legacy fixed 1..5 while rejecting invalid values.
   assert.equal(boardSchema.parse({}).columns, "auto");
+  assert.equal(boardSchema.parse({}).arrangement, "grid");
   assert.equal(boardSchema.parse({ columns: 2 }).columns, 2);
   assert.equal(boardSchema.safeParse({ columns: 0 }).success, false);
   assert.equal(boardSchema.safeParse({ columns: "wide" }).success, false);
+  assert.equal(boardSchema.safeParse({ arrangement: "diagonal" }).success, false);
+});
+
+test("swapPanels and partitionTallLayout support tall-left/tall-right splits and direct swaps", () => {
+  const c = { hostId: "lab-c", agentId: "three" };
+  const initial = [a, b, c];
+  const swapped = swapPanels(initial, panelKey(a), panelKey(c));
+  assert.deepEqual(swapped, [c, b, a]);
+  assert.deepEqual(initial, [a, b, c]);
+  assert.deepEqual(swapPanels(initial, panelKey(a), panelKey(a)), initial);
+  assert.deepEqual(swapPanels(initial, panelKey(a), "missing"), initial);
+
+  const mk = (n) => Array.from({ length: n }, (_, i) => i);
+  assert.equal(partitionTallLayout([0], "tall-right", "auto"), null);
+
+  // 3 cards with tall-right puts card 2 tall on the right and stacks [0], [1] vertically on the left
+  // under both "auto" AND legacy saved columns: 2.
+  for (const cols of ["auto", 2]) {
+    const split = partitionTallLayout(mk(3), "tall-right", cols);
+    assert.equal(split?.side, "right");
+    assert.equal(split?.primary, 2);
+    assert.deepEqual(split?.secondaryRows, [[0], [1]]);
+    assert.equal(split?.primaryFlex, 1);
+    assert.equal(split?.secondaryFlex, 1);
+  }
+  const tallLeft = partitionTallLayout(mk(3), "tall-left", "auto");
+  assert.equal(tallLeft?.side, "left");
+  assert.equal(tallLeft?.primary, 0);
+  assert.deepEqual(tallLeft?.secondaryRows, [[1], [2]]);
+
+  const tallFive = partitionTallLayout(mk(5), "tall-right", "auto");
+  assert.equal(tallFive?.primary, 4);
+  assert.deepEqual(
+    tallFive?.secondaryRows.map((r) => r.length),
+    [2, 2],
+  );
+  assert.equal(tallFive?.secondaryFlex, 3);
+  assert.equal(tallFive?.primaryFlex, 2);
+
+  // Duplicating a board preserves its arrangement.
+  let ws = workspaceSchema.parse({});
+  ws = updateActiveBoard(ws, { panels: [a, b, c], arrangement: "tall-right" });
+  const dup = createBoard(ws, "Tall Copy", { duplicateFromId: DEFAULT_BOARD_ID });
+  assert.equal(activeBoard(dup).arrangement, "tall-right");
 });

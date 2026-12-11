@@ -12,6 +12,7 @@ export const DEFAULT_FONT_SCALE = 100;
 export const MAX_USAGE_OVERRIDES = 32;
 export type UsageScope = "enabled" | "board";
 export type BoardColumns = "auto" | 1 | 2 | 3 | 4 | 5;
+export type BoardArrangement = "grid" | "tall-left" | "tall-right";
 export const COLUMN_CHOICES: readonly BoardColumns[] = [
   "auto",
   1,
@@ -19,6 +20,11 @@ export const COLUMN_CHOICES: readonly BoardColumns[] = [
   3,
   4,
   5,
+];
+export const ARRANGEMENT_CHOICES: readonly BoardArrangement[] = [
+  "grid",
+  "tall-left",
+  "tall-right",
 ];
 
 export const panelSchema = z.object({
@@ -57,9 +63,16 @@ export const boardColumnsSchema = z.union([
   z.literal(5),
 ]);
 
+export const boardArrangementSchema = z.enum([
+  "grid",
+  "tall-left",
+  "tall-right",
+]);
+
 export const boardSchema = z.object({
   panels: panels.nullable().default(null),
   columns: boardColumnsSchema.default("auto"),
+  arrangement: boardArrangementSchema.default("grid"),
   mode: z.enum(["focus", "compact", "full"]).default("compact"),
 });
 export type Board = z.output<typeof boardSchema>;
@@ -85,6 +98,7 @@ const defaultBoard: NamedBoard = {
   name: DEFAULT_BOARD_NAME,
   panels: null,
   columns: "auto",
+  arrangement: "grid",
   mode: "compact",
 };
 
@@ -283,6 +297,7 @@ export function createBoard(
         name,
         panels: source.panels ? source.panels.map((p) => ({ ...p })) : null,
         columns: source.columns,
+        arrangement: source.arrangement,
         mode: source.mode,
       }
     : {
@@ -290,6 +305,7 @@ export function createBoard(
         name,
         panels: null,
         columns: "auto",
+        arrangement: "grid",
         mode: "compact",
       };
   return {
@@ -375,6 +391,20 @@ export function movePanel(
   return next;
 }
 
+export function swapPanels(
+  current: readonly Panel[],
+  firstKey: string,
+  secondKey: string,
+): Panel[] {
+  if (firstKey === secondKey) return current.slice();
+  const a = current.findIndex((panel) => panelKey(panel) === firstKey);
+  const b = current.findIndex((panel) => panelKey(panel) === secondKey);
+  if (a < 0 || b < 0) return current.slice();
+  const next = current.slice();
+  [next[a], next[b]] = [next[b], next[a]];
+  return next;
+}
+
 /**
  * Partition visible cards into rows without leaving blank grid holes.
  * In "auto" mode, rows balance smoothly across 1..10 panels:
@@ -407,4 +437,51 @@ export function partitionBoardRows<T>(
     rows.push(items.slice(i, i + perRow));
   }
   return rows;
+}
+
+export interface TallBoardSplit<T> {
+  readonly side: "left" | "right";
+  readonly primary: T;
+  readonly secondaryRows: T[][];
+  readonly primaryFlex: number;
+  readonly secondaryFlex: number;
+}
+
+/**
+ * Partition 2..10 cards into one full-height primary side column and a balanced
+ * secondary stack/grid. For 3 cards in "auto" mode, the two secondary cards
+ * stack vertically (2 rows × 1 col) alongside the full-height tall card.
+ */
+export function partitionTallLayout<T>(
+  items: readonly T[],
+  arrangement: Exclude<BoardArrangement, "grid">,
+  columns: BoardColumns,
+): TallBoardSplit<T> | null {
+  if (items.length < 2) return null;
+  const side = arrangement === "tall-left" ? "left" : "right";
+  const primary = side === "left" ? items[0] : items[items.length - 1];
+  const secondary = side === "left" ? items.slice(1) : items.slice(0, -1);
+  let secondaryRows: T[][];
+  if (columns === "auto") {
+    const m = secondary.length;
+    const rowCount = m === 1 ? 1 : m <= 6 ? 2 : 3;
+    const base = Math.floor(m / rowCount);
+    const extra = m % rowCount;
+    secondaryRows = [];
+    let offset = 0;
+    for (let i = 0; i < rowCount; i++) {
+      const size = base + (i < extra ? 1 : 0);
+      secondaryRows.push(secondary.slice(offset, offset + size));
+      offset += size;
+    }
+  } else {
+    // Reserve one column for the tall primary pane so a 2-column board stacks
+    // its secondary chats vertically alongside the tall column.
+    const secondaryCols = Math.max(1, columns - 1) as 1 | 2 | 3 | 4;
+    secondaryRows = partitionBoardRows(secondary, secondaryCols);
+  }
+  const maxCols = Math.max(1, ...secondaryRows.map((row) => row.length));
+  const primaryFlex = maxCols === 1 ? 1 : maxCols === 2 ? 2 : 1;
+  const secondaryFlex = maxCols === 1 ? 1 : maxCols === 2 ? 3 : 2;
+  return { side, primary, secondaryRows, primaryFlex, secondaryFlex };
 }
