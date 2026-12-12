@@ -3,7 +3,7 @@ import { MAX_TEXT_LENGTH, type Delivery } from "./drafts.ts";
 import type { getPaseoClient } from "@getpaseo/plugin/client";
 
 type Connect = typeof getPaseoClient;
-export type Target = Panel & { title: string; host: string };
+export type Target = Panel & { title: string; host: string; model?: string };
 export type Dispatch = Target & { messageId: string };
 export type Outcome =
   | "Sending"
@@ -50,11 +50,8 @@ export async function readReceipt(
   const state = await ref.queue.list();
   if (state.items.some((item) => item.id === target.messageId)) return "Queued";
   const history = await ref.timeline.refetch({ direction: "tail", limit: 60 });
-  return history.entries.some(
-    ({ item }) =>
-      item.type === "user_message" &&
-      (item.messageId === target.messageId ||
-        item.clientMessageId === target.messageId),
+  return history.entries.some((entry) =>
+    matchesRequest(entry, target.messageId),
   )
     ? "Delivered"
     : "Accepted";
@@ -92,18 +89,41 @@ export async function sendBatch(
     }),
   );
 }
-export function replies(
-  entries: readonly { item: { type: string; text?: unknown } }[],
-) {
-  return entries
-    .flatMap(({ item }) =>
+type Entry = {
+  item: {
+    type: string;
+    text?: unknown;
+    messageId?: string;
+    clientMessageId?: string;
+  };
+};
+
+export function matchesRequest({ item }: Entry, id: string) {
+  return (
+    item.type === "user_message" &&
+    (item.messageId === id || item.clientMessageId === id)
+  );
+}
+
+// A queued request can arrive well after the previous answer. Only compare
+// messages following its receipt and stop at the next user message.
+export function replies(entries: readonly Entry[], requestId?: string) {
+  const offset = requestId
+    ? entries.findIndex((entry) => matchesRequest(entry, requestId))
+    : -1;
+  if (requestId && offset < 0) return [];
+  const answers: string[] = [];
+  for (let i = offset + 1; i < entries.length; i++) {
+    const { item } = entries[i];
+    if (requestId && item.type === "user_message") break;
+    if (
       item.type === "assistant_message" &&
       typeof item.text === "string" &&
       item.text.trim()
-        ? [item.text]
-        : [],
     )
-    .reverse();
+      answers.push(item.text);
+  }
+  return answers.reverse();
 }
 
 export function sharedText(

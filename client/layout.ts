@@ -12,12 +12,13 @@ export const DEFAULT_FONT_SCALE = 100;
 export const MAX_USAGE_OVERRIDES = 32;
 export type UsageScope = "enabled" | "board";
 export type BoardColumns = "auto" | 1 | 2 | 3 | 4 | 5;
-export type BoardArrangement = "grid" | "tall-left" | "tall-right";
+export type BoardArrangement = "grid" | "tall-left" | "tall-right" | "hosts";
 export const COLUMN_CHOICES: readonly BoardColumns[] = ["auto", 1, 2, 3, 4, 5];
 export const ARRANGEMENT_CHOICES: readonly BoardArrangement[] = [
   "grid",
   "tall-left",
   "tall-right",
+  "hosts",
 ];
 
 export const panelSchema = z.object({
@@ -60,6 +61,7 @@ export const boardArrangementSchema = z.enum([
   "grid",
   "tall-left",
   "tall-right",
+  "hosts",
 ]);
 
 export const boardSchema = z.object({
@@ -465,7 +467,7 @@ export interface TallBoardSplit<T> {
  */
 export function partitionTallLayout<T>(
   items: readonly T[],
-  arrangement: Exclude<BoardArrangement, "grid">,
+  arrangement: "tall-left" | "tall-right",
   columns: BoardColumns,
 ): TallBoardSplit<T> | null {
   if (items.length < 2) return null;
@@ -547,4 +549,42 @@ export function resizePair(
   );
   next[index + 1] = sum - next[index];
   return next;
+}
+
+export function distinguishHosts<T extends { label: string; serverId: string }>(
+  hosts: readonly T[],
+): T[] {
+  const names = new Map<string, number>();
+  const name = (host: T) => host.label.trim().toLowerCase();
+  for (const host of hosts)
+    names.set(name(host), (names.get(name(host)) ?? 0) + 1);
+  return hosts.map((host) => {
+    if (names.get(name(host)) === 1) return host;
+    const peers = hosts.filter(
+      (other) => other.serverId !== host.serverId && name(other) === name(host),
+    );
+    let length = 6;
+    while (
+      length < host.serverId.length &&
+      peers.some(
+        (other) =>
+          other.serverId.slice(-length) === host.serverId.slice(-length),
+      )
+    )
+      length++;
+    return {
+      ...host,
+      label: host.label + " · " + host.serverId.slice(-length),
+    };
+  });
+}
+
+export function hostGroups(panels: readonly Panel[]) {
+  const groups = new Map<string, Panel[]>();
+  for (const panel of panels) {
+    const group = groups.get(panel.hostId);
+    if (group) group.push(panel);
+    else groups.set(panel.hostId, [panel]);
+  }
+  return [...groups.values()];
 }

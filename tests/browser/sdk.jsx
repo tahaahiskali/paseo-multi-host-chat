@@ -585,3 +585,5 @@ export function Modal({ open, children, title }) {
   ) : null;
 }
 Modal.Content = ({ children }) => <div>{children}</div>;
+
+export function Icon({name}) {return <span aria-hidden="true" data-icon={name}/>;}

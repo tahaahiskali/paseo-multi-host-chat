@@ -8,6 +8,8 @@ import {
   createBoard,
   DEFAULT_BOARD_ID,
   deleteBoard,
+  distinguishHosts,
+  hostGroups,
   exclusivePanelKeys,
   MAX_BOARDS,
   MAX_FONT_SCALE,
@@ -312,4 +314,20 @@ test("resize only changes adjacent cells and survives a layout round trip", () =
     activeBoard(updateActiveBoard(saved, { columns: 2 })).sizes,
     undefined,
   );
+});
+
+test("host columns preserve each host order and keep duplicate labels distinct", () => {
+  const third = { hostId: b.hostId, agentId: "two" };
+  const original = [b, a, third];
+  assert.deepEqual(hostGroups(original), [[b, third], [a]]);
+  assert.deepEqual(original, [b, a, third]);
+  const hosts = [
+    { serverId: "aa000000", label: "Server" },
+    { serverId: "bb000000", label: "Server" },
+    { serverId: "cc", label: "Other" },
+  ];
+  const labels = distinguishHosts(hosts);
+  assert.notEqual(labels[0].label, labels[1].label);
+  assert.equal(labels[2].label, "Other");
+  assert.equal(hosts[0].label, "Server");
 });

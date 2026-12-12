@@ -25,14 +25,12 @@ import {
   hasAttachments,
   MAX_TEXT_LENGTH,
 } from "./drafts";
+import { useComposerInput } from "./composer-input";
 import { deliver } from "./delivery";
+import { matchesRequest } from "./collaboration";
 import {
   INITIAL_HISTORY_NAV,
-  isCaretOnFirstLine,
-  isCaretOnLastLine,
   PromptHistoryStore,
-  stepHistoryDown,
-  stepHistoryUp,
   type HistoryNavState,
 } from "./history";
 import { DEFAULT_FONT_SCALE, panelKey } from "./layout";
@@ -96,6 +94,13 @@ export function CompactComposer({
   const [queue, setQueue] = useState<AgentQueueView>(EMPTY_QUEUE_VIEW);
   const [queueBusyId, setQueueBusyId] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const pos = pendingCaret.current;
+    pendingCaret.current = null;
+    if (pos !== null && input.current === document.activeElement)
+      input.current?.setSelectionRange(pos, pos);
+  });
   const fileInput = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppingRef = useRef(false);
@@ -145,10 +150,8 @@ export function CompactComposer({
           .agents.ref(agent.id)
           .timeline.refetch({ direction: "tail", limit: 40 });
         if (!active) return;
-        const found = timeline.entries.some(
-          ({ item }) =>
-            item.type === "user_message" &&
-            (item.messageId === receipt || item.clientMessageId === receipt),
+        const found = timeline.entries.some((entry) =>
+          matchesRequest(entry, receipt),
         );
         if (found) {
           setReceipt("");
@@ -230,44 +233,12 @@ export function CompactComposer({
             field.value.slice(field.selectionEnd),
         );
         setPreview(null);
-        const caret = start + text.length;
-        requestAnimationFrame(() => {
-          if (field === document.activeElement)
-            field.setSelectionRange(caret, caret);
-        });
+        pendingCaret.current = start + text.length;
       }
       await attachFiles(files);
     },
     [attachFiles, key, store],
   );
-
-  const pasteRef = useRef(handleNativePaste);
-  pasteRef.current = handleNativePaste;
-
-  // Capture-phase paste on window ensures image pastes reach CompactComposer
-  // before desktop or embedded AgentChat global paste listeners can intercept them.
-  // Extract files and text synchronously before the browser clears clipboardData.
-  useEffect(() => {
-    const onNativePaste = (event: globalThis.ClipboardEvent) => {
-      const field = input.current;
-      if (!field) return;
-      if (event.target !== field && document.activeElement !== field) return;
-      const files = extractClipboardImages(event.clipboardData);
-      const text = event.clipboardData?.getData("text/plain") ?? "";
-      if (files.length) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-      void pasteRef
-        .current(field, files, text)
-        .catch((error) =>
-          setIssue(error instanceof Error ? error.message : "Paste failed."),
-        );
-    };
-    window.addEventListener("paste", onNativePaste, { capture: true });
-    return () =>
-      window.removeEventListener("paste", onNativePaste, { capture: true });
-  }, []);
 
   function handleFilePick(event: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(event.target.files ?? []);
@@ -382,12 +353,8 @@ export function CompactComposer({
         );
         setIssue("");
         setNotice("");
-        const pos = caret === "start" ? 0 : nextText.length;
-        requestAnimationFrame(() => {
-          if (field === document.activeElement) {
-            field.setSelectionRange(pos, pos);
-          }
-        });
+        if (field === document.activeElement)
+          pendingCaret.current = caret === "start" ? 0 : nextText.length;
       } catch (e) {
         setIssue(e instanceof Error ? e.message : "Cannot update this draft.");
       }
@@ -395,190 +362,20 @@ export function CompactComposer({
     [key, store],
   );
 
-  const sendRef = useRef(send);
-  sendRef.current = send;
-  const interruptRef = useRef(handleInterrupt);
-  interruptRef.current = handleInterrupt;
-  const applyHistoryRef = useRef(applyHistoryText);
-  applyHistoryRef.current = applyHistoryText;
-  const keyRef = useRef(key);
-  keyRef.current = key;
-  const agentRef = useRef(agent);
-  agentRef.current = agent;
-
-  // Capture-phase keydown on window ensures Enter, Cmd/Ctrl+Enter, ArrowUp/Down
-  // history and Esc interrupt reach CompactComposer before desktop global
-  // keybinding listeners can swallow them.
-  useEffect(() => {
-    const onNativeKeyDown = (event: globalThis.KeyboardEvent) => {
-      const field = input.current;
-      if (!field) return;
-
-      if (
-        event.key === "Escape" &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.isComposing
-      ) {
-        if (event.target === field) {
-          if (isRunningRef.current) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) void interruptRef.current();
-            return;
-          }
-          if (historyNavRef.current.index !== -1) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            applyHistoryRef.current(
-              field,
-              historyNavRef.current.savedDraft,
-              INITIAL_HISTORY_NAV,
-              "end",
-            );
-          }
-          return;
-        }
-        if (
-          isRunningRef.current &&
-          event.target instanceof Node &&
-          !document.querySelector('[role="dialog"]')
-        ) {
-          const cardRoot = field.closest('[data-testid="mhc-card"]');
-          if (cardRoot && cardRoot.contains(event.target)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) void interruptRef.current();
-          }
-        }
-        return;
-      }
-
-      if (event.target !== field) return;
-      if (event.isComposing) return;
-
-      if (
-        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey
-      ) {
-        const currentKey = keyRef.current;
-        if (store.get(currentKey).busy) return;
-        if (event.key === "ArrowUp") {
-          if (
-            !isCaretOnFirstLine(
-              field.value,
-              field.selectionStart,
-              field.selectionEnd,
-            )
-          )
-            return;
-          const items = historyStore.get(currentKey);
-          const step = stepHistoryUp(items, historyNavRef.current, field.value);
-          if (step) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            applyHistoryRef.current(
-              field,
-              step.nextText,
-              step.nextNav,
-              step.caret,
-            );
-            return;
-          }
-          if (!historyStore.isHydrated(currentKey)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const snapshotValue = field.value;
-            const prevLen = items.length;
-            const prevNav = historyNavRef.current;
-            const activeAgent = agentRef.current;
-            void historyStore
-              .hydrate(
-                currentKey,
-                getPaseoClient,
-                activeAgent.hostId,
-                activeAgent.id,
-              )
-              .then((hydrated) => {
-                if (
-                  input.current !== field ||
-                  document.activeElement !== field ||
-                  keyRef.current !== currentKey ||
-                  field.value !== snapshotValue ||
-                  store.get(currentKey).busy ||
-                  !hydrated.length
-                )
-                  return;
-                const adjustedNav =
-                  prevNav.index === -1
-                    ? prevNav
-                    : {
-                        index: prevNav.index + (hydrated.length - prevLen),
-                        savedDraft: prevNav.savedDraft,
-                      };
-                const hydratedStep = stepHistoryUp(
-                  hydrated,
-                  adjustedNav,
-                  snapshotValue,
-                );
-                if (hydratedStep) {
-                  applyHistoryRef.current(
-                    field,
-                    hydratedStep.nextText,
-                    hydratedStep.nextNav,
-                    hydratedStep.caret,
-                  );
-                }
-              });
-          }
-          return;
-        }
-        if (historyNavRef.current.index === -1) return;
-        if (
-          !isCaretOnLastLine(
-            field.value,
-            field.selectionStart,
-            field.selectionEnd,
-          )
-        )
-          return;
-        const step = stepHistoryDown(
-          historyStore.get(currentKey),
-          historyNavRef.current,
-        );
-        if (step) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          applyHistoryRef.current(
-            field,
-            step.nextText,
-            step.nextNav,
-            step.caret,
-          );
-        }
-        return;
-      }
-
-      if (
-        event.key !== "Enter" &&
-        event.code !== "Enter" &&
-        event.code !== "NumpadEnter"
-      )
-        return;
-      if (event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!event.repeat) void sendRef.current(event.metaKey || event.ctrlKey);
-    };
-    window.addEventListener("keydown", onNativeKeyDown, { capture: true });
-    return () =>
-      window.removeEventListener("keydown", onNativeKeyDown, { capture: true });
-  }, [historyStore, store]);
+  useComposerInput({
+    input,
+    agent,
+    key,
+    historyStore,
+    store,
+    isRunningRef,
+    historyNavRef,
+    send,
+    handleInterrupt,
+    applyHistoryText,
+    handleNativePaste,
+    setIssue,
+  });
 
   async function handleWithdraw(messageId: string) {
     if (queueBusyId) return;
@@ -843,12 +640,16 @@ export function CompactComposer({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <Button
           label="+"
+          icon="Paperclip"
+          variant="plain"
+          iconOnly
           accessibilityLabel={`Attach image to ${label}`}
           theme={theme}
           disabled={!!draft.busy}
           action={() => fileInput.current?.click()}
         />
         <textarea
+          data-compact-input=""
           ref={input}
           aria-label={`Compact message: ${label}`}
           placeholder="Message…"
@@ -885,7 +686,7 @@ export function CompactComposer({
             minWidth: 0,
             boxSizing: "border-box",
             resize: "none",
-            borderRadius: 6,
+            borderRadius: 8,
             border: `1px solid ${colors.border}`,
             padding: "6px 8px",
             lineHeight: `${fieldLineHeight}px`,
@@ -899,6 +700,10 @@ export function CompactComposer({
         {isRunning && (
           <Button
             label={stopping ? "…" : "■"}
+            icon="Square"
+            iconOnly
+            danger
+            variant="plain"
             accessibilityLabel={`Stop ${label}`}
             theme={theme}
             disabled={stopping}
@@ -907,6 +712,10 @@ export function CompactComposer({
         )}
         <Button
           label="Q"
+          icon="ListPlus"
+          iconOnly
+          variant="plain"
+          hint="Queue message (Cmd/Ctrl+Enter)"
           accessibilityLabel={`Queue to ${label}`}
           theme={theme}
           disabled={!canSend}
@@ -914,6 +723,9 @@ export function CompactComposer({
         />
         <Button
           label={draft.busy ? "…" : "↑"}
+          icon="ArrowUp"
+          iconOnly
+          variant="primary"
           accessibilityLabel={`Send to ${label}`}
           theme={theme}
           disabled={!canSend}

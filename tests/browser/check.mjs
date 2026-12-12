@@ -975,19 +975,26 @@ await withBoardPage(async (page, url) => {
   await click("Select Session 0 on Lab");
   await click("Compare");
   await page.getByText("From Studio", { exact: true }).waitFor();
+  assert.ok((await page.getByRole("dialog").boundingBox()).width > 900);
   await page.getByText("From Lab", { exact: true }).waitFor();
   await click("Forward");
   assert.equal(
     await page.getByRole("textbox", { name: "Shared message" }).inputValue(),
     "From Studio",
   );
-  await page
-    .locator('input[aria-label="Shared file"]')
-    .setInputFiles({
-      name: "note.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("Shared sample"),
-    });
+  await page.locator('input[aria-label="Shared file"]').setInputFiles({
+    name: "note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Shared sample"),
+  });
+  await page.getByRole("button", { name: "Remove note.txt" }).waitFor();
+  await page.locator('input[aria-label="Shared file"]').setInputFiles({
+    name: "binary.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([0, 1, 2]),
+  });
+  await page.getByText(/Choose an image up to 8 MiB/).waitFor();
+  await page.getByRole("button", { name: "Remove note.txt" }).waitFor();
   await click("Review message");
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
   await click("Confirm send");
@@ -1019,6 +1026,79 @@ await withBoardPage(async (page, url) => {
   await page.getByText(/Check the layout file/).waitFor();
   await click("Close");
   assert.equal(await studioField.inputValue(), "Keep draft in manager");
+  await click("Edit layout");
+  await click("By host");
+  await click("Done");
+  await page.locator('[data-testid="mhc-hosts"]').waitFor({ timeout: 3000 });
+  await page.reload();
+  await page.locator('[data-testid="mhc-hosts"]').waitFor({ timeout: 3000 });
+  await page.evaluate(() => window.fixture.resetPanels(6));
+  const positions = await page.locator("[data-chat]").evaluateAll((nodes) =>
+    nodes.map((el) => ({
+      host: el.dataset.chat.split("/")[0],
+      x: el.getBoundingClientRect().x,
+    })),
+  );
+  for (const host of ["studio", "lab"])
+    assert.equal(
+      new Set(positions.filter((p) => p.host === host).map((p) => p.x)).size,
+      1,
+    );
+  await click("Board tasks");
+  await click("Select Session 0 on Studio");
+  await click("Select Session 0 on Lab");
+  await click("Send to selected (2)");
+  await page
+    .getByRole("textbox", { name: "Shared message" })
+    .fill("Saved group request");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 2500 });
+  await click("Board tasks");
+  assert.equal(
+    await page.getByRole("textbox", { name: "Shared message" }).inputValue(),
+    "Saved group request",
+  );
+  await click("Review message");
+  await page.evaluate(() => (window.fixture.failSend = true));
+  await click("Confirm send");
+  await page
+    .getByText(/Check unconfirmed conversations/)
+    .waitFor({ timeout: 3000 });
+  await click("Close");
+  await click("Board tasks");
+  await page.evaluate(() => (window.fixture.failSend = false));
+  await click("Retry unresolved");
+  await page.waitForFunction(() => window.fixture.calls.length === 4);
+  const ids = await page.evaluate(() =>
+    window.fixture.calls.map((c) => c.options.messageId),
+  );
+  assert.deepEqual(ids.slice(0, 2), ids.slice(2));
+  await click("Close");
+  // Duplicate titles on the same host must be distinguishable before selection.
+  await page.evaluate(() => {
+    window.fixture.setCustomAgents(
+      ["alpha-001", "beta-002"].map((id) => ({
+        id,
+        hostId: "studio",
+        provider: "codex",
+        title: "Duplicate",
+        status: "idle",
+      })),
+    );
+    window.fixture.resetPanels(1);
+  });
+  await click("Add chat");
+  await click("Studio");
+  await click("Select Duplicate · beta-002");
+  await page
+    .locator('[data-chat="studio/beta-002"]')
+    .waitFor({ timeout: 4000 });
+  await page
+    .getByText("Duplicate · alpha-00", { exact: true })
+    .waitFor({ timeout: 3500 });
+  await page
+    .getByText("Duplicate · beta-002", { exact: true })
+    .waitFor({ timeout: 3500 });
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

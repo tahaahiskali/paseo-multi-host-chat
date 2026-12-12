@@ -160,6 +160,7 @@ export function CardHeaderIdentity({
   agent,
   host,
   minimal,
+  duplicate,
   showUsage,
   fontScale,
   usageStore,
@@ -168,6 +169,7 @@ export function CardHeaderIdentity({
 }: {
   agent: AgentRef;
   host: string;
+  duplicate:boolean;
   minimal: boolean;
   showUsage: boolean;
   fontScale: number;
@@ -201,39 +203,58 @@ export function CardHeaderIdentity({
     >
       <View
         style={{
-          width: 7,
-          height: 7,
-          borderRadius: 4,
-          backgroundColor: dotColor,
+          height: 27,
+          width: 27,
+          justifyContent: "center",
+          alignItems: "center",
+          borderRadius: 8,
+          backgroundColor: colors.surface2,
         }}
-      />
-      {typeof ProviderIcon === "function" && !!info?.provider && (
-        <ProviderIcon
-          provider={info.provider}
-          hostId={agent.hostId}
-          size={Math.round(13 * scale)}
-          color={colors.foregroundMuted}
+      >
+        {typeof ProviderIcon === "function" && !!info?.provider && (
+          <ProviderIcon
+            provider={info.provider}
+            hostId={agent.hostId}
+            size={16}
+            color={colors.foreground}
+          />
+        )}
+        <View
+          style={{
+            position: "absolute",
+            right: -1,
+            bottom: -1,
+            width: 9,
+            height: 9,
+            borderRadius: 5,
+            backgroundColor: dotColor,
+            borderWidth: 1,
+            borderColor: colors.surface1,
+          }}
         />
-      )}
+      </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text
           numberOfLines={1}
           style={{
-            fontSize: Math.round(12 * scale),
+            fontSize: Math.round(13 * scale),
             fontWeight: "600",
             color: colors.foreground,
           }}
         >
-          {info?.title ?? "Chat"}
+          {info?.title ?? "Chat"}{duplicate?" · "+agent.id.slice(0,8):""}
         </Text>
         <Text
           numberOfLines={1}
           style={{
-            fontSize: Math.max(9, Math.round(10 * scale)),
+            fontSize: Math.max(10, Math.round(11 * scale)),
             color: colors.foregroundMuted,
           }}
         >
-          {host} ·{" "}
+          <Text style={{ fontWeight: "600", color: colors.foreground }}>
+            {host}
+          </Text>{" "}
+          ·{" "}
           {info?.attention
             ? info.reason === "permission"
               ? "Approval needed"

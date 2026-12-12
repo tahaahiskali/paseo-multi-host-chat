@@ -36,8 +36,10 @@ export function BoardTools({
   restore,
   close,
   busy,
+  hasSavedTasks,
   onTemplate,
 }: {
+  hasSavedTasks: boolean;
   onTemplate: (count: number) => void;
   tool: BoardTool;
   store: DraftStore;
@@ -70,6 +72,10 @@ export function BoardTools({
     alignItems: "center" as const,
   };
   const saveChange = async (next: Workspace) => {
+    if (hasSavedTasks && next === incoming) {
+      setIssue("Finish or discard saved tasks before replacing your layouts.");
+      return;
+    }
     if (await save(next)) close();
     else setIssue("Settings changed. Check the board and retry.");
   };

@@ -3,6 +3,7 @@ import { Platform, View } from "react-native";
 import {
   panelKey,
   partitionBoardRows,
+  hostGroups,
   partitionTallLayout,
   resizePair,
   type Board,
@@ -104,6 +105,12 @@ function Split({
               role="separator"
               aria-label={vertical ? "Resize rows" : "Resize columns"}
               aria-orientation={vertical ? "horizontal" : "vertical"}
+              aria-valuenow={Math.round(
+                (100 * weights[i - 1]) / (weights[i - 1] + weights[i]),
+              )}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              title={editable ? "Drag or use arrow keys to resize" : undefined}
               tabIndex={editable ? 0 : -1}
               style={{
                 flex: "0 0 6px",
@@ -185,7 +192,7 @@ export function Panes({
   const ordered = star ? [star, ...panels.filter((p) => p !== star)] : panels;
   const split = star ? "tall-left" : board.arrangement;
   const tall =
-    split === "grid" || narrow
+    split === "grid" || split === "hosts" || narrow
       ? null
       : partitionTallLayout(ordered, split, star ? 2 : board.columns);
   const rows =
@@ -197,6 +204,39 @@ export function Panes({
     accent,
     save,
   };
+  if (split === "hosts" && !narrow) {
+    const groups = hostGroups(ordered);
+    const columns = groups.map((group, i) => ({
+      id: group[0].hostId,
+      content: (
+        <Split
+          {...props}
+          name={"host-" + i}
+          vertical
+          parts={group.map((panel) => ({
+            id: panelKey(panel),
+            content: card(panel),
+          }))}
+        />
+      ),
+    }));
+    const height = Math.max(...groups.map((g) => g.length)) * (minimum + 6) - 6;
+    return (
+      <View style={{ flex: 1, minHeight: 0, overflow: "scroll" }}>
+        <View
+          testID="mhc-hosts"
+          style={{
+            flex: 1,
+            minHeight: height,
+            minWidth: groups.length * 240,
+            flexDirection: "row",
+          }}
+        >
+          <Split {...props} name="hosts" parts={columns} />
+        </View>
+      </View>
+    );
+  }
   const rowParts = rows.map((row, i) => ({
     id: String(i),
     content: (

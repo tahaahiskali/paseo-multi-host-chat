@@ -17,7 +17,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
-import { prepareBatch, sendBatch } from "../../client/collaboration.ts";
+import {
+  prepareBatch,
+  sendBatch,
+  replies,
+} from "../../client/collaboration.ts";
 import { panelKey } from "../../client/layout.ts";
 import { withBoardPage } from "../browser/board-page.mjs";
 import { deliver } from "../../client/delivery.ts";
@@ -270,6 +274,16 @@ try {
   await left.agent.waitForFinish(20000);
   assert.equal(await countBatch(right.agent), 1);
   assert.equal(await countBatch(left.agent), 1);
+  for (const target of batch.targets) {
+    const history = await connectHost(target.hostId)
+      .agents.ref(target.agentId)
+      .timeline.refetch({ direction: "tail", limit: 60 });
+    assert.equal(
+      replies(history.entries, target.messageId).length,
+      1,
+      "Expected one reply for the matching send on each host",
+    );
+  }
   // Verify compact image sends persist user_message.images on the real daemon timeline
   // via queued delivery rather than direct steer.
   const imageMarker = "Image turn " + randomUUID();

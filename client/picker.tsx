@@ -20,10 +20,12 @@ function AgentChoice({
   theme,
   selected,
   choose,
+  duplicate,
   disabled,
 }: {
   agent: AgentRef;
   theme: Theme;
+  duplicate: boolean;
   selected: boolean;
   disabled: boolean;
   choose(): void;
@@ -31,10 +33,12 @@ function AgentChoice({
   const a = useAgent(agent);
   if (!a) return null;
   const colors = surfaceColors(theme);
+  const title =
+    (a.title ?? a.provider) + (duplicate ? " · " + agent.id.slice(0, 8) : "");
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Select ${a.title ?? a.provider}`}
+      accessibilityLabel={`Select ${title}`}
       disabled={selected || disabled}
       onPress={choose}
       style={{
@@ -52,7 +56,7 @@ function AgentChoice({
           fontWeight: "600",
         }}
       >
-        {a.title ?? a.provider}
+        {title}
         {selected ? " · Added" : ""}
       </Text>
       <Text
@@ -97,10 +101,25 @@ export function Picker({
       !a.background &&
       a.parentAgentId === null &&
       (!q ||
-        [a.title, a.provider, a.cwd].some((v) => v?.toLowerCase().includes(q))),
+        [a.title, a.model, a.provider, a.cwd, a.id].some((v) =>
+          v?.toLowerCase().includes(q),
+        )),
     orderBy: ["lastActivityAt", "desc"],
   });
   const colors = surfaceColors(theme);
+  const byTitle = useAgents({
+    hosts: selected ? [selected.serverId] : [],
+    where: (a) =>
+      a.hostId === selected?.serverId &&
+      !a.background &&
+      a.parentAgentId === null,
+    groupBy: (a) => a.title ?? a.provider,
+  });
+  const duplicates = new Set(
+    byTitle
+      .filter((g) => g.items.length > 1)
+      .flatMap((g) => g.items.map((a) => a.key)),
+  );
   const added = new Set(existing.map(panelKey));
   return (
     <Modal
@@ -139,7 +158,7 @@ export function Picker({
               setQuery(text);
               setLimit(30);
             }}
-            placeholder="Search existing sessions"
+            placeholder="Search name, model, folder or session ID"
             placeholderTextColor={colors.foregroundMuted}
             style={{
               borderWidth: 1,
@@ -156,6 +175,7 @@ export function Picker({
                 key={agent.key}
                 agent={agent}
                 theme={theme}
+                duplicate={duplicates.has(agent.key)}
                 selected={added.has(panelKey(toPanel(agent)))}
                 disabled={disabled}
                 choose={() => choose(toPanel(agent))}

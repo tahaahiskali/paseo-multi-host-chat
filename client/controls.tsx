@@ -1,4 +1,5 @@
-import { Pressable, Text } from "react-native";
+import { Platform, Pressable, Text } from "react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import type { UsageTone } from "./usage";
 
@@ -38,6 +39,21 @@ export function agentStatusColor(theme: Theme, status?: string): string {
   return c.foregroundMuted;
 }
 
+type ButtonProps = {
+  label: string;
+  theme: Theme;
+  action(): void;
+  selected?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+  accessibilityLabel?: string;
+  icon?: string;
+  iconOnly?: boolean;
+  variant?: "default" | "plain" | "primary" | "segment";
+  hint?: string;
+};
+
+// Keep a readable label on clients without the optional icon renderer.
 export function Button({
   label,
   theme,
@@ -46,51 +62,116 @@ export function Button({
   disabled,
   danger,
   accessibilityLabel,
-}: {
-  label: string;
-  theme: Theme;
-  action(): void;
-  selected?: boolean;
-  disabled?: boolean;
-  danger?: boolean;
-  accessibilityLabel?: string;
-}) {
-  const colors = surfaceColors(theme);
+  icon,
+  iconOnly,
+  variant = "default",
+  hint,
+}: ButtonProps) {
+  const c = surfaceColors(theme);
+  const filled = variant === "primary" || (selected && variant !== "segment");
+  const idle = variant === "plain" || variant === "segment";
+  const fg = filled
+    ? c.accentForeground
+    : danger
+      ? c.statusDanger
+      : idle && !selected
+        ? c.foregroundMuted
+        : c.foreground;
+  const bg = filled
+    ? c.accent
+    : selected
+      ? c.surface0
+      : idle
+        ? "transparent"
+        : c.surface1;
+  const border = filled
+    ? c.accent
+    : idle && !selected
+      ? "transparent"
+      : c.border;
+  const name = accessibilityLabel ?? label;
+  const useIcon = !!icon && !!Icon;
+  const only = useIcon && iconOnly;
+  const content = (
+    <>
+      {useIcon && <Icon name={icon} size={only ? 15 : 14} color={fg} />}
+      {!only && (
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 12,
+            fontWeight: selected || filled ? "600" : "500",
+            color: fg,
+          }}
+        >
+          {label}
+        </Text>
+      )}
+    </>
+  );
+  const shared = {
+    flexShrink: 0,
+    gap: 5,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    flexDirection: "row" as const,
+    borderRadius: 6,
+    opacity: disabled ? 0.48 : 1,
+  };
+  if (Platform.OS === "web")
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={name}
+        aria-pressed={selected}
+        title={hint ?? name}
+        onClick={action}
+        onPointerEnter={(e) => {
+          if (!disabled)
+            e.currentTarget.style.boxShadow = "inset 0 0 0 1px " + c.accent;
+        }}
+        onPointerLeave={(e) => {
+          e.currentTarget.style.boxShadow = "none";
+        }}
+        style={{
+          ...shared,
+          display: "inline-flex",
+          font: "inherit",
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          padding: only ? "0" : "4px 9px",
+          minHeight: only ? 28 : 29,
+          minWidth: only ? 28 : undefined,
+          cursor: disabled ? "default" : "pointer",
+          border: "1px solid " + border,
+          backgroundColor: bg,
+          boxShadow:
+            variant === "segment" && selected ? "0 1px 3px #00000012" : "none",
+          outlineOffset: 1,
+          transition: "background-color 100ms ease",
+        }}
+      >
+        {content}
+      </button>
+    );
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={name}
+      accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={action}
       style={{
-        flexShrink: 0,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 5,
+        ...shared,
+        paddingHorizontal: 9,
+        minHeight: 37,
         borderWidth: 1,
-        borderColor: selected
-          ? colors.accent
-          : danger
-            ? colors.statusDanger
-            : colors.border,
-        backgroundColor: selected ? colors.accent : colors.surface1,
-        opacity: disabled ? 0.4 : 1,
+        borderColor: border,
+        backgroundColor: bg,
       }}
     >
-      <Text
-        numberOfLines={1}
-        style={{
-          fontSize: 11,
-          fontWeight: selected ? "600" : "500",
-          color: selected
-            ? colors.accentForeground
-            : danger
-              ? colors.statusDanger
-              : colors.foreground,
-        }}
-      >
-        {label}
-      </Text>
+      {content}
     </Pressable>
   );
 }

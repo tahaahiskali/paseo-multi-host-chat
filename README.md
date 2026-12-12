@@ -4,13 +4,14 @@ Open conversations from several connected Paseo hosts in one desktop window. Org
 
 ![Six sample sessions from two connected hosts in Compact mode](assets/board-active-en.png)
 
-[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.5.0/board-demo-en.mp4).
+[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.6.0/board-demo-en.mp4).
 
 ## Using the board
 
-Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, provider or working directory. A colored stripe identifies each host. **+** creates or copies a board.
+Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. A colored stripe identifies each host. **+** creates or copies a board.
 
 - **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. Drag the dividers to resize panels or focus a divider and use arrow keys. **Equal sizes** resets the saved proportions.
+- **By host** puts each machine in a separate column. For a six-chat setup, add three conversations from each of two connected hosts, then choose **Edit layout → By host**. Column dividers and row heights are adjustable. Switch back to Grid to arrange cards freely.
 - **Spotlight** makes a chat the main pane and keeps its neighbors in a scrollable stack. **Expand** uses the whole board. Narrow windows show one chat with Previous and Next controls.
 - **Attention** filters by Paseo’s attention and error flags. Board counts include sessions requiring attention. The running timer uses the host’s reported start time when available. Offline cards show the last observed connection time during this visit.
 - **Settings** contains templates for 2, 3, 4, 6 and 8 conversations, minimal view, auto-hide and layout transfer. Templates keep existing chats and prompt for remaining slots. Export saves board names, session and host identifiers, sizes and preferences to JSON. Preview the import before replacing this device’s layouts. Only the same host and session identifiers can reconnect.
@@ -18,9 +19,9 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existin
 
 ## Working with several agents
 
-In **Tasks**, select the recipient chats and choose **Send to selected**. Write a message and optionally choose a UTF-8 file or an image on desktop or web. Review the full message and named destinations before confirming. A text file becomes part of the prompt. Images use queue delivery. Each destination has a distinct request ID. Only unresolved recipients are eligible for explicit retry. Check those conversations first.
+In **Tasks**, select the recipient chats and choose **Send to selected**. Write a message and optionally choose a UTF-8 file or an image on desktop or web. Review the full message and named destinations before confirming. A text file becomes part of the prompt. Images use queue delivery. Each destination has a distinct request ID. Only unresolved recipients are eligible for explicit retry. Check those conversations first. Closing Tasks keeps unfinished work on that board while the plugin screen stays open. **Resume task** restores the message, attachment, recipients and unresolved request identifiers. Discard asks for confirmation.
 
-**Compare** shows the latest assistant messages from the selected sessions. **Replies** opens one session’s answers. Each view reads up to 150 recent timeline entries. Use Older, Newer or Refresh. **Forward** copies the displayed response into the editor and deselects the source. No message is sent until confirmation.
+**Compare** shows the latest assistant messages from the selected sessions. **Replies** opens one session’s answers. Each view reads up to 150 recent timeline entries. After a group send, **Compare replies** follows the specific request ID on each host. If a matching reply is missing, refresh after the agent responds. Use Older, Newer or Refresh. **Forward** copies the displayed response into the editor and deselects the source. No message is sent until confirmation.
 
 ![Comparing two sample conversations](assets/compare-en.png)
 
@@ -50,7 +51,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.5.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.6.0
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.

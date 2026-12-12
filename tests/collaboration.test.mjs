@@ -108,3 +108,20 @@ test("image sends use queued delivery and never expose other recipients", async 
     });
   }
 });
+
+test("compare after sending never substitutes an older or unrelated answer", () => {
+  const entries = [
+    { item: { type: "assistant_message", text: "Old answer" } },
+    {
+      item: { type: "user_message", clientMessageId: "current", text: "Task" },
+    },
+    { item: { type: "reasoning", text: "internal" } },
+    { item: { type: "assistant_message", text: "Visible answer" } },
+    { item: { type: "user_message", messageId: "next", text: "Another task" } },
+    { item: { type: "assistant_message", text: "Later answer" } },
+  ];
+  assert.deepEqual(replies(entries, "current"), ["Visible answer"]);
+  assert.deepEqual(replies(entries, "next"), ["Later answer"]);
+  assert.deepEqual(replies(entries, "absent"), []);
+  assert.deepEqual(replies(entries.slice(0, 3), "current"), []);
+});
