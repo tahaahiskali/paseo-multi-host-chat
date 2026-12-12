@@ -519,6 +519,10 @@ export function importLayout(raw: string): Workspace {
     typeof doc.layout !== "object"
   )
     throw Error("Choose a Multi-Host Chat layout file.");
+  if (doc.version === 2 && !Array.isArray(doc.layout.boards))
+    throw Error("A saved workspace must contain boards.");
+  if (doc.version === 1 && !("panels" in doc.layout))
+    throw Error("A legacy layout must contain panels.");
   const result = workspaceSchema.safeParse(
     migrateWorkspace(doc.layout, doc.version),
   );
@@ -533,18 +537,13 @@ export function resizePair(
   shift: number,
   minFraction: number,
 ) {
+  const total = weights.reduce((a, b) => a + b, 0);
   const sum = weights[index] + weights[index + 1];
-  const min = Math.min(
-    sum / 2,
-    minFraction * weights.reduce((a, b) => a + b, 0),
-  );
+  const min = Math.min(sum / 2, minFraction * total);
   const next = weights.slice();
   next[index] = Math.max(
     min,
-    Math.min(
-      sum - min,
-      weights[index] + shift * weights.reduce((a, b) => a + b, 0),
-    ),
+    Math.min(sum - min, weights[index] + shift * total),
   );
   next[index + 1] = sum - next[index];
   return next;

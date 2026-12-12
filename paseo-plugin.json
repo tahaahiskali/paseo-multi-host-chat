@@ -1,13 +1,15 @@
 {
   "id": "multi-host-chat",
   "name": "Multi-Host Chat",
-  "description": "Arrange up to ten conversations across connected hosts on named boards, with multi-host usage and themes.",
+  "description": "Arrange chats across connected hosts, compare replies and send reviewed messages to selected conversations.",
   "requirements": {
     "paseo": ">=0.20.3"
   },
   "media": [
     "assets/board-active-en.png",
     "assets/board-demo-en.mp4",
-    "assets/board-en.png"
+    "assets/board-en.png",
+    "assets/compare-en.png",
+    "assets/narrow-en.png"
   ]
 }

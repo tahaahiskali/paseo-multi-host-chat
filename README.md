@@ -2,13 +2,29 @@
 
 Open conversations from several connected Paseo hosts in one desktop window. Organize up to eight named boards, monitor remaining provider usage across hosts, and keep each card bound to its host and session identity when layouts change.
 
-![Two connected Paseo hosts with separate drafts and an image attachment in Compact mode](assets/board-active-en.png)
+![Six sample sessions from two connected hosts in Compact mode](assets/board-active-en.png)
 
-[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.1.1/board-demo-en.mp4).
+[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.5.0/board-demo-en.mp4).
 
 ## Using the board
 
-Open **Multi-Host Chat** in the sidebar and select **Add chat**. Choose a host, search its existing sessions, and select one. Add up to ten cards per board. Select **+** in the top bar to create or duplicate up to eight named boards and switch between them in one click. Under **Edit layout**, rename or delete the active board, pick **Grid**, **Tall left**, or **Tall right** (pinning one full-height primary chat alongside stacked peers), keep **Auto** dynamic columns (or lock one to five columns), drag a card header onto another card (or click two cards / **Place here**) to swap positions directly, change a session, or hide a card. Every row fills the full width with no empty grid holes (for example, 3 cards arrange as 2 on top and 1 full-width card below in Grid, or 2 stacked vertically beside 1 full-height card in Tall left / Tall right). An offline session keeps its place. **Expand** opens one chat and **Back to board** returns to the grid.
+Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, provider or working directory. A colored stripe identifies each host. **+** creates or copies a board.
+
+- **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. Drag the dividers to resize panels or focus a divider and use arrow keys. **Equal sizes** resets the saved proportions.
+- **Spotlight** makes a chat the main pane and keeps its neighbors in a scrollable stack. **Expand** uses the whole board. Narrow windows show one chat with Previous and Next controls.
+- **Attention** filters by Paseo’s attention and error flags. Board counts include sessions requiring attention. The running timer uses the host’s reported start time when available. Offline cards show the last observed connection time during this visit.
+- **Settings** contains templates for 2, 3, 4, 6 and 8 conversations, minimal view, auto-hide and layout transfer. Templates keep existing chats and prompt for remaining slots. Export saves board names, session and host identifiers, sizes and preferences to JSON. Preview the import before replacing this device’s layouts. Only the same host and session identifiers can reconnect.
+- In desktop browsers, **Alt+1…9** and **Alt+0** select chats, and **Alt+Shift+1…8** switches boards.
+
+## Working with several agents
+
+In **Tasks**, select the recipient chats and choose **Send to selected**. Write a message and optionally choose a UTF-8 file or an image on desktop or web. Review the full message and named destinations before confirming. A text file becomes part of the prompt. Images use queue delivery. Each destination has a distinct request ID. Only unresolved recipients are eligible for explicit retry. Check those conversations first.
+
+**Compare** shows the latest assistant messages from the selected sessions. **Replies** opens one session’s answers. Each view reads up to 150 recent timeline entries. Use Older, Newer or Refresh. **Forward** copies the displayed response into the editor and deselects the source. No message is sent until confirmation.
+
+![Comparing two sample conversations](assets/compare-en.png)
+
+## Composer modes
 
 | Mode | Composer |
 | --- | --- |
@@ -25,17 +41,19 @@ In Compact, Enter sends with steer, Shift+Enter adds a line, and Cmd/Ctrl+Enter 
 
 ## Data and limits
 
-The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Compact drafts stay in memory while the board is mounted and survive switching between boards. If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Hiding a card retains its draft. Re-add the same chat to recover it. Finish or discard an exclusive draft before changing the chat or deleting its board.
+The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Use **Drafts** to inspect, reopen or individually discard a Compact draft. Compact drafts stay in memory while the board is mounted and survive switching between boards. If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Hiding a card retains its draft. Re-add the same chat to recover it. Finish or discard an exclusive draft before changing the chat or deleting its board.
 
-Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
+Compact is available on the web and desktop. Native clients use the Paseo composer. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
 
 ## Installation and development
 
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.4.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.5.0
 ```
+
+A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
 
 Use Node.js 22.13 or later to run the local checks.
 

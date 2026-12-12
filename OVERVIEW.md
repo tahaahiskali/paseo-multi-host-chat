@@ -1,9 +1,15 @@
 # Multi-Host Chat
 
-Arrange up to ten existing agent conversations from different connected hosts on one board, and organize up to eight named boards for fast switching. Choose a connected host, then search its sessions by name, provider or working directory. Use dynamic Auto grids, Tall left / Tall right full-height side layouts, drag-and-drop or click-to-swap card positioning, and expand an individual conversation when you need more space.
+Keep up to ten existing conversations across connected Paseo hosts on one board. Save up to eight named boards. Drag dividers, swap cards, spotlight one chat or filter by sessions requiring attention. Narrow screens let you move between chats one at a time.
 
-Use Compact for small text boxes with image paste, ArrowUp/ArrowDown prompt history, live queue controls and Esc turn interruption on desktop; Focus for one native composer at a time; or Full for a native composer in every card. Each card stays bound to its selected host and agent ID when a host is offline or its display name changes, and compact drafts stay intact across board switches.
+Use Tasks to review activity, compare recent replies and forward an answer. You choose which conversations receive a message, review the content and confirm the destinations. The default for group sends is Queue. Steer can interrupt a running command on some providers.
 
-Inspect remaining provider quota across all connected hosts from Paseo-style toolbar summary chips, card badges, or the Usage dialog without leaving the board; the bar follows each host's enabled Paseo providers by default and supports per-provider visibility toggles and board-only filtering. The plugin follows Paseo's active theme tokens and adds four high-contrast multi-pane themes (Cockpit Slate, Midnight Pine, Warm Graphite and Nordic Paper) to Paseo's theme picker.
+## Setup
 
-Requires Paseo 0.20.3 or later and a wide desktop or web window. In a browser, use HTTPS or localhost for Compact sending. The plugin stores board preferences on the viewing device and upgrades single-board layouts automatically. Compact drafts and thumbnails stay in memory while the screen is open. Pressing Send delivers the text and original attachments through the selected host's connection to its configured provider.
+Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. The plugin adds four themes to the theme picker.
+
+## Data and limits
+
+The board reads session status, conversations, message queues and provider usage through existing Paseo connections. Each selected host receives its own copy of the confirmed message and any attached content for its configured provider. Web and desktop users can include a UTF-8 text file or an image with a group message. Comparing replies reads recent assistant messages on the viewing device.
+
+Layout preferences are stored on the viewing device. Exported JSON includes board names, host and session identifiers and layout settings. Compact drafts stay in memory while the board is open. They can be reopened in Drafts. Reloading the screen can discard them.

@@ -62,6 +62,7 @@ import { Picker } from "./picker";
 import { UsageStore } from "./usage";
 import { UsageModal, UsageToolbarButton } from "./usage-ui";
 
+import { Team } from "./team";
 import { Panes } from "./panes";
 import { BoardTools, type BoardTool } from "./tools";
 const settingsDefinition = defineSettings({
@@ -72,6 +73,7 @@ const settingsDefinition = defineSettings({
   migrate: migrateWorkspace,
 });
 const initial = workspaceSchema.parse({});
+const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"];
 const USAGE_POLL_MS = 180_000;
 
 export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
@@ -83,6 +85,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const panels = board.panels ?? [];
   const keys = new Set(panels.map(panelKey));
   const workspaceKeys = allPanelKeys(workspace);
+  const [team, setTeam] = useState(false);
   const [tool, setTool] = useState<BoardTool | null>(null);
   const matches = useAgents({
     where: (a) =>
@@ -93,7 +96,9 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     matches.map((a) => [panelKey({ hostId: a.hostId, agentId: a.id }), a]),
   );
   const alerts = useAgents({
-    where: (a) => a.requiresAttention || a.status === "error",
+    where: (a) =>
+      (a.requiresAttention || a.status === "error") &&
+      workspaceKeys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
   });
   const flagged = new Set(
     alerts.map((a) => panelKey({ hostId: a.hostId, agentId: a.id })),
@@ -105,7 +110,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const [activeKey, setActiveKey] = useState("");
   const [attention, setAttention] = useState(false);
   const [spot, setSpot] = useState("");
-  const [lastOnline] = useState(() => new Map<string, number>());
+  const [lastOnline, setLastOnline] = useState(() => new Map<string, number>());
+  const connected = useRef<string[]>([]);
   const [store] = useState(() => new DraftStore());
   const [historyStore] = useState(() => new PromptHistoryStore());
   const [usageStore] = useState(() => new UsageStore());
@@ -135,13 +141,18 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const onlineHostKey = onlineHostIds.join("\0");
 
   useEffect(() => {
-    const connected = hosts.filter((h) => h.status === "online");
-    const mark = () => {
-      for (const host of connected) lastOnline.set(host.serverId, Date.now());
-    };
-    mark();
-    return mark;
-  }, [onlineHostKey, lastOnline]);
+    const online = onlineHostKey ? onlineHostKey.split("\0") : [];
+    const lost = connected.current.filter((id) => !online.includes(id));
+    connected.current = online;
+    if (lost.length) {
+      const now = Date.now();
+      setLastOnline((previous) => {
+        const next = new Map(previous);
+        for (const id of lost) next.set(id, now);
+        return next;
+      });
+    }
+  }, [onlineHostKey]);
 
   useEffect(() => () => usageStore.dispose(), [usageStore]);
 
@@ -178,7 +189,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       : candidates;
   const minRowHeight =
     (editing ? 135 : 108) + Math.round(workspace.fontScale * 0.72);
-  const overlay = !!(tool || picker || usageOpen || creatingBoard);
+  const overlay = !!(team || tool || picker || usageOpen || creatingBoard);
   const rootRef = useRef<View>(null);
   function activate(key: string) {
     setActiveKey(key);
@@ -463,6 +474,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     Platform.OS === "web" ? ["focus", "compact", "full"] : ["focus", "full"];
   const resolvedMode = modes.includes(board.mode) ? board.mode : "full";
 
+  const hostColors = new Map(
+    hosts
+      .map((h) => h.serverId)
+      .sort()
+      .map((id, i) => [id, HOST_COLORS[i % HOST_COLORS.length]]),
+  );
   function card(panel: Panel) {
     const key = panelKey(panel);
     const index = panels.findIndex((p) => panelKey(p) === key);
@@ -471,12 +488,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     const active = writing === key;
     const selected = activeKey === key || narrow;
     const last = lastOnline.get(panel.hostId);
-    const hostTint = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"][
-      Math.max(
-        0,
-        hosts.findIndex((h) => h.serverId === panel.hostId),
-      ) % 5
-    ];
+    const hostTint = hostColors.get(panel.hostId) ?? colors.border;
     const canReorder = editing && !focus && panels.length > 1 && !busy;
     const isSelected = editing && !focus && selectedMoveKey === key;
     const isSwapTarget =
@@ -941,6 +953,13 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               }}
             />
             <Button
+              theme={theme}
+              label="Tasks"
+              accessibilityLabel="Board tasks"
+              disabled={!panels.length}
+              action={() => setTeam(true)}
+            />
+            <Button
               label="Drafts"
               theme={theme}
               action={() => setTool("Drafts")}
@@ -1261,6 +1280,21 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           narrow={narrow}
           accent={colors.accent}
           save={(sizes) => void saveBoard({ sizes })}
+        />
+      )}
+      {team && (
+        <Team
+          panels={panels}
+          refs={refs}
+          hosts={hosts}
+          theme={theme}
+          narrow={narrow}
+          close={() => setTeam(false)}
+          open={(key) => {
+            setTeam(false);
+            setAttention(false);
+            setExpanded(key);
+          }}
         />
       )}
       {tool && (

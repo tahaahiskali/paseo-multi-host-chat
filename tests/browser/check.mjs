@@ -957,6 +957,68 @@ await withBoardPage(async (page, url) => {
   await click("Next");
   await field.waitFor();
   await page.goto(url);
+  await studioField.fill("Keep draft in manager");
+  await click("Drafts");
+  await page
+    .getByText("Keep draft in manager", { exact: true })
+    .first()
+    .waitFor();
+  await click("Open draft");
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 3500 });
+  assert.equal(await studioField.inputValue(), "Keep draft in manager");
+  await page.evaluate(() => {
+    window.fixture.replies["studio/chat-0"] = ["From Studio"];
+    window.fixture.replies["lab/chat-0"] = ["From Lab"];
+  });
+  await click("Board tasks");
+  await click("Select Session 0 on Studio");
+  await click("Select Session 0 on Lab");
+  await click("Compare");
+  await page.getByText("From Studio", { exact: true }).waitFor();
+  await page.getByText("From Lab", { exact: true }).waitFor();
+  await click("Forward");
+  assert.equal(
+    await page.getByRole("textbox", { name: "Shared message" }).inputValue(),
+    "From Studio",
+  );
+  await page
+    .locator('input[aria-label="Shared file"]')
+    .setInputFiles({
+      name: "note.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Shared sample"),
+    });
+  await click("Review message");
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+  await click("Confirm send");
+  await page.waitForFunction(() => window.fixture.calls.length === 1);
+  const forwarded = await page.evaluate(() => window.fixture.calls[0]);
+  assert.equal(forwarded.hostId, "lab");
+  assert.equal(forwarded.agentId, "chat-0");
+  assert.equal(forwarded.options.activeTurnBehavior, "queue");
+  assert.equal(
+    forwarded.text,
+    "From Studio\n\nShared file · note.txt\nShared sample",
+  );
+  await click("Close");
+  await click("Board tasks");
+  await click("Select Session 0 on Studio");
+  await click("Select Session 0 on Lab");
+  await click("Send to selected (2)");
+  await page.getByRole("textbox", { name: "Shared message" }).fill("same task");
+  await click("Review message");
+  await click("Confirm send");
+  await page.waitForFunction(() => window.fixture.calls.length === 3);
+  const last = await page.evaluate(() => window.fixture.calls.slice(1));
+  assert.deepEqual(last.map((c) => c.hostId).sort(), ["lab", "studio"]);
+  assert.notEqual(last[0].options.messageId, last[1].options.messageId);
+  await click("Close");
+  await click("Board settings");
+  await page.getByRole("textbox", { name: "Layout JSON" }).fill("bad layout");
+  await click("Preview import");
+  await page.getByText(/Check the layout file/).waitFor();
+  await click("Close");
+  assert.equal(await studioField.inputValue(), "Keep draft in manager");
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

@@ -17,6 +17,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
+import { prepareBatch, sendBatch } from "../../client/collaboration.ts";
+import { panelKey } from "../../client/layout.ts";
 import { withBoardPage } from "../browser/board-page.mjs";
 import { deliver } from "../../client/delivery.ts";
 import { compactBehavior, DraftStore } from "../../client/drafts.ts";
@@ -228,6 +230,46 @@ try {
     0,
     "Matching session on the other host must remain untouched",
   );
+  // The same session UUID is valid on both hosts. An offline target must
+  // remain untouched until the user explicitly retries that target alone.
+  const batch = prepareBatch(
+    ["studio", "lab"].map((hostId) => ({
+      hostId,
+      host: hostId,
+      agentId: duplicateAgentId,
+      title: "Same chat",
+    })),
+    "Two destinations " + randomUUID(),
+    "queue",
+  );
+  const connectHost = (id) => hosts.get(id).api;
+  const outcomes = new Map();
+  const observe = (key, status) => outcomes.set(key, status);
+  const online = new Set([panelKey(batch.targets[0])]);
+  await sendBatch(connectHost, batch, online, observe);
+  await right.agent.waitForFinish(20000);
+  const countBatch = async (agent) =>
+    (
+      await agent.timeline.refetch({ direction: "tail", limit: 60 })
+    ).entries.filter(
+      (e) => e.item.type === "user_message" && e.item.text.includes(batch.text),
+    ).length;
+  assert.equal(await countBatch(right.agent), 1);
+  assert.equal(await countBatch(left.agent), 0);
+  const remaining = batch.targets.filter(
+    (t) => outcomes.get(panelKey(t)) === "Offline",
+  );
+  assert.equal(remaining.length, 1);
+  online.add(panelKey(remaining[0]));
+  await sendBatch(
+    connectHost,
+    { ...batch, targets: remaining },
+    online,
+    observe,
+  );
+  await left.agent.waitForFinish(20000);
+  assert.equal(await countBatch(right.agent), 1);
+  assert.equal(await countBatch(left.agent), 1);
   // Verify compact image sends persist user_message.images on the real daemon timeline
   // via queued delivery rather than direct steer.
   const imageMarker = "Image turn " + randomUUID();
@@ -245,9 +287,13 @@ try {
   });
   assert.equal(imageTimeline.error, null);
   const imageMsg = imageTimeline.entries.find(
-    ({ item }) => item.type === "user_message" && item.text.includes(imageMarker),
+    ({ item }) =>
+      item.type === "user_message" && item.text.includes(imageMarker),
   );
-  assert.ok(imageMsg, "Image-bearing user message must appear in daemon timeline");
+  assert.ok(
+    imageMsg,
+    "Image-bearing user message must appear in daemon timeline",
+  );
   assert.equal(
     imageMsg.item.images?.length,
     1,

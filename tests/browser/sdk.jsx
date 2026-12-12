@@ -126,6 +126,7 @@ function replace(next, nextVersion = 2) {
 
 window.fixture = {
   calls: [],
+  replies: {},
   queueActions: [],
   interrupts: [],
   renders: 0,
@@ -307,7 +308,10 @@ export function useSettings(definition) {
     saving: false,
     reload: async () => {},
     save: async (next, rev) => {
-      if (JSON.stringify(next,(_,v)=>v===undefined?"UNDEFINED_VALUE":v).includes("UNDEFINED_VALUE")) throw new Error("Settings cannot store undefined values");
+      JSON.stringify(next, (_, value) => {
+        if (value === undefined) throw Error("Settings cannot store undefined values");
+        return value;
+      });
       if (window.fixture.holdSave)
         await new Promise((resolve) => {
           window.fixture.releaseSave = resolve;
@@ -446,10 +450,10 @@ export const getPaseoClient = (hostId) => ({
           async refetch() {
             const prompts = timelinePrompts.get(qKey) ?? [];
             return {
-              entries: prompts.map((text, idx) => ({
+              entries: [...prompts.map((text, idx) => ({
                 seq: idx + 1,
                 item: { type: "user_message", text },
-              })),
+              })), ...(window.fixture.replies[qKey]??[]).map(text=>({item:{type:"assistant_message",text}}))],
               error: null,
             };
           },

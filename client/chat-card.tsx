@@ -128,7 +128,7 @@ export function CardDiscardDraftButton({
   );
 }
 
-function Elapsed({ agent, theme }: { agent: AgentRef; theme: Theme }) {
+export function Elapsed({ agent, theme }: { agent: AgentRef; theme: Theme }) {
   const [start, setStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
