@@ -1,3 +1,4 @@
+import { Preferences } from "./preferences";
 import { Recovery } from "./recovery";
 import { Profiles, type Profile } from "./command-center";
 import type { Journal } from "./journal";
@@ -223,6 +224,12 @@ export function BoardTools({
                 {Platform.OS === "web" && (
                   <Recovery journal={journal} theme={theme} />
                 )}
+                <Preferences
+                  workspace={workspace}
+                  theme={theme}
+                  busy={busy}
+                  save={saveChange}
+                />
                 <Profiles apply={applyProfile} theme={theme} busy={busy} />
                 <Text style={text}>
                   Grid templates · keep current chats and choose any empty slots

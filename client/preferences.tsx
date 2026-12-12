@@ -1,0 +1,143 @@
+import { useState, useEffect } from "react";
+import { Text, View, TextInput } from "react-native";
+import { Button, surfaceColors, type Theme } from "./controls";
+import { activeBoard, updateActiveBoard, type Workspace } from "./layout";
+export function Preferences({
+  workspace,
+  theme,
+  busy,
+  save,
+}: {
+  workspace: Workspace;
+  theme: Theme;
+  busy: boolean;
+  save: (ws: Workspace) => void;
+}) {
+  const [name, set] = useState("");
+  const c = surfaceColors(theme);
+  const list = workspace.presets;
+  const current = activeBoard(workspace);
+  return (
+    <>
+      <Text style={{ color: c.foreground, fontWeight: "600" }}>
+        Personal layouts
+      </Text>
+      <Text style={{ color: c.foregroundMuted }}>
+        Reuse proportions, column layout and input mode with the current chats.
+      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+        <TextInput
+          accessibilityLabel="Layout name"
+          maxLength={32}
+          value={name}
+          onChangeText={set}
+          placeholder="Layout name"
+          placeholderTextColor={c.foregroundMuted}
+          style={{
+            padding: 7,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: c.border,
+            color: c.foreground,
+            minWidth: 140,
+          }}
+        />
+        <Button
+          theme={theme}
+          label="Save layout"
+          disabled={
+            busy ||
+            !name.trim() ||
+            list.length >= 12 ||
+            list.some((p) => p.name === name.trim())
+          }
+          action={() => {
+            const { columns, arrangement, mode, sizes } = current;
+            save({
+              ...workspace,
+              presets: [
+                ...list,
+                {
+                  name: name.trim(),
+                  columns,
+                  arrangement,
+                  mode,
+                  sizes: sizes ?? {},
+                },
+              ],
+            });
+          }}
+        />
+      </View>
+      {list.map(({ name, ...patch }) => (
+        <View
+          key={name}
+          style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+        >
+          <Button
+            theme={theme}
+            label={"Apply " + name}
+            disabled={busy}
+            action={() => save(updateActiveBoard(workspace, patch))}
+          />
+          <Button
+            theme={theme}
+            label={"Remove " + name}
+            disabled={busy}
+            action={() =>
+              save({
+                ...workspace,
+                presets: list.filter((p) => p.name !== name),
+              })
+            }
+          />
+        </View>
+      ))}
+      <Button
+        theme={theme}
+        label="Notify on errors and approvals"
+        disabled={busy}
+        selected={workspace.notify}
+        action={() => save({ ...workspace, notify: !workspace.notify })}
+      />
+    </>
+  );
+}
+
+export function AttentionNotice({
+  signature,
+  theme,
+  show,
+}: {
+  signature: string;
+  theme: Theme;
+  show: () => void;
+}) {
+  const [hidden, hide] = useState("");
+  const c = surfaceColors(theme);
+  const count = JSON.parse(signature).length;
+  useEffect(() => {
+    if (!count) hide("");
+  }, [count]);
+  if (!count || hidden === signature) return null;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        gap: 6,
+        alignItems: "center",
+        flexWrap: "wrap",
+        backgroundColor: c.surface2,
+        padding: 6,
+        borderRadius: 8,
+      }}
+    >
+      <Text accessibilityLiveRegion="assertive" style={{ color: c.foreground }}>
+        {count} {count === 1 ? "chat needs" : "chats need"} approval or error
+        review
+      </Text>
+      <Button label="Inspect" action={show} theme={theme} />
+      <Button label="Dismiss" theme={theme} action={() => hide(signature)} />
+    </View>
+  );
+}

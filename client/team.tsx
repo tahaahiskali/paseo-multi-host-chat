@@ -1,3 +1,5 @@
+import { Broadcast } from "./broadcast-ui";
+import type { DraftStore } from "./drafts";
 import { Library } from "./task-library";
 import type { Journal } from "./journal";
 import { useEffect, useState, useRef } from "react";
@@ -148,6 +150,7 @@ function SessionRow({
 }
 
 export function Team({
+  store,
   panels,
   refs,
   hosts,
@@ -159,6 +162,7 @@ export function Team({
   close,
   open,
 }: {
+  store: DraftStore;
   panels: Panel[];
   refs: Map<string, AgentRef>;
   hosts: readonly PluginHostSummary[];
@@ -170,6 +174,9 @@ export function Team({
   close: (save?: TeamDraft) => void;
   open: (key: string) => void;
 }) {
+  const [operation, setOperation] = useState<"commands" | "pipeline" | null>(
+    null,
+  );
   const [selected, setSelected] = useState<Target[]>(previous?.selected ?? []);
   const [compare, setCompare] = useState<
     Array<Target & { messageId?: string }>
@@ -371,7 +378,16 @@ export function Team({
       }
     >
       <View style={{ gap: 12, padding: 8 }}>
-        {batch ? (
+        {operation === "commands" ? (
+          <Broadcast
+            theme={theme}
+            selected={selected}
+            store={store}
+            busy={sending}
+            setBusy={setSending}
+            back={() => setOperation(null)}
+          />
+        ) : batch ? (
           <>
             <Text style={text}>
               {batch.behavior === "queue" ? "Queue" : "Steer"} ·{" "}
@@ -511,6 +527,12 @@ export function Team({
                 icon="Columns2"
                 disabled={selected.length < 2 || showCompose}
                 action={() => setCompare(selected)}
+              />
+              <Button
+                label="Group controls"
+                theme={theme}
+                action={() => setOperation("commands")}
+                disabled={showCompose || !selected.length}
               />
               <Button
                 theme={theme}

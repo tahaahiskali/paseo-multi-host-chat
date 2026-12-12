@@ -95,7 +95,8 @@ function getStreamChunks(key) {
 }
 function appendStreamChunk(key, text) {
   const prev = streamChunks.get(key) ?? [];
-  const next = prev.length >= 250 ? [...prev.slice(-249), text] : [...prev, text];
+  const next =
+    prev.length >= 250 ? [...prev.slice(-249), text] : [...prev, text];
   streamChunks.set(key, next);
   streamListeners.get(key)?.forEach((fn) => fn());
 }
@@ -139,10 +140,12 @@ window.fixture = {
   setTimelinePrompts(hostId, agentId, prompts) {
     timelinePrompts.set(hostId + "/" + agentId, [...prompts]);
   },
-  flag(hostId,id,reason) {
-    const agent=agents.find(a=>a.hostId===hostId&&a.id===id);
-    agent.requiresAttention=!!reason;agent.attentionReason=reason;
-    hosts=[...hosts];listeners.forEach(fn=>fn());
+  flag(hostId, id, reason) {
+    const agent = agents.find((a) => a.hostId === hostId && a.id === id);
+    agent.requiresAttention = !!reason;
+    agent.attentionReason = reason;
+    hosts = [...hosts];
+    listeners.forEach((fn) => fn());
   },
   setAgentStatus(hostId, agentId, status) {
     for (const a of agents) {
@@ -292,7 +295,8 @@ export function useSettings(definition) {
     () => current,
   );
   const candidate =
-    storedVersion < definition.version && typeof definition.migrate === "function"
+    storedVersion < definition.version &&
+    typeof definition.migrate === "function"
       ? definition.migrate(snapshot, storedVersion)
       : snapshot;
   const parsed = definition.schema.safeParse(candidate);
@@ -309,7 +313,8 @@ export function useSettings(definition) {
     reload: async () => {},
     save: async (next, rev) => {
       JSON.stringify(next, (_, value) => {
-        if (value === undefined) throw Error("Settings cannot store undefined values");
+        if (value === undefined)
+          throw Error("Settings cannot store undefined values");
         return value;
       });
       if (window.fixture.holdSave)
@@ -450,19 +455,44 @@ export const getPaseoClient = (hostId) => ({
           async refetch() {
             const prompts = timelinePrompts.get(qKey) ?? [];
             return {
-              entries: [...prompts.map((text, idx) => ({
-                seq: idx + 1,
-                item: { type: "user_message", text },
-              })), ...(window.fixture.receipts?.[qKey]??[]), ...(window.fixture.replies[qKey]??[]).map(text=>({item:{type:"assistant_message",text}}))],
+              entries: [
+                ...prompts.map((text, idx) => ({
+                  seq: idx + 1,
+                  item: { type: "user_message", text },
+                })),
+                ...(window.fixture.receipts?.[qKey] ?? []),
+                ...(window.fixture.replies[qKey] ?? []).map((text) => ({
+                  item: { type: "assistant_message", text },
+                })),
+              ],
               error: null,
             };
           },
         },
+        async refresh() {
+          const a = agents.find((a) => a.hostId === hostId && a.id === agentId);
+          return {
+            agent: {
+              ...a,
+              activeTurn:
+                a?.status === "running"
+                  ? { turnId: window.fixture.activeTurn ?? "turn-1" }
+                  : null,
+            },
+          };
+        },
         async reload() {
           window.fixture.interrupts.push({ hostId, agentId, method: "reload" });
-          return { agent: agents.find((a) => a.hostId === hostId && a.id === agentId) ?? null };
+          return {
+            agent:
+              agents.find((a) => a.hostId === hostId && a.id === agentId) ??
+              null,
+          };
         },
         queue: {
+          async list() {
+            return { items: queueItems.get(qKey) ?? [], held: false };
+          },
           subscribe(listener) {
             const set = queueListeners.get(qKey) ?? new Set();
             set.add(listener);
@@ -586,4 +616,6 @@ export function Modal({ open, children, title }) {
 }
 Modal.Content = ({ children }) => <div>{children}</div>;
 
-export function Icon({name}) {return <span aria-hidden="true" data-icon={name}/>;}
+export function Icon({ name }) {
+  return <span aria-hidden="true" data-icon={name} />;
+}

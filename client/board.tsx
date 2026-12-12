@@ -1,3 +1,4 @@
+import { AttentionNotice } from "./preferences";
 import { Recovery } from "./recovery";
 import { useWorkspace, useHostStatus } from "./board-state";
 import { LayoutEditor } from "./layout-editor";
@@ -111,6 +112,14 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       (a.requiresAttention || a.status === "error") &&
       workspaceKeys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
   });
+  const urgent = useAgents({
+    where: (a) =>
+      workspace.notify &&
+      (a.status === "error" ||
+        a.attentionReason === "permission" ||
+        a.attentionReason === "error") &&
+      workspaceKeys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
+  });
   const flagged = new Set(
     alerts.map((a) => panelKey({ hostId: a.hostId, agentId: a.id })),
   );
@@ -158,7 +167,9 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       : candidates;
   const minRowHeight =
     (editing ? 135 : 108) + Math.round(workspace.fontScale * 0.72);
-  const [center, setCenter] = useState<"Commands" | "Activity" | null>(null);
+  const [center, setCenter] = useState<
+    "Commands" | "Activity" | "Global search" | "Performance" | null
+  >(null);
   const overlay = !!(
     center ||
     team ||
@@ -710,9 +721,18 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
           }
         }}
       />
+      {workspace.notify && (
+        <AttentionNotice
+          theme={theme}
+          signature={JSON.stringify(urgent.map((a) => a.key).sort())}
+          show={() => setCenter("Activity")}
+        />
+      )}
       {center && (
         <CommandCenter
           screen={center}
+          usage={usageStore}
+          panels={panels}
           theme={theme}
           hosts={hosts}
           close={() => setCenter(null)}
@@ -741,6 +761,8 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             });
           }}
           actions={[
+            { label: "Global search", run: () => setCenter("Global search") },
+            { label: "Performance", run: () => setCenter("Performance") },
             { label: "Activity center", run: () => setCenter("Activity") },
             { label: "Board tasks", run: () => setTeam(true) },
             { label: "Drafts", run: () => setTool("Drafts") },
@@ -897,6 +919,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       )}
       {team && (
         <Team
+          store={store}
           panels={panels}
           refs={refs}
           hosts={hosts}

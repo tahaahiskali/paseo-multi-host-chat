@@ -1,3 +1,7 @@
+import { Search } from "./search";
+import { Metrics } from "./metrics";
+import type { Panel } from "./layout";
+import type { UsageStore } from "./usage";
 import { useState, useEffect } from "react";
 import { Text, TextInput, View } from "react-native";
 import {
@@ -268,13 +272,17 @@ function Activity({
 type Action = { label: string; run: () => void; hint?: string };
 export function CommandCenter({
   screen,
+  panels,
+  usage,
   theme,
   hosts,
   actions,
   jump,
   close,
 }: {
-  screen: "Activity" | "Commands";
+  screen: "Activity" | "Commands" | "Global search" | "Performance";
+  panels: Panel[];
+  usage: UsageStore;
   theme: Theme;
   hosts: readonly PluginHostSummary[];
   actions: Action[];
@@ -293,14 +301,24 @@ export function CommandCenter({
   };
   return (
     <TaskDialog
-      title={screen === "Commands" ? "Command palette" : "Activity center"}
+      title={
+        screen === "Commands"
+          ? "Command palette"
+          : screen === "Activity"
+            ? "Activity center"
+            : screen
+      }
       close={close}
       theme={theme}
       comparing={false}
       busy={false}
     >
       <View style={{ padding: 10, gap: 8 }}>
-        {screen === "Activity" ? (
+        {screen === "Global search" ? (
+          <Search theme={theme} hosts={hosts} jump={jump} />
+        ) : screen === "Performance" ? (
+          <Metrics theme={theme} usage={usage} hosts={hosts} panels={panels} />
+        ) : screen === "Activity" ? (
           <Activity hosts={hosts} theme={theme} jump={jump} />
         ) : (
           <>

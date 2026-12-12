@@ -227,3 +227,42 @@ test("different drafts merge but simultaneous changes of the same one conflict",
     reconcile(state, a, { ...state, drafts: [["a", { text: "c" }]] }),
   );
 });
+
+test("search only includes visible conversation items and stops on cancellation", async () => {
+  const { searchChat, excerpt, responseTimes, pooled } = await import(
+    "../client/discovery.ts"
+  );
+  assert.equal(
+    excerpt({ item: { type: "reasoning", text: "match" } }, "match"),
+    undefined,
+  );
+  const data = [
+    {
+      timestamp: "2026-12-01T00:00:01Z",
+      item: { type: "user_message", text: "Hi" },
+    },
+    {
+      timestamp: "2026-12-01T00:00:03Z",
+      item: { type: "assistant_message", text: "Hello" },
+    },
+  ];
+  assert.deepEqual(responseTimes(data), [2000]);
+  assert.deepEqual(
+    await searchChat(
+      { refetch: async () => ({ entries: data }) },
+      "HELLO",
+      () => true,
+      1,
+    ),
+    ["Hello"],
+  );
+  let calls = 0;
+  await pooled(
+    data,
+    () => false,
+    async () => {
+      calls++;
+    },
+  );
+  assert.equal(calls, 0);
+});

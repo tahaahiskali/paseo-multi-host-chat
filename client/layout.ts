@@ -114,6 +114,16 @@ export const workspaceSchema = z
         "Duplicate board identifiers",
       )
       .default([defaultBoard]),
+    presets: z
+      .array(
+        boardSchema.omit({ panels: true }).extend({ name: boardNameSchema }),
+      )
+      .max(12)
+      .refine(
+        (items) => new Set(items.map((p) => p.name)).size === items.length,
+      )
+      .default([]),
+    notify: z.boolean().default(false),
     hideToolbar: z.boolean().default(false),
     autoHide: z.boolean().default(false),
     minimal: z.boolean().default(false),
