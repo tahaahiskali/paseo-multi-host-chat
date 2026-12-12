@@ -4,6 +4,12 @@ Keep up to ten existing conversations across connected Paseo hosts on one board.
 
 Open Activity center to check last activity and host response times. Use Tasks to compare live replies, reopen previous requests or draft a review for other chats. You choose which conversations receive a message, review the content and confirm the destinations. The default for group sends is Queue. Steer can interrupt a running command on some providers.
 
+## Work across chats
+
+Search connected conversations from the command palette. Save personal layouts and inspect recent performance. Compare replies, group shared wording and export a comparison. Group controls let you review selected turns and pending queue entries before acting.
+
+Use **Tasks → Pipeline** for an ordered handoff. Select the chats, shared context, instructions and earlier replies to include. Starting the reviewed plan authorizes forwarding those replies automatically across the named chats and providers. Keep the window open. Use manual forwarding if each message requires individual approval.
+
 ## Setup
 
 Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. The plugin adds four themes to the theme picker.

@@ -1,3 +1,4 @@
+import type { Plan, StepState } from "./pipeline";
 import { reconcile } from "./reconcile.ts";
 import { derive, seal, unseal, type Keys, type Sealed } from "./vault.ts";
 import type { TeamDraft } from "./team";
@@ -283,6 +284,32 @@ export class Journal {
       });
     return this.chain;
   }
+  readonly contexts = new Map<string, string>();
+  track(board: string, plan: Plan, step: number, state: StepState) {
+    const id = plan.stages[0].target.messageId;
+    const old = this.state.history.find((item) => item.id === id);
+    const targets = plan.stages.slice(0, step + 1).map((s) => s.target);
+    const outcome: Outcome =
+      state === "Complete"
+        ? "Delivered"
+        : state === "Waiting"
+          ? "Accepted"
+          : "Unconfirmed";
+    const item = {
+      board,
+      id,
+      title: "Pipeline · " + plan.context.slice(0, 82),
+      targets,
+      when: old?.when ?? Date.now(),
+      statuses: { ...old?.statuses, [panelKey(targets[step])]: outcome },
+    };
+    this.patch({
+      history: [item, ...this.state.history.filter((h) => h.id !== id)].slice(
+        0,
+        50,
+      ),
+    });
+  }
   save(board: string, draft?: TeamDraft) {
     const tasks = new Map(this.state.tasks);
     if (draft) tasks.set(board, draft);
@@ -305,6 +332,7 @@ export class Journal {
     this.patch({ tasks, history });
   }
   removeBoard(board: string) {
+    this.contexts.delete(board);
     const tasks = new Map(this.state.tasks);
     tasks.delete(board);
     this.patch({

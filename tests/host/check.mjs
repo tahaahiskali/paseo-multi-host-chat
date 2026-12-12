@@ -284,6 +284,31 @@ try {
       "Expected one reply for the matching send on each host",
     );
   }
+  const { preparePlan, runPlan } = await import("../../client/pipeline.ts");
+  const plan = preparePlan(
+    batch.targets,
+    "Opaque test context",
+    ["First step", "Check response"],
+    [-1, 0],
+  );
+  const chain = await runPlan(
+    plan,
+    connectHost,
+    AbortSignal.timeout(35000),
+    () => {},
+    200,
+  );
+  assert.deepEqual(chain, ["Acknowledged.", "Acknowledged."]);
+  const finalPage = await left.agent.timeline.refetch({
+    direction: "tail",
+    limit: 50,
+  });
+  const handed = finalPage.entries.find(
+    ({ item }) =>
+      item.type === "user_message" && item.text.includes("Check response"),
+  );
+  assert.ok(handed.item.text.includes("> Acknowledged."));
+  console.log("Sequential handoff across matching IDs passed.");
   // Verify compact image sends persist user_message.images on the real daemon timeline
   // via queued delivery rather than direct steer.
   const imageMarker = "Image turn " + randomUUID();

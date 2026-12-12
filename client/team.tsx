@@ -1,3 +1,4 @@
+import { Pipeline } from "./pipeline-ui";
 import { Broadcast } from "./broadcast-ui";
 import type { DraftStore } from "./drafts";
 import { Library } from "./task-library";
@@ -28,9 +29,10 @@ import { prepareAttachment, encodeImage } from "./images";
 import { TaskDialog } from "./task-dialog";
 import { Elapsed } from "./chat-card";
 
-import { Response } from "./response";
+import { CompareView } from "./compare-view";
 
 export type TeamDraft = {
+  context?: string;
   selected: Target[];
   prompt: string;
   file?: { name: string; text: string };
@@ -181,6 +183,14 @@ export function Team({
   const [compare, setCompare] = useState<
     Array<Target & { messageId?: string }>
   >([]);
+  const [context, updateContext] = useState(
+    previous?.context ?? journal.contexts.get(boardId) ?? "",
+  );
+  function setContext(value: string) {
+    journal.contexts.set(boardId, value);
+    updateContext(value);
+  }
+  const [include, setInclude] = useState(!!previous?.context);
   const [prompt, setPrompt] = useState(previous?.prompt ?? "");
   const [file, setFile] = useState<TeamDraft["file"]>(previous?.file);
   const [picture, setPicture] = useState<TeamDraft["picture"]>(
@@ -232,6 +242,7 @@ export function Team({
       hasWork || batch
         ? {
             selected,
+            context: include ? context : undefined,
             prompt,
             file,
             picture,
@@ -246,6 +257,8 @@ export function Team({
     journal,
     boardId,
     selected,
+    include,
+    context,
     prompt,
     file,
     picture,
@@ -257,11 +270,12 @@ export function Team({
     !!previous,
   ]);
   function dismiss() {
-    if (lock.current || reading) return;
+    if (lock.current || reading || sending) return;
     close(
       hasWork
         ? {
             selected,
+            context: include ? context : undefined,
             prompt,
             file,
             picture,
@@ -330,7 +344,20 @@ export function Team({
     setConfirmDiscard(false);
     try {
       setBatch(
-        prepareBatch(selected, sharedText(prompt, file), mode, picture?.image),
+        prepareBatch(
+          selected,
+          sharedText(
+            [
+              include && context.trim() ? "Shared context\n" + context : "",
+              prompt,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+            file,
+          ),
+          mode,
+          picture?.image,
+        ),
       );
       setStatuses({});
     } catch (e) {
@@ -354,6 +381,7 @@ export function Team({
     setSelected((prev) => prev.filter((t) => panelKey(t) !== panelKey(source)));
     setConfirmDiscard(false);
     setPrompt(value);
+    setInclude(false);
     setForwardFrom(source.title + " · " + source.host);
     setCompare([]);
     setShowCompose(true);
@@ -366,19 +394,39 @@ export function Team({
       close={dismiss}
       comparing={compare.length > 1}
       title={
-        batch
-          ? attempted
-            ? "Delivery status"
-            : "Review message"
-          : compare.length > 1
-            ? "Compare replies"
-            : compare.length
-              ? "Recent replies"
-              : "Board tasks"
+        operation === "pipeline"
+          ? "Sequential pipeline"
+          : operation === "commands"
+            ? "Group controls"
+            : batch
+              ? attempted
+                ? "Delivery status"
+                : "Review message"
+              : compare.length > 1
+                ? "Compare replies"
+                : compare.length
+                  ? "Recent replies"
+                  : "Board tasks"
       }
     >
       <View style={{ gap: 12, padding: 8 }}>
-        {operation === "commands" ? (
+        {operation === "pipeline" ? (
+          <Pipeline
+            theme={theme}
+            selected={selected}
+            context={context}
+            setContext={setContext}
+            busy={sending}
+            setBusy={setSending}
+            back={() => setOperation(null)}
+            compare={(list) => {
+              setOperation(null);
+              setSelected([]);
+              setCompare(list);
+            }}
+            record={(plan, i, state) => journal.track(boardId, plan, i, state)}
+          />
+        ) : operation === "commands" ? (
           <Broadcast
             theme={theme}
             selected={selected}
@@ -483,33 +531,27 @@ export function Team({
             </View>
           </>
         ) : compare.length ? (
-          <>
-            <View style={row}>
-              <Button
-                label="Back to tasks"
-                icon="ArrowLeft"
-                theme={theme}
-                action={() => setCompare([])}
-              />
-            </View>
-            <View
-              style={{
-                flexDirection: narrow ? "column" : "row",
-                gap: 8,
-                flexWrap: "wrap",
-              }}
-            >
-              {compare.map((t) => (
-                <Response
-                  key={panelKey(t)}
-                  target={t}
-                  theme={theme}
-                  review={(value) => forward(t, value, true)}
-                  forward={(value) => forward(t, value)}
-                />
-              ))}
-            </View>
-          </>
+          <CompareView
+            list={compare}
+            theme={theme}
+            narrow={narrow}
+            back={() => setCompare([])}
+            forward={forward}
+            synthesize={(text) => {
+              if (text.length > MAX_TEXT_LENGTH) {
+                setError("Comparison exceeds the message limit.");
+                return;
+              }
+              setSelected([]);
+              setCompare([]);
+              setPrompt(text);
+              setForwardFrom("comparison");
+              setShowCompose(true);
+              setInclude(false);
+              setMode("queue");
+              setError("");
+            }}
+          />
         ) : (
           <>
             <View style={row}>
@@ -527,6 +569,12 @@ export function Team({
                 icon="Columns2"
                 disabled={selected.length < 2 || showCompose}
                 action={() => setCompare(selected)}
+              />
+              <Button
+                label="Pipeline"
+                theme={theme}
+                action={() => setOperation("pipeline")}
+                disabled={showCompose || selected.length < 2}
               />
               <Button
                 label="Group controls"
@@ -617,6 +665,30 @@ export function Team({
             })}
             {showCompose && (
               <>
+                <Button
+                  label="Include shared context"
+                  theme={theme}
+                  selected={include}
+                  action={() => setInclude(!include)}
+                />
+                {include && (
+                  <TextInput
+                    accessibilityLabel="Shared context"
+                    value={context}
+                    onChangeText={setContext}
+                    placeholder="Context for this board"
+                    multiline
+                    maxLength={MAX_TEXT_LENGTH}
+                    placeholderTextColor={colors.foregroundMuted}
+                    style={{
+                      ...text,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      padding: 10,
+                      minHeight: 64,
+                    }}
+                  />
+                )}
                 {!!forwardFrom && (
                   <Text style={muted}>Forwarding from {forwardFrom}</Text>
                 )}

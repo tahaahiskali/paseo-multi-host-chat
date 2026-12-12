@@ -266,3 +266,53 @@ test("search only includes visible conversation items and stops on cancellation"
   );
   assert.equal(calls, 0);
 });
+
+test("pipelines follow the reviewed dependency and never advance on cancellation or a lost receipt", async () => {
+  const { preparePlan, runPlan, stageText } = await import(
+    "../client/pipeline.ts"
+  );
+  const plan = preparePlan(
+    [...targets, { ...targets[0], agentId: "third" }],
+    "context",
+    ["prepare", "review", "compare"],
+    [-1, 0, 0],
+  );
+  const third = stageText(plan, 2, ["initial answer", "other answer"]);
+  assert.match(third, /initial answer/);
+  assert.doesNotMatch(third, /other answer/);
+  assert.throws(() => preparePlan(targets, "context", ["a", "b"], [-1, 1]));
+  for (const abort of [true, false]) {
+    const ctl = new AbortController();
+    const sent = [];
+    const connect = (id) => ({
+      agents: {
+        ref: () => ({
+          refresh: async () => ({ agent: { status: "idle" } }),
+          send: async () => {
+            sent.push(id);
+            if (abort) ctl.abort();
+            else throw Error("unconfirmed");
+          },
+        }),
+      },
+    });
+    const run = runPlan(plan, connect, ctl.signal, () => {});
+    if (abort) await run;
+    else await assert.rejects(run, /uncertain/);
+    assert.deepEqual(sent, ["east"]);
+  }
+});
+
+test("matching wording counts distinct sources and quoted Markdown stays fenced", async () => {
+  const { commonPoints, markdown } = await import("../client/comparison.ts");
+  const items = targets.map((target, i) => ({
+    target,
+    value: i
+      ? "Repeated. DIFFERENT."
+      : "Repeated. Repeated.\n\x60\x60\x60\n<example>",
+  }));
+  const report = commonPoints(items);
+  assert.equal(report.shared.length, 1);
+  assert.deepEqual(report.shared[0].origins, [1, 2]);
+  assert.match(markdown(items), /\x60{4}text/);
+});

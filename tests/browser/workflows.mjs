@@ -79,6 +79,79 @@ await withBoardPage(async (page, url) => {
     await box("Compact message: Session 0 on Studio").inputValue(),
     "Next",
   );
+  await page.evaluate(() => {
+    window.fixture.setAgentStatus("studio", "chat-0", "idle");
+    window.fixture.setAgentStatus("lab", "chat-0", "idle");
+    window.fixture.replies["studio/chat-0"] = ["Common. Unique A."];
+    window.fixture.replies["lab/chat-0"] = ["Common. Unique B."];
+  });
+  const selectPair = async () => {
+    await click("Board tasks");
+    await click("Select Session 0 on Studio");
+    await click("Select Session 0 on Lab");
+  };
+  await selectPair();
+  await click("Compare");
+  await click("Consensus");
+  await page.getByText("Shared wording · 1").waitFor();
+  const download = page.waitForEvent("download");
+  await click("Export Markdown");
+  assert.equal((await download).suggestedFilename(), "reply-comparison.md");
+  await page.evaluate(() => {
+    const append = document.body.appendChild.bind(document.body);
+    document.body.appendChild = (node) => {
+      append(node);
+      if (node.tagName === "IFRAME") {
+        document.body.appendChild = append;
+        node.contentWindow.print = () => {
+          window.printPreview = node.contentDocument.body.innerText;
+          node.contentWindow.dispatchEvent(new Event("afterprint"));
+        };
+      }
+      return node;
+    };
+  });
+  await click("Print / PDF");
+  const preview = await page.evaluate(() => window.printPreview);
+  assert.match(preview, /Unique A/);
+  assert.match(preview, /Unique B/);
+  await click("Draft synthesis request");
+  assert.match(await box("Shared message").inputValue(), /Unique B/);
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+  await click("Discard");
+  await click("Confirm discard");
+  await selectPair();
+  await click("Pipeline");
+  await box("Pipeline context").fill("Shared test");
+  await click("Review pipeline");
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+  await page.evaluate(() => {
+    window.sendViaTestHost = ({ hostId, agentId, options }) => {
+      window.fixture.receipts ??= {};
+      window.fixture.receipts[hostId + "/" + agentId] = [
+        { item: { type: "user_message", messageId: options.messageId } },
+      ];
+    };
+  });
+  await click("Start pipeline");
+  await click("Compare stage replies");
+  const submitted = await page.evaluate(() => window.fixture.calls);
+  assert.equal(submitted.length, 2);
+  assert.equal(submitted[0].hostId, "studio");
+  assert.equal(submitted[1].hostId, "lab");
+  assert.match(submitted[1].text, /> Common. Unique A/);
+  await click("Close");
+  await selectPair();
+  await click("Send to selected (2)");
+  await click("Include shared context");
+  assert.equal(await box("Shared context").inputValue(), "Shared test");
+  await box("Shared message").fill("New prompt");
+  await click("Review message");
+  await page
+    .getByText(/Shared test[\s\S]*New prompt/)
+    .first()
+    .waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 2);
   assert.deepEqual(errors, []);
   console.log(
     "Cross-host search, activity metrics, layouts and notices passed.",

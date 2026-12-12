@@ -4,13 +4,19 @@ Open conversations from several connected Paseo hosts in one desktop window. Org
 
 ![Six sample sessions from two connected hosts in Compact mode](assets/board-active-en.png)
 
-[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.7.0/board-demo-en.mp4).
+[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.9.0/board-demo-en.mp4).
 
 ## Start in a minute
 
 1. Open the board and choose **Development** for two full composers, **Review** for a lead with two reviewers or **Research** for six chats grouped by host. Pick existing sessions. Profiles reset pane sizes and keep any existing cards.
 2. Open **Activity center** to see running, idle and flagged sessions across online hosts. The latency label measures a provider availability API call, including server time. **Open here** expands the chat and adds it to this board if needed.
 3. Use **Ctrl/Cmd + Shift + K** for the command palette. Search, use the arrow keys, then press Enter. Escape closes the dialog. **Board settings → Auto-hide toolbar** collapses the bar when idle. **Show toolbar** brings it back.
+
+## Commands and layout shortcuts
+
+Open the command palette with **Ctrl/Cmd + Shift + K**. Choose **Global search** to find text in user and assistant messages across non-background top-level sessions known to the client on connected hosts. Search starts only on request. It checks the last 150 or 1,200 entries per session, shows up to three excerpts per chat and reports inaccessible chats. Hidden tool data is excluded. Selecting a result opens the chat and adds it to the board if there is room.
+
+**Performance** shows API response time, remaining quota and the time to the first assistant message from recent conversations on the active board. These are observed message timestamps, including any wait for a turn. **Board settings** can display an in-app notice for errors and approval requests. Personal layouts retain mode, grouping, column count and proportions without changing chat identities.
 
 ## Using the board
 
@@ -33,6 +39,18 @@ In **Tasks**, select the recipient chats and choose **Send to selected**. Write 
 - An unanswered group send times out per recipient after 15 seconds. A timeout cannot cancel a message already received by the host. Inspect that conversation before retrying. There is no automatic resend.
 
 ![Comparing two sample conversations](assets/compare-en.png)
+
+## Coordinate agents
+
+Select conversations in **Tasks** in the order they should work. For example, choose an implementation chat, an independent reviewer and a test chat. **Pipeline** lets you reorder them, write separate instructions and select which earlier reply to pass to each later chat. Choose **Context only** to omit earlier replies. The shared context can also be included explicitly in a normal group message.
+
+![Reviewing a three-chat pipeline using sample sessions](assets/pipeline-en.png)
+
+**Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.
+
+- **Group controls** previews the selected running turns or first queued messages. Confirm to request a stop, promote the next message or restore it to an empty Compact draft. The plugin checks each target again just before the command. The actions are independent, with no rollback. Promotion can interrupt a running turn.
+- **Compare → Consensus** groups identical sentences and lines, ignoring case and spacing. This local comparison cannot infer meaning. For analysis of contradictions and evidence use **Draft synthesis request**, then choose a recipient and review the draft. No answer leaves the comparison automatically.
+- With an answer visible in each selected chat, **Export Markdown** downloads a plain-text comparison. **Print / PDF** opens the browser print dialog where supported. Choose Save as PDF. Exports contain the displayed messages and conversation labels.
 
 ## Composer modes
 
@@ -64,7 +82,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.7.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.9.0
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.

@@ -1,3 +1,4 @@
+import { panelKey } from "./layout";
 import { useEffect, useState } from "react";
 import { View, Text } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
@@ -8,10 +9,12 @@ import { type Target } from "./collaboration";
 
 export function Response({
   target,
+  publish,
   forward,
   review,
   theme,
 }: {
+  publish: (key: string, value: string) => void;
   target: Target & { messageId?: string };
   review: (text: string) => void;
   forward: (text: string) => void;
@@ -76,6 +79,11 @@ export function Response({
   }, [target.hostId, target.agentId, target.messageId, revision, pages, live]);
   const current = Math.min(index, Math.max(0, answers.length - 1));
   const value = answers[current];
+  const key = panelKey(target);
+  useEffect(
+    () => publish(key, error || loading ? "" : (value ?? "")),
+    [key, error, loading, value, publish],
+  );
   const c = surfaceColors(theme);
   return (
     <View
