@@ -24,7 +24,9 @@ import { PromptHistoryStore } from "../../client/history.ts";
 import { interruptAgent, withdrawQueuedMessage } from "../../client/queue.ts";
 
 const exec = promisify(execFile);
-await exec("paseo", ["--version"]);
+const cliVersion = (await exec("paseo", ["--version"])).stdout.trim();
+if (process.env.EXPECTED_PASEO_VERSION)
+  assert.equal(cliVersion, process.env.EXPECTED_PASEO_VERSION);
 const root = await mkdtemp(path.join(os.tmpdir(), "mhc-"));
 const stops = [];
 const clients = [];

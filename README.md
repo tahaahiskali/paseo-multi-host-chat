@@ -34,7 +34,7 @@ Compact supports wide desktop and web windows. Paste up to four PNG, JPEG, GIF o
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.3.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.3.1
 ```
 
 Use Node.js 22.13 or later to run the local checks.
@@ -54,7 +54,7 @@ Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser
 
 ### Two-host integration and six-stream benchmark
 
-On Linux or macOS with Chromium and the Paseo 0.20.3 CLI:
+On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. GitHub Actions runs them separately with 0.20.3 and 0.21.1. To exercise both versions locally use `npm run test:hosts -- --matrix`.
 
 - `npm run test:hosts` builds the distribution archive, installs it on a temporary daemon, runs a second isolated daemon with a matching session ID, and verifies that a lost-receipt retry delivers one message to the chosen host and zero to its peer.
 - `npm run bench:streams` starts two isolated Paseo daemons with six concurrent `mock/five-minute-stream` sessions (three per host) feeding scrollable panes in headless Chromium while measuring Compact typing input-to-next-frame latency, scroll frame times, JS heap, DOM node count, daemon RSS, and parent-driven transcript re-renders. Because it uses Paseo's synthetic stream provider and a stand-in scrollable pane rather than six live remote LLM responses inside native markdown transcripts, real-world desktop app load remains a separate observation.
