@@ -39,6 +39,7 @@ export function compactBehavior(
 export class DraftStore {
   private entries = new Map<string, Draft>();
   private listeners = new Map<string, Set<() => void>>();
+  private revision = 0;
   private inventoryListeners = new Set<() => void>();
   private reserved = 0;
   private detaching = new Set<string>();
@@ -66,6 +67,14 @@ export class DraftStore {
     };
   };
 
+  getRevision = () => this.revision;
+  list() {
+    return Array.from(this.entries, ([key, draft]) => {
+      const [hostId, agentId] = JSON.parse(key);
+      return { key, panel: { hostId, agentId }, draft };
+    });
+  }
+
   hiddenIdleKeys(visible: ReadonlySet<string>) {
     return [...this.entries.keys()].filter(
       (key) => !visible.has(key) && !this.get(key).busy,
@@ -73,7 +82,6 @@ export class DraftStore {
   }
 
   private write(key: string, draft: Draft) {
-    const previous = this.entries.get(key);
     if (!draft.text && !hasAttachments(draft) && !draft.busy && !draft.error)
       this.entries.delete(key);
     else {
@@ -82,8 +90,8 @@ export class DraftStore {
       this.entries.set(key, draft);
     }
     this.listeners.get(key)?.forEach((listener) => listener());
-    if (!!previous !== this.entries.has(key) || previous?.busy !== draft.busy)
-      this.inventoryListeners.forEach((listener) => listener());
+    this.revision++;
+    this.inventoryListeners.forEach((listener) => listener());
   }
 
   setText(key: string, text: string) {
@@ -258,7 +266,7 @@ export class DraftStore {
         attempt: error instanceof AttachmentReadError ? draft.attempt : attempt,
         error:
           error instanceof AttachmentReadError
-            ? error.message
+            ? "Failed · " + error.message
             : "Delivery unconfirmed. Check this chat before retrying.",
       });
     }

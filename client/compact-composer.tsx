@@ -9,7 +9,11 @@ import {
   type DragEvent,
 } from "react";
 import { View, Text } from "react-native";
-import { getPaseoClient, useAgent, type AgentRef } from "@getpaseo/plugin/client";
+import {
+  getPaseoClient,
+  useAgent,
+  type AgentRef,
+} from "@getpaseo/plugin/client";
 import {
   extractClipboardImages,
   prepareAttachment,
@@ -85,6 +89,7 @@ export function CompactComposer({
   const status = useAgent(agent, (a) => a.status);
   const isRunning = status === "running";
   const [issue, setIssue] = useState("");
+  const [receipt, setReceipt] = useState("");
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -129,6 +134,39 @@ export function CompactComposer({
       setQueue,
     );
   }, [agent.hostId, agent.id]);
+
+  useEffect(() => {
+    if (!receipt || queue.items.some((item) => item.id === receipt)) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check(remaining: number) {
+      try {
+        const timeline = await getPaseoClient(agent.hostId)
+          .agents.ref(agent.id)
+          .timeline.refetch({ direction: "tail", limit: 40 });
+        if (!active) return;
+        const found = timeline.entries.some(
+          ({ item }) =>
+            item.type === "user_message" &&
+            (item.messageId === receipt || item.clientMessageId === receipt),
+        );
+        if (found) {
+          setReceipt("");
+          flashNotice("Delivered");
+          return;
+        }
+      } catch {
+        /* The accepted send must never be retried by the receipt check. */
+      }
+      if (active && remaining > 0)
+        timer = setTimeout(() => void check(remaining - 1), 1200);
+    }
+    timer = setTimeout(() => void check(1), 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [receipt, agent.hostId, agent.id, queue.items, flashNotice]);
 
   useLayoutEffect(() => {
     const field = input.current;
@@ -281,9 +319,12 @@ export function CompactComposer({
         const sentText = before.text;
         const queuedWhileRunning =
           behavior === "queue" && (isRunningRef.current || queue.held);
-        await store.send(key, behavior, (submitted, attempt) =>
-          deliver(getPaseoClient, agent, submitted, attempt),
-        );
+        setReceipt("");
+        let messageId = "";
+        await store.send(key, behavior, (submitted, attempt) => {
+          messageId = attempt.messageId;
+          return deliver(getPaseoClient, agent, submitted, attempt);
+        });
         const after = store.get(key);
         if (
           !after.error &&
@@ -293,7 +334,8 @@ export function CompactComposer({
         ) {
           if (sentText.trim()) historyStore.record(key, sentText);
           historyNavRef.current = INITIAL_HISTORY_NAV;
-          flashNotice(queuedWhileRunning ? "Queued" : "Sent");
+          setReceipt(messageId);
+          flashNotice(queuedWhileRunning ? "Queued" : "Accepted");
         }
       } catch {
         setIssue(
@@ -347,9 +389,7 @@ export function CompactComposer({
           }
         });
       } catch (e) {
-        setIssue(
-          e instanceof Error ? e.message : "Cannot update this draft.",
-        );
+        setIssue(e instanceof Error ? e.message : "Cannot update this draft.");
       }
     },
     [key, store],
@@ -560,6 +600,7 @@ export function CompactComposer({
         return { text: result.text, attachments: result.attachments };
       });
       historyNavRef.current = INITIAL_HISTORY_NAV;
+      if (receipt === messageId) setReceipt("");
       flashNotice("Restored to draft");
     } catch (error) {
       setIssue(
@@ -789,6 +830,11 @@ export function CompactComposer({
           </View>
         )}
       </div>
+      {draft.busy === "sending" && (
+        <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
+          Sending…
+        </Text>
+      )}
       {draft.busy === "reading" && (
         <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
           Attaching image…

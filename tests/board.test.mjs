@@ -13,6 +13,9 @@ import {
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
   migrateWorkspace,
+  importLayout,
+  exportLayout,
+  resizePair,
   movePanel,
   panelKey,
   partitionBoardRows,
@@ -198,14 +201,20 @@ test("five thousand seeded layout operations preserve identity, bounds and previ
 test("existing v2 settings parse with usage filter defaults and update provider overrides cleanly", () => {
   const existingV2 = workspaceSchema.parse({
     activeBoardId: "main",
-    boards: [{ id: "main", name: "Main", panels: null, columns: 2, mode: "compact" }],
+    boards: [
+      { id: "main", name: "Main", panels: null, columns: 2, mode: "compact" },
+    ],
     showUsage: true,
     fontScale: 100,
   });
   assert.equal(existingV2.usageScope, "enabled");
   assert.deepEqual(existingV2.usageProviders, {});
 
-  const hiddenCursor = setUsageProviderVisibility(existingV2, "Cursor/pro", false);
+  const hiddenCursor = setUsageProviderVisibility(
+    existingV2,
+    "Cursor/pro",
+    false,
+  );
   assert.deepEqual(hiddenCursor.usageProviders, { cursor: false });
   assert.equal(workspaceSchema.safeParse(hiddenCursor).success, true);
 
@@ -215,7 +224,8 @@ test("existing v2 settings parse with usage filter defaults and update provider 
 
 test("partitionBoardRows balances dynamic auto grids across 1..10 panels and fills fixed rows cleanly", () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => i);
-  const shapes = (n, cols) => partitionBoardRows(mk(n), cols).map((r) => r.length);
+  const shapes = (n, cols) =>
+    partitionBoardRows(mk(n), cols).map((r) => r.length);
   assert.deepEqual(shapes(0, "auto"), []);
   assert.deepEqual(shapes(1, "auto"), [1]);
   assert.deepEqual(shapes(2, "auto"), [2]);
@@ -238,7 +248,10 @@ test("partitionBoardRows balances dynamic auto grids across 1..10 panels and fil
   assert.equal(boardSchema.parse({ columns: 2 }).columns, 2);
   assert.equal(boardSchema.safeParse({ columns: 0 }).success, false);
   assert.equal(boardSchema.safeParse({ columns: "wide" }).success, false);
-  assert.equal(boardSchema.safeParse({ arrangement: "diagonal" }).success, false);
+  assert.equal(
+    boardSchema.safeParse({ arrangement: "diagonal" }).success,
+    false,
+  );
 });
 
 test("swapPanels and partitionTallLayout support tall-left/tall-right splits and direct swaps", () => {
@@ -280,6 +293,23 @@ test("swapPanels and partitionTallLayout support tall-left/tall-right splits and
   // Duplicating a board preserves its arrangement.
   let ws = workspaceSchema.parse({});
   ws = updateActiveBoard(ws, { panels: [a, b, c], arrangement: "tall-right" });
-  const dup = createBoard(ws, "Tall Copy", { duplicateFromId: DEFAULT_BOARD_ID });
+  const dup = createBoard(ws, "Tall Copy", {
+    duplicateFromId: DEFAULT_BOARD_ID,
+  });
   assert.equal(activeBoard(dup).arrangement, "tall-right");
+});
+
+test("resize only changes adjacent cells and survives a layout round trip", () => {
+  const weights = resizePair([1, 1, 1], 0, 0.1, 0.15);
+  assert.deepEqual(weights, [1.3, 0.7, 1]);
+  const saved = updateActiveBoard(workspaceSchema.parse({}), {
+    sizes: { "row-0": weights },
+  });
+  assert.deepEqual(importLayout(exportLayout(saved)), saved);
+  assert.throws(() => importLayout('{"format":"wrong"}'));
+  assert.throws(() => importLayout("x".repeat(524289)));
+  assert.equal(
+    activeBoard(updateActiveBoard(saved, { columns: 2 })).sizes,
+    undefined,
+  );
 });

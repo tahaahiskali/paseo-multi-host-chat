@@ -66,6 +66,7 @@ function AgentChoice({
 }
 
 export function Picker({
+  goal,
   hosts,
   theme,
   existing,
@@ -74,6 +75,7 @@ export function Picker({
   disabled,
   error,
 }: {
+  goal?: number;
   hosts: readonly Host[];
   theme: Theme;
   existing: readonly Panel[];
@@ -102,7 +104,11 @@ export function Picker({
   const added = new Set(existing.map(panelKey));
   return (
     <Modal
-      title="Select existing chat"
+      title={
+        goal
+          ? `Choose chat ${existing.length + 1} of ${goal}`
+          : "Select existing chat"
+      }
       open
       onOpenChange={(open) => {
         if (!open) close();

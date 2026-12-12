@@ -155,14 +155,19 @@ await withBoardPage(async (page, url) => {
   await click("Edit layout");
   // Change still guards an unsent draft; Hide removes the card immediately and retains
   // the draft in memory with the recovery banner until re-added or discarded.
-  await page.getByRole("button", { name: "Change", exact: true }).nth(1).click();
+  await page
+    .getByRole("button", { name: "Change", exact: true })
+    .nth(1)
+    .click();
   await page.getByText(/Finish or discard/).waitFor();
   assert.equal(await field.inputValue(), "Keep this draft on Lab");
   await page.getByRole("button", { name: "Hide", exact: true }).nth(1).click();
   await page.waitForFunction(
     () => document.querySelectorAll("[data-chat]").length === 1,
   );
-  await page.getByRole("button", { name: /Discard hidden drafts \(1\)/ }).waitFor();
+  await page
+    .getByRole("button", { name: /Discard hidden drafts \(1\)/ })
+    .waitFor();
   // Re-adding Lab recovers the draft cleanly.
   await click("Add chat");
   await click("Lab");
@@ -317,7 +322,10 @@ await withBoardPage(async (page, url) => {
     "Host names must never clutter compact toolbar usage chips",
   );
   assert.equal(
-    await page.locator("body").textContent().then((t) => t.includes("@example.com")),
+    await page
+      .locator("body")
+      .textContent()
+      .then((t) => t.includes("@example.com")),
     false,
     "Account email addresses must never be rendered in the UI",
   );
@@ -326,7 +334,9 @@ await withBoardPage(async (page, url) => {
   await page
     .getByRole("button", { name: "Provider usage across hosts" })
     .click();
-  await page.getByRole("dialog", { name: "Provider usage across hosts" }).waitFor();
+  await page
+    .getByRole("dialog", { name: "Provider usage across hosts" })
+    .waitFor();
   await page.evaluate(() => window.fixture.setUsageRemaining(44));
   await click("Refresh all");
   await page.getByText("44% left").waitFor();
@@ -465,9 +475,15 @@ await withBoardPage(async (page, url) => {
     rendersBeforeQueue,
     "Live queue tray updates must not re-render AgentChat transcripts",
   );
-  await page.getByRole("button", { name: "Send queued message now" }).first().click();
+  await page
+    .getByRole("button", { name: "Send queued message now" })
+    .first()
+    .click();
   await page.getByText("Queued (1)").waitFor();
-  await page.getByRole("button", { name: "Remove queued message" }).first().click();
+  await page
+    .getByRole("button", { name: "Remove queued message" })
+    .first()
+    .click();
   assert.equal(await studioField.inputValue(), "Second queued task");
   const qActions = await page.evaluate(() => window.fixture.queueActions);
   assert.equal(qActions[0].kind, "promote");
@@ -481,7 +497,9 @@ await withBoardPage(async (page, url) => {
     window.fixture.setAgentStatus("studio", "chat-0", "running");
     window.fixture.setAgentStatus("lab", "chat-0", "idle");
   });
-  const rendersBeforeHistory = await page.evaluate(() => window.fixture.renders);
+  const rendersBeforeHistory = await page.evaluate(
+    () => window.fixture.renders,
+  );
   await studioField.fill("WIP draft text");
   await studioField.focus();
   // First ArrowUp recalls "Queue via Cmd+Enter" sent above; next two step into daemon history.
@@ -509,18 +527,14 @@ await withBoardPage(async (page, url) => {
   // Esc inside focused running Studio composer interrupts ONLY studio/chat-0.
   await studioField.press("Escape");
   await page.getByText("Stopped", { exact: true }).waitFor();
-  assert.deepEqual(
-    await page.evaluate(() => window.fixture.interrupts),
-    [{ hostId: "studio", agentId: "chat-0", method: "reload" }],
-  );
+  assert.deepEqual(await page.evaluate(() => window.fixture.interrupts), [
+    { hostId: "studio", agentId: "chat-0", method: "reload" },
+  ]);
   // Stop button (■) also interrupts running Studio agent cleanly.
   await page
     .getByRole("button", { name: "Stop Session 0 on Studio", exact: true })
     .click();
-  assert.equal(
-    await page.evaluate(() => window.fixture.interrupts.length),
-    2,
-  );
+  assert.equal(await page.evaluate(() => window.fixture.interrupts.length), 2);
   // Pressing Esc on idle Lab composer never reloads Lab; instead restores draft if browsing history.
   await field.fill("Lab draft");
   await field.focus();
@@ -540,14 +554,13 @@ await withBoardPage(async (page, url) => {
     el.focus();
   });
   await page.keyboard.press("Escape");
-  assert.equal(
-    await page.evaluate(() => window.fixture.interrupts.length),
-    3,
-  );
+  assert.equal(await page.evaluate(() => window.fixture.interrupts.length), 3);
   await page
     .getByRole("button", { name: "Provider usage across hosts" })
     .click();
-  await page.getByRole("dialog", { name: "Provider usage across hosts" }).waitFor();
+  await page
+    .getByRole("dialog", { name: "Provider usage across hosts" })
+    .waitFor();
   await page.keyboard.press("Escape");
   assert.equal(
     await page.evaluate(() => window.fixture.interrupts.length),
@@ -589,7 +602,9 @@ await withBoardPage(async (page, url) => {
       (c) => c.charCodeAt(0),
     );
     const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], "codex-shot.png", { type: "image/png" }));
+    transfer.items.add(
+      new File([bytes], "codex-shot.png", { type: "image/png" }),
+    );
     el.dispatchEvent(
       new ClipboardEvent("paste", {
         clipboardData: transfer,
@@ -630,7 +645,9 @@ await withBoardPage(async (page, url) => {
     () => document.querySelectorAll("[data-chat]").length === 3,
   );
   const threeCardLayout = await page.evaluate(() => {
-    const rows = Array.from(document.querySelectorAll('[data-testid="mhc-row"]'));
+    const rows = Array.from(
+      document.querySelectorAll('[data-testid="mhc-row"]'),
+    );
     return rows.map((row) => ({
       width: row.getBoundingClientRect().width,
       cards: Array.from(row.querySelectorAll('[data-testid="mhc-card"]')).map(
@@ -652,7 +669,9 @@ await withBoardPage(async (page, url) => {
   );
   await click("Auto");
   await page.waitForFunction(() => {
-    const rows = Array.from(document.querySelectorAll('[data-testid="mhc-row"]'));
+    const rows = Array.from(
+      document.querySelectorAll('[data-testid="mhc-row"]'),
+    );
     return (
       rows.length === 2 &&
       rows[0].querySelectorAll('[data-testid="mhc-card"]').length === 3 &&
@@ -676,7 +695,9 @@ await withBoardPage(async (page, url) => {
       .querySelector('[data-testid="mhc-tall-pane"] [data-testid="mhc-card"]')
       .getBoundingClientRect();
     const stackRows = Array.from(
-      document.querySelectorAll('[data-testid="mhc-stack-pane"] [data-testid="mhc-row"]'),
+      document.querySelectorAll(
+        '[data-testid="mhc-stack-pane"] [data-testid="mhc-row"]',
+      ),
     ).map((r) => r.getBoundingClientRect());
     return { container, tallCard, stackRows };
   });
@@ -708,16 +729,32 @@ await withBoardPage(async (page, url) => {
     );
     const dt = new DataTransfer();
     source.dispatchEvent(
-      new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }),
+      new DragEvent("dragstart", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      }),
     );
     target.dispatchEvent(
-      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }),
+      new DragEvent("dragover", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      }),
     );
     target.dispatchEvent(
-      new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }),
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      }),
     );
     source.dispatchEvent(
-      new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }),
+      new DragEvent("dragend", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      }),
     );
   });
   await page.waitForFunction(
@@ -883,6 +920,43 @@ await withBoardPage(async (page, url) => {
       }),
     ),
   );
+  await click("Done");
+  await page.evaluate(() => {
+    window.fixture.setQueued("studio", "chat-0", []);
+    window.fixture.resetPanels(3);
+  });
+  await page.setViewportSize({ width: 1500, height: 940 });
+  await click("Spotlight");
+  assert.equal(await page.locator("[data-chat]").count(), 3);
+  await click("Unpin");
+  const bar = page.getByRole("separator", { name: "Resize columns" }).first();
+  const firstCard = page.locator('[data-testid="mhc-card"]').first();
+  const beforeWidth = (await firstCard.boundingBox()).width;
+  await bar.press("ArrowRight");
+  await page.waitForFunction(
+    (before) =>
+      document.querySelector('[data-testid="mhc-card"]').getBoundingClientRect()
+        .width > before,
+    beforeWidth,
+  );
+  await page.keyboard.press("Alt+Digit2");
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute("aria-label")?.endsWith("on Lab"),
+  );
+  await page.evaluate(() => window.fixture.flag("lab", "chat-0", "permission"));
+  await click("Attention");
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 1,
+  );
+  assert.equal(await page.locator('[data-chat="lab/chat-0"]').count(), 1);
+  await click("Attention");
+  await page.goto(url + "?narrow");
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-chat]").length === 1,
+  );
+  await click("Next");
+  await field.waitFor();
+  await page.goto(url);
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

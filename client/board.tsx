@@ -1,5 +1,4 @@
 import {
-  memo,
   useEffect,
   useRef,
   useState,
@@ -17,7 +16,7 @@ import {
   type AgentRef,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
-import { AgentChat, Modal, ProviderIcon } from "@getpaseo/plugin/client/ui";
+import { AgentChat } from "@getpaseo/plugin/client/ui";
 import {
   activeBoard,
   allPanelKeys,
@@ -36,8 +35,6 @@ import {
   migrateWorkspace,
   movePanel,
   panelKey,
-  partitionBoardRows,
-  partitionTallLayout,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
@@ -52,23 +49,21 @@ import {
   type PickTarget,
   type Workspace,
 } from "./layout";
+import { Button, surfaceColors, type Theme } from "./controls";
 import {
-  agentStatusColor,
-  Button,
-  surfaceColors,
-  type Theme,
-} from "./controls";
-import { CompactComposer } from "./compact-composer";
-import { DraftStore, hasAttachments } from "./drafts";
+  LiveChat,
+  CardHeaderIdentity,
+  CardDiscardDraftButton,
+  NewBoardModal,
+} from "./chat-card";
+import { DraftStore } from "./drafts";
 import { PromptHistoryStore } from "./history";
 import { Picker } from "./picker";
 import { UsageStore } from "./usage";
-import {
-  CardUsageBadge,
-  UsageModal,
-  UsageToolbarButton,
-} from "./usage-ui";
+import { UsageModal, UsageToolbarButton } from "./usage-ui";
 
+import { Panes } from "./panes";
+import { BoardTools, type BoardTool } from "./tools";
 const settingsDefinition = defineSettings({
   id: "board",
   scope: "device",
@@ -77,288 +72,7 @@ const settingsDefinition = defineSettings({
   migrate: migrateWorkspace,
 });
 const initial = workspaceSchema.parse({});
-const fullComposer = { controls: "all" } as const;
 const USAGE_POLL_MS = 180_000;
-
-interface LiveProps {
-  agent: AgentRef;
-  host: string;
-  mode: Board["mode"];
-  writing: boolean;
-  expanded: boolean;
-  fontScale: number;
-  store: DraftStore;
-  historyStore: PromptHistoryStore;
-  theme: Theme;
-}
-
-const LiveChat = memo(
-  function LiveChat({
-    agent,
-    host,
-    mode,
-    writing,
-    expanded,
-    fontScale,
-    store,
-    historyStore,
-    theme,
-  }: LiveProps) {
-    const title = useAgent(agent, (a) => a.title) ?? "Chat";
-    const compact = mode === "compact" && !expanded && Platform.OS === "web";
-    const nativeInput =
-      expanded ||
-      mode === "full" ||
-      (mode === "focus" && writing) ||
-      (mode === "compact" && !compact);
-    const chatScaleStyle =
-      Platform.OS === "web" && fontScale !== DEFAULT_FONT_SCALE
-        ? ({ zoom: fontScale / 100 } as Record<string, unknown>)
-        : undefined;
-    return (
-      <>
-        <View style={[{ flex: 1, minHeight: 0, minWidth: 0 }, chatScaleStyle]}>
-          <AgentChat
-            hostId={agent.hostId}
-            agentId={agent.id}
-            composer={nativeInput ? fullComposer : false}
-          />
-        </View>
-        {compact && (
-          <CompactComposer
-            agent={agent}
-            theme={theme}
-            store={store}
-            historyStore={historyStore}
-            fontScale={fontScale}
-            label={`${title} on ${host}`}
-          />
-        )}
-      </>
-    );
-  },
-  (prev, next) =>
-    prev.agent.hostId === next.agent.hostId &&
-    prev.agent.id === next.agent.id &&
-    prev.host === next.host &&
-    prev.mode === next.mode &&
-    prev.writing === next.writing &&
-    prev.expanded === next.expanded &&
-    prev.fontScale === next.fontScale &&
-    prev.store === next.store &&
-    prev.historyStore === next.historyStore &&
-    prev.theme === next.theme,
-);
-
-function CardDiscardDraftButton({
-  draftKey,
-  store,
-  theme,
-  disabled,
-  onAfterDiscard,
-}: {
-  draftKey: string;
-  store: DraftStore;
-  theme: Theme;
-  disabled: boolean;
-  onAfterDiscard(): void;
-}) {
-  const hasDraft = useSyncExternalStore(
-    (notify) => store.subscribe(draftKey, notify),
-    () => {
-      const d = store.get(draftKey);
-      return Boolean(d.text.trim()) || hasAttachments(d);
-    },
-    () => false,
-  );
-  if (!hasDraft) return null;
-  return (
-    <Button
-      label="Discard draft"
-      theme={theme}
-      disabled={disabled}
-      action={() => {
-        store.discard(draftKey);
-        onAfterDiscard();
-      }}
-    />
-  );
-}
-
-function CardHeaderIdentity({
-  agent,
-  host,
-  showUsage,
-  fontScale,
-  usageStore,
-  theme,
-  onOpenUsage,
-}: {
-  agent: AgentRef;
-  host: string;
-  showUsage: boolean;
-  fontScale: number;
-  usageStore: UsageStore;
-  theme: Theme;
-  onOpenUsage(): void;
-}) {
-  const info = useAgent(agent, (a) => ({
-    title: a.title ?? a.provider,
-    status: a.status,
-    provider: a.provider,
-  }));
-  const colors = surfaceColors(theme);
-  const dotColor = agentStatusColor(theme, info?.status);
-  const scale = fontScale / 100;
-  return (
-    <View
-      style={{
-        flex: 1,
-        minWidth: 0,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-      }}
-    >
-      <View
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: 4,
-          backgroundColor: dotColor,
-        }}
-      />
-      {typeof ProviderIcon === "function" && !!info?.provider && (
-        <ProviderIcon
-          provider={info.provider}
-          hostId={agent.hostId}
-          size={Math.round(13 * scale)}
-          color={colors.foregroundMuted}
-        />
-      )}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text
-          numberOfLines={1}
-          style={{
-            fontSize: Math.round(12 * scale),
-            fontWeight: "600",
-            color: colors.foreground,
-          }}
-        >
-          {info?.title ?? "Chat"}
-        </Text>
-        <Text
-          numberOfLines={1}
-          style={{
-            fontSize: Math.max(9, Math.round(10 * scale)),
-            color: colors.foregroundMuted,
-          }}
-        >
-          {host} · {info?.status ?? "loading"}
-        </Text>
-      </View>
-      {showUsage && !!info?.provider && (
-        <CardUsageBadge
-          hostId={agent.hostId}
-          provider={info.provider}
-          store={usageStore}
-          theme={theme}
-          onPress={onOpenUsage}
-        />
-      )}
-    </View>
-  );
-}
-
-function NewBoardModal({
-  theme,
-  currentName,
-  disabled,
-  error,
-  onCreate,
-  close,
-}: {
-  theme: Theme;
-  currentName: string;
-  disabled: boolean;
-  error: string;
-  onCreate(name: string, duplicate: boolean): void;
-  close(): void;
-}) {
-  const [name, setName] = useState("");
-  const [duplicate, setDuplicate] = useState(false);
-  const colors = surfaceColors(theme);
-  return (
-    <Modal
-      title="New board"
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <Modal.Content scrollable={false}>
-        <View style={{ gap: 10 }}>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            onSubmitEditing={() => {
-              if (!disabled && name.trim()) onCreate(name, duplicate);
-            }}
-            maxLength={MAX_BOARD_NAME}
-            placeholder="Board name (e.g. Lab + Edge)"
-            placeholderTextColor={colors.foregroundMuted}
-            accessibilityLabel="New board name"
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 5,
-              padding: 8,
-              backgroundColor: colors.surface2,
-              color: colors.foreground,
-            }}
-          />
-          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            <Button
-              label="Start empty"
-              theme={theme}
-              selected={!duplicate}
-              disabled={disabled}
-              action={() => setDuplicate(false)}
-            />
-            <Button
-              label={`Duplicate "${currentName}"`}
-              theme={theme}
-              selected={duplicate}
-              disabled={disabled}
-              action={() => setDuplicate(true)}
-            />
-          </View>
-          {!!error && (
-            <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
-              {error}
-            </Text>
-          )}
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "flex-end",
-              gap: 6,
-            }}
-          >
-            <Button label="Cancel" theme={theme} action={close} />
-            <Button
-              label="Create board"
-              theme={theme}
-              selected
-              disabled={disabled || !name.trim()}
-              action={() => onCreate(name, duplicate)}
-            />
-          </View>
-        </View>
-      </Modal.Content>
-    </Modal>
-  );
-}
 
 export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const colors = surfaceColors(theme);
@@ -369,12 +83,29 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const panels = board.panels ?? [];
   const keys = new Set(panels.map(panelKey));
   const workspaceKeys = allPanelKeys(workspace);
+  const [tool, setTool] = useState<BoardTool | null>(null);
   const matches = useAgents({
-    where: (a) => keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
+    where: (a) =>
+      (tool === "Drafts" && !a.background && !a.parentAgentId) ||
+      keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
   });
   const refs = new Map(
     matches.map((a) => [panelKey({ hostId: a.hostId, agentId: a.id }), a]),
   );
+  const alerts = useAgents({
+    where: (a) => a.requiresAttention || a.status === "error",
+  });
+  const flagged = new Set(
+    alerts.map((a) => panelKey({ hostId: a.hostId, agentId: a.id })),
+  );
+  const countAlerts = (items: readonly Panel[] | null) =>
+    items?.filter((p) => flagged.has(panelKey(p))).length ?? 0;
+  const [template, setTemplate] = useState(0);
+
+  const [activeKey, setActiveKey] = useState("");
+  const [attention, setAttention] = useState(false);
+  const [spot, setSpot] = useState("");
+  const [lastOnline] = useState(() => new Map<string, number>());
   const [store] = useState(() => new DraftStore());
   const [historyStore] = useState(() => new PromptHistoryStore());
   const [usageStore] = useState(() => new UsageStore());
@@ -403,6 +134,15 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     .map((h) => h.serverId);
   const onlineHostKey = onlineHostIds.join("\0");
 
+  useEffect(() => {
+    const connected = hosts.filter((h) => h.status === "online");
+    const mark = () => {
+      for (const host of connected) lastOnline.set(host.serverId, Date.now());
+    };
+    mark();
+    return mark;
+  }, [onlineHostKey, lastOnline]);
+
   useEffect(() => () => usageStore.dispose(), [usageStore]);
 
   useEffect(() => {
@@ -423,14 +163,102 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   }, [board.id, board.name]);
 
   const focus = keys.has(expanded) ? expanded : "";
-  const visible = focus ? panels.filter((p) => panelKey(p) === focus) : panels;
-  const tallSplit =
-    !focus && board.arrangement !== "grid"
-      ? partitionTallLayout(visible, board.arrangement, board.columns)
-      : null;
+  const narrow = layout.compact;
+  const candidates =
+    attention && !editing
+      ? panels.filter((p) => flagged.has(panelKey(p)))
+      : panels;
+  const chosen = panels.find((p) => panelKey(p) === activeKey);
+  const visible = focus
+    ? panels.filter((p) => panelKey(p) === focus)
+    : narrow && !editing
+      ? chosen && candidates.includes(chosen)
+        ? [chosen]
+        : candidates.slice(0, 1)
+      : candidates;
   const minRowHeight =
-    (editing ? 128 : 94) + Math.round(workspace.fontScale * 0.72);
-  const rows = tallSplit ? [] : partitionBoardRows(visible, board.columns);
+    (editing ? 135 : 108) + Math.round(workspace.fontScale * 0.72);
+  const overlay = !!(tool || picker || usageOpen || creatingBoard);
+  const rootRef = useRef<View>(null);
+  function activate(key: string) {
+    setActiveKey(key);
+    if (board.mode === "focus") setWriting(key);
+    if (Platform.OS === "web")
+      requestAnimationFrame(() => {
+        const cards =
+          (
+            rootRef.current as unknown as HTMLElement | null
+          )?.querySelectorAll<HTMLElement>("[data-panel-key]") ?? [];
+        for (const el of Array.from(cards))
+          if (el.dataset.panelKey === key) {
+            el.scrollIntoView({ block: "nearest" });
+            (el.querySelector("textarea") ?? el).focus();
+          }
+      });
+  }
+  useEffect(() => {
+    if (Platform.OS !== "web" || overlay || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        !e.altKey ||
+        !/^Digit[0-9]$/.test(e.code) ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
+      const idx = (Number(e.code.slice(-1)) || 10) - 1;
+      if (e.shiftKey) {
+        const target = workspace.boards[idx];
+        if (!target) return;
+        void handleSelectBoard(target.id);
+      } else {
+        const panel = candidates[idx];
+        if (!panel) return;
+        setExpanded("");
+        activate(panelKey(panel));
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+  useEffect(() => {
+    setSpot("");
+    setAttention(false);
+    setActiveKey("");
+    setWriting("");
+    setExpanded("");
+    clearDragState();
+  }, [board.id]);
+  async function openDraft(panel: Panel) {
+    const key = panelKey(panel);
+    const target = keys.has(key)
+      ? board
+      : workspace.boards.find((b) =>
+          b.panels?.some((p) => panelKey(p) === key),
+        );
+    if (!target && panels.length >= MAX_PANELS) return false;
+    const next = target ? switchBoard(workspace, target.id) : workspace;
+    if (
+      !(await saveWorkspace(
+        updateActiveBoard(next, {
+          mode: "compact",
+          ...(!target ? { panels: [...panels, panel] } : {}),
+        }),
+      ))
+    )
+      return false;
+    setEditing(false);
+    setExpanded("");
+    setAttention(false);
+    if (Platform.OS === "web") requestAnimationFrame(() => activate(key));
+    else setActiveKey(key);
+    return true;
+  }
 
   useEffect(() => {
     if (!editing || focus) {
@@ -541,7 +369,14 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         picker.kind === "replace" && isExclusiveToActiveBoard(picker.key)
           ? picker.key
           : undefined;
-      if (await saveBoard({ panels: next }, detaching)) setPicker(null);
+      if (await saveBoard({ panels: next }, detaching)) {
+        if (picker.kind === "add" && next.length < template)
+          setPicker({ kind: "add" });
+        else {
+          setPicker(null);
+          setTemplate(0);
+        }
+      }
     } catch (err) {
       setIssue(err instanceof Error ? err.message : "Selection unavailable.");
     }
@@ -624,12 +459,6 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         Update Paseo to use embedded chats.
       </Text>
     );
-  if (layout.compact)
-    return (
-      <Text style={{ color: colors.foreground }}>
-        Widen the window to open this board.
-      </Text>
-    );
   const modes: Board["mode"][] =
     Platform.OS === "web" ? ["focus", "compact", "full"] : ["focus", "full"];
   const resolvedMode = modes.includes(board.mode) ? board.mode : "full";
@@ -640,6 +469,14 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     const host = hosts.find((h) => h.serverId === panel.hostId);
     const ref = host?.status === "online" ? refs.get(key) : undefined;
     const active = writing === key;
+    const selected = activeKey === key || narrow;
+    const last = lastOnline.get(panel.hostId);
+    const hostTint = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"][
+      Math.max(
+        0,
+        hosts.findIndex((h) => h.serverId === panel.hostId),
+      ) % 5
+    ];
     const canReorder = editing && !focus && panels.length > 1 && !busy;
     const isSelected = editing && !focus && selectedMoveKey === key;
     const isSwapTarget =
@@ -654,7 +491,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         <CardHeaderIdentity
           agent={ref}
           host={host.label}
-          showUsage={workspace.showUsage && !editing}
+          minimal={workspace.minimal}
+          showUsage={workspace.showUsage && !editing && !workspace.minimal}
           fontScale={workspace.fontScale}
           usageStore={usageStore}
           theme={theme}
@@ -662,7 +500,15 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         />
       ) : (
         <Text style={{ flex: 1, fontSize: 11, color: colors.foregroundMuted }}>
-          Unavailable · {host?.label ?? "Unknown host"}
+          {host?.label ?? "Unknown host"} ·{" "}
+          {host?.status === "connecting"
+            ? "Reconnecting"
+            : host?.status === "online"
+              ? "Chat unavailable"
+              : "Offline"}
+          {last && host?.status !== "online"
+            ? " · Last online " + new Date(last).toLocaleTimeString()
+            : ""}
         </Text>
       );
 
@@ -750,6 +596,28 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         </>
       ) : (
         <>
+          {!focus &&
+            !narrow &&
+            !workspace.minimal &&
+            panels.length > 1 &&
+            ref && (
+              <Button
+                label={spot === key ? "Unpin" : "Spotlight"}
+                theme={theme}
+                action={() => setSpot(spot === key ? "" : key)}
+              />
+            )}
+          {workspace.autoHide &&
+            !selected &&
+            resolvedMode === "compact" &&
+            !focus &&
+            ref && (
+              <Button
+                label="Write"
+                theme={theme}
+                action={() => activate(key)}
+              />
+            )}
           {resolvedMode === "focus" && !focus && ref && (
             <Button
               label={active ? "Read" : "Write"}
@@ -774,6 +642,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           host={host.label}
           mode={resolvedMode}
           writing={active}
+          collapseInput={workspace.autoHide && !selected && !focus}
           expanded={!!focus}
           fontScale={workspace.fontScale}
           store={store}
@@ -787,6 +656,9 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         <div
           key={key}
           data-testid="mhc-card"
+          tabIndex={-1}
+          onFocusCapture={() => setActiveKey(key)}
+          onClick={() => setActiveKey(key)}
           data-panel-key={key}
           onDragOver={(event: DragEvent<HTMLDivElement>) => {
             if (!editing || focus) return;
@@ -822,7 +694,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             minWidth: 0,
             minHeight: 0,
             boxSizing: "border-box",
-            border: `1px solid ${highlighted ? colors.accent : colors.border}`,
+            border: `1px solid ${highlighted || selected ? colors.accent : flagged.has(key) ? colors.statusWarning : colors.border}`,
+            borderLeft: `3px solid ${hostTint}`,
             outline: highlighted
               ? `2px solid ${colors.accent}`
               : isSwapTarget
@@ -985,6 +858,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
 
   return (
     <View
+      ref={rootRef}
       style={{
         flex: 1,
         minWidth: 0,
@@ -1019,7 +893,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
             {workspace.boards.map((item) => (
               <Button
                 key={item.id}
-                label={item.name}
+                label={
+                  item.name +
+                  (countAlerts(item.panels)
+                    ? " · " + countAlerts(item.panels)
+                    : "")
+                }
                 accessibilityLabel={`Switch to board ${item.name}`}
                 theme={theme}
                 disabled={busy}
@@ -1047,64 +926,94 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
                 marginHorizontal: 2,
               }}
             />
-            {modes.map((mode) => (
-              <Button
-                key={mode}
-                label={mode[0].toUpperCase() + mode.slice(1)}
-                theme={theme}
-                disabled={busy}
-                selected={resolvedMode === mode}
-                action={() => void saveBoard({ mode })}
-              />
-            ))}
+            <Button
+              label={
+                "Attention" +
+                (countAlerts(panels) ? " · " + countAlerts(panels) : "")
+              }
+              accessibilityLabel="Attention"
+              theme={theme}
+              selected={attention}
+              action={() => {
+                setAttention(!attention);
+                setSpot("");
+                setEditing(false);
+              }}
+            />
+            <Button
+              label="Drafts"
+              theme={theme}
+              action={() => setTool("Drafts")}
+            />
+            <Button
+              label="Settings"
+              accessibilityLabel="Board settings"
+              theme={theme}
+              action={() => setTool("Layout")}
+            />
+            {(!workspace.minimal || editing) &&
+              modes.map((mode) => (
+                <Button
+                  key={mode}
+                  label={mode[0].toUpperCase() + mode.slice(1)}
+                  theme={theme}
+                  disabled={busy}
+                  selected={resolvedMode === mode}
+                  action={() => void saveBoard({ mode })}
+                />
+              ))}
             <View style={{ flex: 1 }} />
-            <Button
-              label="A−"
-              accessibilityLabel="Decrease text size"
-              theme={theme}
-              disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
-              action={() =>
-                void saveWorkspace({
-                  ...workspace,
-                  fontScale: stepFontScale(workspace.fontScale, -1),
-                })
-              }
-            />
-            {workspace.fontScale !== DEFAULT_FONT_SCALE && (
-              <Button
-                label={`${workspace.fontScale}%`}
-                accessibilityLabel="Reset text size"
-                theme={theme}
-                disabled={busy}
-                action={() =>
-                  void saveWorkspace({
-                    ...workspace,
-                    fontScale: DEFAULT_FONT_SCALE,
-                  })
-                }
-              />
+            {!workspace.minimal && (
+              <>
+                <Button
+                  label="A−"
+                  accessibilityLabel="Decrease text size"
+                  theme={theme}
+                  disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
+                  action={() =>
+                    void saveWorkspace({
+                      ...workspace,
+                      fontScale: stepFontScale(workspace.fontScale, -1),
+                    })
+                  }
+                />
+                {workspace.fontScale !== DEFAULT_FONT_SCALE && (
+                  <Button
+                    label={`${workspace.fontScale}%`}
+                    accessibilityLabel="Reset text size"
+                    theme={theme}
+                    disabled={busy}
+                    action={() =>
+                      void saveWorkspace({
+                        ...workspace,
+                        fontScale: DEFAULT_FONT_SCALE,
+                      })
+                    }
+                  />
+                )}
+                <Button
+                  label="A+"
+                  accessibilityLabel="Increase text size"
+                  theme={theme}
+                  disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
+                  action={() =>
+                    void saveWorkspace({
+                      ...workspace,
+                      fontScale: stepFontScale(workspace.fontScale, 1),
+                    })
+                  }
+                />
+                <UsageToolbarButton
+                  hosts={hosts}
+                  panels={panels}
+                  usageScope={workspace.usageScope}
+                  usageOverrides={workspace.usageProviders}
+                  store={usageStore}
+                  theme={theme}
+                  onPress={openUsageModal}
+                />
+              </>
             )}
-            <Button
-              label="A+"
-              accessibilityLabel="Increase text size"
-              theme={theme}
-              disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
-              action={() =>
-                void saveWorkspace({
-                  ...workspace,
-                  fontScale: stepFontScale(workspace.fontScale, 1),
-                })
-              }
-            />
-            <UsageToolbarButton
-              hosts={hosts}
-              panels={panels}
-              usageScope={workspace.usageScope}
-              usageOverrides={workspace.usageProviders}
-              store={usageStore}
-              theme={theme}
-              onPress={openUsageModal}
-            />
             <Button
               label="Add chat"
               theme={theme}
@@ -1119,7 +1028,11 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               theme={theme}
               disabled={busy}
               selected={editing}
-              action={() => setEditing(!editing)}
+              action={() => {
+                setEditing(!editing);
+                setSpot("");
+                setAttention(false);
+              }}
             />
             <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
               {panels.length}/{MAX_PANELS}
@@ -1193,6 +1106,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
             Layout
           </Text>
+          <Button
+            label="Equal sizes"
+            theme={theme}
+            disabled={busy || !board.sizes}
+            action={() => void saveBoard({ sizes: {} })}
+          />
           {ARRANGEMENT_CHOICES.map((arrangement: BoardArrangement) => (
             <Button
               key={arrangement}
@@ -1291,85 +1210,85 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           />
         </View>
       )}
-      {panels.length > 0 && (
-        <View style={{ flex: 1, gap: 6, minHeight: 0, overflow: "scroll" }}>
-          {tallSplit ? (
-            <View
-              testID="mhc-tall-layout"
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                minHeight:
-                  tallSplit.secondaryRows.length * (minRowHeight + 6) - 6,
-                gap: 6,
-              }}
-            >
-              {tallSplit.side === "left" && (
-                <View
-                  testID="mhc-tall-pane"
-                  style={{
-                    flex: tallSplit.primaryFlex,
-                    minWidth: 0,
-                    minHeight: 0,
-                  }}
-                >
-                  {card(tallSplit.primary)}
-                </View>
-              )}
-              <View
-                testID="mhc-stack-pane"
-                style={{
-                  flex: tallSplit.secondaryFlex,
-                  minWidth: 0,
-                  minHeight: 0,
-                  gap: 6,
-                }}
-              >
-                {tallSplit.secondaryRows.map((row, i) => (
-                  <View
-                    key={i}
-                    testID="mhc-row"
-                    style={{
-                      flex: 1,
-                      flexDirection: "row",
-                      minHeight: 0,
-                      gap: 6,
-                    }}
-                  >
-                    {row.map(card)}
-                  </View>
-                ))}
-              </View>
-              {tallSplit.side === "right" && (
-                <View
-                  testID="mhc-tall-pane"
-                  style={{
-                    flex: tallSplit.primaryFlex,
-                    minWidth: 0,
-                    minHeight: 0,
-                  }}
-                >
-                  {card(tallSplit.primary)}
-                </View>
-              )}
-            </View>
-          ) : (
-            rows.map((row, i) => (
-              <View
-                key={i}
-                testID="mhc-row"
-                style={{
-                  flex: 1,
-                  flexDirection: "row",
-                  minHeight: minRowHeight,
-                  gap: 6,
-                }}
-              >
-                {row.map(card)}
-              </View>
-            ))
-          )}
+      {narrow && !focus && !editing && candidates.length > 1 && (
+        <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+          <Button
+            label="Previous"
+            theme={theme}
+            action={() =>
+              activate(
+                panelKey(
+                  candidates[
+                    (candidates.indexOf(visible[0]) + candidates.length - 1) %
+                      candidates.length
+                  ],
+                ),
+              )
+            }
+          />
+          <Text style={{ color: colors.foreground }}>
+            {candidates.indexOf(visible[0]) + 1} / {candidates.length}
+          </Text>
+          <Button
+            label="Next"
+            theme={theme}
+            action={() =>
+              activate(
+                panelKey(
+                  candidates[
+                    (candidates.indexOf(visible[0]) + 1) % candidates.length
+                  ],
+                ),
+              )
+            }
+          />
         </View>
+      )}
+      {attention && !visible.length && (
+        <Text style={{ color: colors.foreground }}>
+          No conversations need attention.
+        </Text>
+      )}
+      {visible.length > 0 && (
+        <Panes
+          key={board.id}
+          board={board}
+          panels={visible}
+          spotlight={editing || focus ? "" : spot}
+          minimum={minRowHeight}
+          card={card}
+          editable={!busy && !focus && !attention}
+          narrow={narrow}
+          accent={colors.accent}
+          save={(sizes) => void saveBoard({ sizes })}
+        />
+      )}
+      {tool && (
+        <BoardTools
+          onTemplate={async (count) => {
+            const columns = count <= 4 ? 2 : count === 6 ? 3 : 4;
+            if (await saveBoard({ arrangement: "grid", columns, sizes: {} })) {
+              setTool(null);
+              setEditing(false);
+              setSpot("");
+              setAttention(false);
+              if (panels.length < count) {
+                setTemplate(count);
+                setPicker({ kind: "add" });
+              }
+            }
+          }}
+          tool={tool}
+          store={store}
+          workspace={workspace}
+          hosts={hosts}
+          refs={refs}
+          theme={theme}
+          save={saveWorkspace}
+          restore={openDraft}
+          close={() => setTool(null)}
+          busy={busy}
+        />
       )}
       {!panels.length && settings.status === "ready" && (
         <Text style={{ color: colors.foregroundMuted, padding: 12 }}>
@@ -1378,13 +1297,17 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       )}
       {picker && (
         <Picker
+          goal={template}
           hosts={hosts}
           theme={theme}
           existing={panels.filter(
             (p) => picker.kind !== "replace" || panelKey(p) !== picker.key,
           )}
           choose={choose}
-          close={() => setPicker(null)}
+          close={() => {
+            setPicker(null);
+            setTemplate(0);
+          }}
           disabled={busy}
           error={issue}
         />
@@ -1395,7 +1318,9 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           currentName={board.name}
           disabled={busy}
           error={issue}
-          onCreate={(name, duplicate) => void handleCreateBoard(name, duplicate)}
+          onCreate={(name, duplicate) =>
+            void handleCreateBoard(name, duplicate)
+          }
           close={() => setCreatingBoard(false)}
         />
       )}

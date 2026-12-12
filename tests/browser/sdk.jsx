@@ -138,6 +138,11 @@ window.fixture = {
   setTimelinePrompts(hostId, agentId, prompts) {
     timelinePrompts.set(hostId + "/" + agentId, [...prompts]);
   },
+  flag(hostId,id,reason) {
+    const agent=agents.find(a=>a.hostId===hostId&&a.id===id);
+    agent.requiresAttention=!!reason;agent.attentionReason=reason;
+    hosts=[...hosts];listeners.forEach(fn=>fn());
+  },
   setAgentStatus(hostId, agentId, status) {
     for (const a of agents) {
       if (a.hostId === hostId && a.id === agentId) a.status = status;
@@ -302,6 +307,7 @@ export function useSettings(definition) {
     saving: false,
     reload: async () => {},
     save: async (next, rev) => {
+      if (JSON.stringify(next,(_,v)=>v===undefined?"UNDEFINED_VALUE":v).includes("UNDEFINED_VALUE")) throw new Error("Settings cannot store undefined values");
       if (window.fixture.holdSave)
         await new Promise((resolve) => {
           window.fixture.releaseSave = resolve;

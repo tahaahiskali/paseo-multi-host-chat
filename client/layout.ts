@@ -13,14 +13,7 @@ export const MAX_USAGE_OVERRIDES = 32;
 export type UsageScope = "enabled" | "board";
 export type BoardColumns = "auto" | 1 | 2 | 3 | 4 | 5;
 export type BoardArrangement = "grid" | "tall-left" | "tall-right";
-export const COLUMN_CHOICES: readonly BoardColumns[] = [
-  "auto",
-  1,
-  2,
-  3,
-  4,
-  5,
-];
+export const COLUMN_CHOICES: readonly BoardColumns[] = ["auto", 1, 2, 3, 4, 5];
 export const ARRANGEMENT_CHOICES: readonly BoardArrangement[] = [
   "grid",
   "tall-left",
@@ -73,6 +66,12 @@ export const boardSchema = z.object({
   panels: panels.nullable().default(null),
   columns: boardColumnsSchema.default("auto"),
   arrangement: boardArrangementSchema.default("grid"),
+  sizes: z
+    .record(
+      z.string().max(32),
+      z.array(z.number().finite().min(0.01).max(10)).max(MAX_PANELS),
+    )
+    .optional(),
   mode: z.enum(["focus", "compact", "full"]).default("compact"),
 });
 export type Board = z.output<typeof boardSchema>;
@@ -113,6 +112,8 @@ export const workspaceSchema = z
         "Duplicate board identifiers",
       )
       .default([defaultBoard]),
+    autoHide: z.boolean().default(false),
+    minimal: z.boolean().default(false),
     showUsage: z.boolean().default(true),
     usageScope: z.enum(["enabled", "board"]).default("enabled"),
     usageProviders: z
@@ -137,7 +138,10 @@ export const workspaceSchema = z
   );
 export type Workspace = z.output<typeof workspaceSchema>;
 
-export function migrateWorkspace(values: unknown, fromVersion: number): unknown {
+export function migrateWorkspace(
+  values: unknown,
+  fromVersion: number,
+): unknown {
   if (fromVersion >= 2) return values;
   if (values === null || values === undefined) return {};
   const legacy = boardSchema.safeParse(values);
@@ -258,7 +262,14 @@ export function updateActiveBoard(
   patch: Partial<Board>,
 ): Workspace {
   const current = activeBoard(workspace);
+  const resetSizes =
+    (patch.columns !== undefined && patch.columns !== current.columns) ||
+    (patch.arrangement !== undefined &&
+      patch.arrangement !== current.arrangement) ||
+    (patch.panels !== undefined &&
+      patch.panels?.length !== current.panels?.length);
   const nextBoard = namedBoardSchema.parse({ ...current, ...patch });
+  if (resetSizes && patch.sizes === undefined) delete nextBoard.sizes;
   return {
     ...workspace,
     boards: workspace.boards.map((item) =>
@@ -296,6 +307,7 @@ export function createBoard(
         id,
         name,
         panels: source.panels ? source.panels.map((p) => ({ ...p })) : null,
+        ...(source.sizes ? { sizes: source.sizes } : {}),
         columns: source.columns,
         arrangement: source.arrangement,
         mode: source.mode,
@@ -340,8 +352,7 @@ export function renameBoard(
 }
 
 export function deleteBoard(workspace: Workspace, boardId: string): Workspace {
-  if (workspace.boards.length <= 1)
-    throw new Error("Keep at least one board.");
+  if (workspace.boards.length <= 1) throw new Error("Keep at least one board.");
   const index = workspace.boards.findIndex((item) => item.id === boardId);
   if (index < 0) throw new Error("The selected board no longer exists.");
   const boards = workspace.boards.filter((item) => item.id !== boardId);
@@ -484,4 +495,57 @@ export function partitionTallLayout<T>(
   const primaryFlex = maxCols === 1 ? 1 : maxCols === 2 ? 2 : 1;
   const secondaryFlex = maxCols === 1 ? 1 : maxCols === 2 ? 3 : 2;
   return { side, primary, secondaryRows, primaryFlex, secondaryFlex };
+}
+
+export function exportLayout(workspace: Workspace) {
+  return JSON.stringify(
+    {
+      format: "multi-host-chat",
+      version: 2,
+      layout: workspaceSchema.parse(workspace),
+    },
+    null,
+    2,
+  );
+}
+
+export function importLayout(raw: string): Workspace {
+  if (raw.length > 512 * 1024) throw Error("Layout exceeds 512 KiB.");
+  const doc = JSON.parse(raw);
+  if (
+    doc?.format !== "multi-host-chat" ||
+    ![1, 2].includes(doc.version) ||
+    !doc.layout ||
+    typeof doc.layout !== "object"
+  )
+    throw Error("Choose a Multi-Host Chat layout file.");
+  const result = workspaceSchema.safeParse(
+    migrateWorkspace(doc.layout, doc.version),
+  );
+  if (!result.success)
+    throw Error("The layout contains invalid panels or settings.");
+  return result.data;
+}
+
+export function resizePair(
+  weights: number[],
+  index: number,
+  shift: number,
+  minFraction: number,
+) {
+  const sum = weights[index] + weights[index + 1];
+  const min = Math.min(
+    sum / 2,
+    minFraction * weights.reduce((a, b) => a + b, 0),
+  );
+  const next = weights.slice();
+  next[index] = Math.max(
+    min,
+    Math.min(
+      sum - min,
+      weights[index] + shift * weights.reduce((a, b) => a + b, 0),
+    ),
+  );
+  next[index + 1] = sum - next[index];
+  return next;
 }

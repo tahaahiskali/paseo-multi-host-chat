@@ -5,7 +5,12 @@ import { useThemeFixture } from "./sdk";
 
 function Root() {
   const theme = useThemeFixture();
-  return <MultiHostScreen theme={theme} layout={{ compact: false }} />;
+  return (
+    <MultiHostScreen
+      theme={theme}
+      layout={{ compact: location.search.includes("narrow") }}
+    />
+  );
 }
 
 createRoot(document.getElementById("root")).render(<Root />);
