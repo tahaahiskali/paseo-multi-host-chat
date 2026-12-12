@@ -1,3 +1,4 @@
+import { bounded } from "./deadline.ts";
 import { MAX_BOARDS, MAX_PANELS } from "./layout.ts";
 import type { QueueAttachments } from "./queue.ts";
 import { MAX_IMAGE_BYTES, type Attachment } from "./images.ts";
@@ -68,6 +69,21 @@ export class DraftStore {
   };
 
   getRevision = () => this.revision;
+  snapshot(): [string, Draft][] {
+    return [...this.entries].map(([key, { busy, ...rest }]) => [key, rest]);
+  }
+  restore(entries: [string, Draft][]) {
+    for (const [key, draft] of entries) {
+      if (!this.entries.has(key))
+        this.write(key, {
+          ...draft,
+          busy: undefined,
+          error: draft.attempt
+            ? "Restored uncertain delivery. Check this chat before retrying."
+            : undefined,
+        });
+    }
+  }
   list() {
     return Array.from(this.entries, ([key, draft]) => {
       const [hostId, agentId] = JSON.parse(key);
@@ -258,7 +274,7 @@ export class DraftStore {
       error: undefined,
     });
     try {
-      await deliver(draft, attempt);
+      await bounded(deliver(draft, attempt), 30000);
       this.write(key, empty);
     } catch (error) {
       this.write(key, {

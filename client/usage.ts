@@ -1,3 +1,4 @@
+import { bounded } from "./deadline.ts";
 export type UsageTone = "ok" | "warning" | "danger" | "default";
 
 export interface RawUsageWindow {
@@ -520,9 +521,7 @@ async function readEnabledProviders(
   return fallback;
 }
 
-export function summarizeHostsUsage(
-  states: readonly HostUsageState[],
-): {
+export function summarizeHostsUsage(states: readonly HostUsageState[]): {
   remainingPct: number | null;
   tone: UsageTone;
   availableCount: number;
@@ -583,7 +582,7 @@ export class UsageStore {
     };
   }
 
-  subscribeAll = (listener: () => void): () => void => {
+  subscribeAll = (listener: () => void): (() => void) => {
     this.allListeners.add(listener);
     return () => {
       this.allListeners.delete(listener);
@@ -651,10 +650,13 @@ export class UsageStore {
       error: null,
     });
 
-    const task = Promise.all([
-      listUsage(),
-      readEnabledProviders(providersApi, current.enabledProviders),
-    ])
+    const task = bounded(
+      Promise.all([
+        listUsage(),
+        readEnabledProviders(providersApi, current.enabledProviders),
+      ]),
+      20000,
+    )
       .then(([response, enabledProviders]) => {
         const providers = (response.providers ?? []).map(
           normalizeProviderUsage,

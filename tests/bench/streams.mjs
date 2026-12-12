@@ -7,7 +7,14 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,6 +23,14 @@ import { createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
 import { withBoardPage } from "../browser/board-page.mjs";
 
+const live = process.argv.includes("--live");
+const liveModels = live ? (process.env.MHC_LIVE_MODELS ?? "").split(",") : [];
+if (live)
+  assert.ok(
+    liveModels.length === 3 &&
+      liveModels.every((x) => /^[a-z0-9-]+\/[^\s,]+$/i.test(x)),
+    "Specify three provider/model names",
+  );
 const exec = promisify(execFile);
 const cliVersion = (await exec("paseo", ["--version"])).stdout.trim();
 
@@ -37,7 +52,10 @@ async function readRssMiB(pid) {
 function percentile(values, p) {
   if (!values.length) return 0;
   const sorted = values.slice().sort((a, b) => a - b);
-  const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+  const idx = Math.min(
+    sorted.length - 1,
+    Math.floor((p / 100) * sorted.length),
+  );
   return Number(sorted[idx].toFixed(2));
 }
 
@@ -119,21 +137,24 @@ async function startDaemon(name, sessionCount) {
   for (let i = 0; i < sessionCount; i++) {
     const agent = await api.agents.create({
       cwd: path.join(root, "workspace"),
-      config: {
-        provider: "mock/five-minute-stream",
-        options: {
-          mockAssistantResponse: `Streaming output for ${name} pane ${i + 1}: `.repeat(
-            18,
-          ),
-        },
-      },
+      config: live
+        ? { provider: liveModels[i], thinkingOptionId: "low" }
+        : {
+            provider: "mock/five-minute-stream",
+            options: {
+              mockAssistantResponse:
+                `Streaming output for ${name} pane ${i + 1}: `.repeat(18),
+            },
+          },
       title: `${name === "studio" ? "Host A" : "Host B"} · Chat ${i + 1}`,
     });
     sessions.push({
       hostId: name,
       id: agent.id,
       title: `${name === "studio" ? "Host A" : "Host B"} · Chat ${i + 1}`,
-      provider: providers[i % providers.length],
+      provider: live
+        ? liveModels[i].split("/")[0]
+        : providers[i % providers.length],
       handle: agent,
     });
   }
@@ -145,6 +166,7 @@ try {
   const studio = await startDaemon("studio", 3);
   const lab = await startDaemon("lab", 3);
   const allSessions = [...studio.sessions, ...lab.sessions];
+  const markers = allSessions.map(() => randomUUID().slice(0, 8));
   const receivedPerPane = new Map(
     allSessions.map((s) => [`${s.hostId}/${s.id}`, 0]),
   );
@@ -154,18 +176,28 @@ try {
     await cdp.send("Performance.enable");
 
     await page.goto(url);
-    await page.evaluate((list) => {
-      window.fixture.liveStreams = true;
-      window.fixture.setCustomAgents(list);
-      window.fixture.resetPanels(list.length);
-    }, allSessions.map(({ hostId, id, title, provider }) => ({ hostId, id, title, provider })));
+    await page.evaluate(
+      (list) => {
+        window.fixture.liveStreams = true;
+        window.fixture.setCustomAgents(list);
+        window.fixture.resetPanels(list.length);
+      },
+      allSessions.map(({ hostId, id, title, provider }) => ({
+        hostId,
+        id,
+        title,
+        provider,
+      })),
+    );
 
     await page.waitForFunction(
       (n) => document.querySelectorAll("[data-chat]").length === n,
       allSessions.length,
     );
     // Switch to 3 columns so 6 panes form a clean 3x2 grid.
-    await page.getByRole("button", { name: "Edit layout", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Edit layout", exact: true })
+      .click();
     await page.getByRole("button", { name: "3", exact: true }).click();
     await page.getByRole("button", { name: "Done", exact: true }).click();
 
@@ -195,10 +227,15 @@ try {
     // Fire simultaneous streaming turns on all 6 real daemon sessions + seed scrollable lines.
     await Promise.all(
       allSessions.map((s, idx) =>
-        s.handle.send(`Benchmark concurrent stream ${idx + 1}`, {
-          messageId: randomUUID(),
-          activeTurnBehavior: "queue",
-        }),
+        s.handle.send(
+          live
+            ? `Output the marker ${markers[idx]} followed by ten short numbered names of imaginary colors. Plain text only. No tools, files or external actions.`
+            : `Benchmark concurrent stream ${idx + 1}`,
+          {
+            messageId: randomUUID(),
+            activeTurnBehavior: "queue",
+          },
+        ),
       ),
     );
 
@@ -216,7 +253,11 @@ try {
           }
         },
         {
-          list: allSessions.map(({ hostId, id, title }) => ({ hostId, id, title })),
+          list: allSessions.map(({ hostId, id, title }) => ({
+            hostId,
+            id,
+            title,
+          })),
           t: tick,
         },
       );
@@ -245,7 +286,11 @@ try {
             }
           },
           {
-            list: allSessions.map(({ hostId, id, title }) => ({ hostId, id, title })),
+            list: allSessions.map(({ hostId, id, title }) => ({
+              hostId,
+              id,
+              title,
+            })),
             idx: i,
           },
         );
@@ -269,7 +314,9 @@ try {
     await page
       .getByRole("button", { name: "Provider usage across hosts" })
       .click();
-    await page.getByRole("button", { name: "Refresh all", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Refresh all", exact: true })
+      .click();
     await delay(100);
     const rendersAfter = await page.evaluate(() => window.fixture.renders);
     assert.equal(
@@ -300,6 +347,32 @@ try {
       return deltas;
     });
 
+    if (live) {
+      const complete = await Promise.all(
+        allSessions.map(async (s, i) => {
+          const deadline = Date.now() + 90000;
+          while (Date.now() < deadline) {
+            const { entries } = await s.handle.timeline.refetch({
+              direction: "tail",
+              limit: 30,
+            });
+            const texts = entries
+              .filter((e) => e.item.type === "assistant_message")
+              .map((e) => e.item.text)
+              .join(" ");
+            assert.ok(
+              !markers.some((m, n) => n !== i && texts.includes(m)),
+              "Another chat's marker appeared",
+            );
+            if (texts.includes(markers[i])) return true;
+            await delay(1000);
+          }
+          return false;
+        }),
+      );
+      console.log("Verified reply markers", complete);
+      assert.equal(complete.filter(Boolean).length, 6);
+    }
     const { metrics } = await cdp.send("Performance.getMetrics");
     const metricMap = Object.fromEntries(metrics.map((m) => [m.name, m.value]));
     closed = true;
@@ -315,7 +388,7 @@ try {
     ).length;
 
     const report = {
-      scope: `2 isolated Paseo ${cliVersion} daemons, 6 concurrent mock/five-minute-stream sessions, Chromium headless 1600x1000`,
+      scope: `2 isolated Paseo ${cliVersion} daemons, 6 concurrent ${live ? "live" : "mock/five-minute-stream"} sessions, Chromium headless 1600x1000`,
       daemonEvents: {
         activePanes: activeDaemonPanes,
         totalEvents: daemonEventsTotal,
@@ -345,7 +418,9 @@ try {
         domNodes: metricMap.Nodes ?? 0,
         layoutCount: metricMap.LayoutCount ?? 0,
         recalcStyleCount: metricMap.RecalcStyleCount ?? 0,
-        taskDurationMs: Number(((metricMap.TaskDuration ?? 0) * 1000).toFixed(1)),
+        taskDurationMs: Number(
+          ((metricMap.TaskDuration ?? 0) * 1000).toFixed(1),
+        ),
       },
       daemonRssMiB: {
         left: studioRss !== null ? Number(studioRss.toFixed(1)) : null,

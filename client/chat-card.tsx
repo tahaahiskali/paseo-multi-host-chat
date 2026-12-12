@@ -1,3 +1,4 @@
+import { LastActivity } from "./command-center";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import {
@@ -169,7 +170,7 @@ export function CardHeaderIdentity({
 }: {
   agent: AgentRef;
   host: string;
-  duplicate:boolean;
+  duplicate: boolean;
   minimal: boolean;
   showUsage: boolean;
   fontScale: number;
@@ -185,6 +186,7 @@ export function CardHeaderIdentity({
     thinking: a.thinkingOptionId,
     attention: a.requiresAttention,
     reason: a.attentionReason,
+    activity: a.lastActivityAt,
   }));
   const colors = surfaceColors(theme);
   const dotColor = info?.attention
@@ -242,7 +244,8 @@ export function CardHeaderIdentity({
             color: colors.foreground,
           }}
         >
-          {info?.title ?? "Chat"}{duplicate?" · "+agent.id.slice(0,8):""}
+          {info?.title ?? "Chat"}
+          {duplicate ? " · " + agent.id.slice(0, 8) : ""}
         </Text>
         <Text
           numberOfLines={1}
@@ -267,6 +270,9 @@ export function CardHeaderIdentity({
             : ""}
         </Text>
       </View>
+      {!minimal && info?.status !== "running" && (
+        <LastActivity at={info?.activity} theme={theme} />
+      )}
       {!minimal && info?.status === "running" && (
         <Elapsed agent={agent} theme={theme} />
       )}

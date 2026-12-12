@@ -1,3 +1,6 @@
+import { readAnswers } from "./timeline.ts";
+export { replies, matchesRequest } from "./timeline.ts";
+import { bounded } from "./deadline.ts";
 import { panelKey, type Panel } from "./layout.ts";
 import { MAX_TEXT_LENGTH, type Delivery } from "./drafts.ts";
 import type { getPaseoClient } from "@getpaseo/plugin/client";
@@ -47,20 +50,17 @@ export async function readReceipt(
   target: Dispatch,
 ): Promise<"Queued" | "Delivered" | "Accepted"> {
   const ref = connect(target.hostId).agents.ref(target.agentId);
-  const state = await ref.queue.list();
+  const state = await bounded(ref.queue.list());
   if (state.items.some((item) => item.id === target.messageId)) return "Queued";
-  const history = await ref.timeline.refetch({ direction: "tail", limit: 60 });
-  return history.entries.some((entry) =>
-    matchesRequest(entry, target.messageId),
-  )
-    ? "Delivered"
-    : "Accepted";
+  const result = await readAnswers(ref.timeline, target.messageId, 3);
+  return result.found ? "Delivered" : "Accepted";
 }
 export async function sendBatch(
   connect: Connect,
   batch: Batch,
   online: ReadonlySet<string>,
   report: (key: string, status: Outcome) => void,
+  timeoutMs = 15000,
 ) {
   await Promise.all(
     batch.targets.map(async (target) => {
@@ -72,14 +72,17 @@ export async function sendBatch(
       report(key, "Sending");
       try {
         const ref = connect(target.hostId).agents.ref(target.agentId);
-        await ref.send(batch.text, {
-          messageId: target.messageId,
-          activeTurnBehavior: batch.behavior,
-          ...(batch.image ? { images: [batch.image] } : {}),
-        });
+        await bounded(
+          ref.send(batch.text, {
+            messageId: target.messageId,
+            activeTurnBehavior: batch.behavior,
+            ...(batch.image ? { images: [batch.image] } : {}),
+          }),
+          timeoutMs,
+        );
         report(key, "Accepted");
         try {
-          report(key, await readReceipt(connect, target));
+          report(key, await bounded(readReceipt(connect, target), timeoutMs));
         } catch {
           /* Acceptance remains valid if a receipt cannot be read. */
         }
@@ -89,43 +92,6 @@ export async function sendBatch(
     }),
   );
 }
-type Entry = {
-  item: {
-    type: string;
-    text?: unknown;
-    messageId?: string;
-    clientMessageId?: string;
-  };
-};
-
-export function matchesRequest({ item }: Entry, id: string) {
-  return (
-    item.type === "user_message" &&
-    (item.messageId === id || item.clientMessageId === id)
-  );
-}
-
-// A queued request can arrive well after the previous answer. Only compare
-// messages following its receipt and stop at the next user message.
-export function replies(entries: readonly Entry[], requestId?: string) {
-  const offset = requestId
-    ? entries.findIndex((entry) => matchesRequest(entry, requestId))
-    : -1;
-  if (requestId && offset < 0) return [];
-  const answers: string[] = [];
-  for (let i = offset + 1; i < entries.length; i++) {
-    const { item } = entries[i];
-    if (requestId && item.type === "user_message") break;
-    if (
-      item.type === "assistant_message" &&
-      typeof item.text === "string" &&
-      item.text.trim()
-    )
-      answers.push(item.text);
-  }
-  return answers.reverse();
-}
-
 export function sharedText(
   prompt: string,
   file?: { name: string; text: string },

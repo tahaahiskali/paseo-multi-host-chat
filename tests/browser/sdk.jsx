@@ -453,7 +453,7 @@ export const getPaseoClient = (hostId) => ({
               entries: [...prompts.map((text, idx) => ({
                 seq: idx + 1,
                 item: { type: "user_message", text },
-              })), ...(window.fixture.replies[qKey]??[]).map(text=>({item:{type:"assistant_message",text}}))],
+              })), ...(window.fixture.receipts?.[qKey]??[]), ...(window.fixture.replies[qKey]??[]).map(text=>({item:{type:"assistant_message",text}}))],
               error: null,
             };
           },

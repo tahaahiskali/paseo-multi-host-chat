@@ -1,51 +1,39 @@
+import { useWorkspace, useHostStatus } from "./board-state";
+import { LayoutEditor } from "./layout-editor";
+import { CommandCenter, Profiles, type Profile } from "./command-center";
+import { BoardBar } from "./toolbar";
+import { Journal } from "./journal";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Platform, Text, TextInput, View } from "react-native";
-import { defineSettings } from "@getpaseo/plugin";
+import { Platform, Text, View } from "react-native";
 import {
-  getPaseoClient,
-  useAgent,
   useAgents,
   useHosts,
-  useSettings,
-  type AgentRef,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import { AgentChat } from "@getpaseo/plugin/client/ui";
 import {
   activeBoard,
+  updateActiveBoard,
   allPanelKeys,
-  ARRANGEMENT_CHOICES,
   choosePanel,
-  COLUMN_CHOICES,
   createBoard,
-  DEFAULT_FONT_SCALE,
   deleteBoard,
   distinguishHosts,
   hostGroups,
   exclusivePanelKeys,
-  MAX_BOARD_NAME,
-  MAX_BOARDS,
-  MAX_FONT_SCALE,
   MAX_PANELS,
-  MIN_FONT_SCALE,
-  migrateWorkspace,
   movePanel,
   panelKey,
   renameBoard,
   resetUsageProviderOverrides,
   setUsageProviderVisibility,
-  stepFontScale,
   swapPanels,
   switchBoard,
-  updateActiveBoard,
-  workspaceSchema,
   type Board,
-  type BoardArrangement,
   type Panel,
   type PickTarget,
-  type Workspace,
 } from "./layout";
-import { Button, surfaceColors, type Theme } from "./controls";
+import { Button, surfaceColors } from "./controls";
 import {
   LiveChat,
   CardHeaderIdentity,
@@ -55,35 +43,50 @@ import {
 import { DraftStore } from "./drafts";
 import { PromptHistoryStore } from "./history";
 import { Picker } from "./picker";
-import { UsageStore } from "./usage";
-import { UsageModal, UsageToolbarButton } from "./usage-ui";
+import { UsageModal } from "./usage-ui";
 
 import { CardFrame, useCardMove } from "./card-frame";
-import { Team, type TeamDraft } from "./team";
+import { Team } from "./team";
 import { Panes } from "./panes";
 import { BoardTools, type BoardTool } from "./tools";
-const settingsDefinition = defineSettings({
-  id: "board",
-  scope: "device",
-  version: 2,
-  schema: workspaceSchema,
-  migrate: migrateWorkspace,
-});
-const initial = workspaceSchema.parse({});
 const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"];
-const USAGE_POLL_MS = 180_000;
 
-export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
+export function MultiHostScreen(props: PluginScreenProps) {
+  return <BoardScreen key={props.host?.id} {...props} />;
+}
+function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   const colors = surfaceColors(theme);
   const hosts = distinguishHosts(useHosts());
-  const settings = useSettings(settingsDefinition);
-  const workspace = settings.status === "ready" ? settings.values : initial;
+  const [store] = useState(() => new DraftStore());
+  const {
+    settings,
+    workspace,
+    issue,
+    setIssue,
+    busy,
+    saveBoard,
+    saveWorkspace,
+  } = useWorkspace(store);
+  const {
+    lastOnline,
+    usageStore,
+    usageOpen,
+    setUsageOpen,
+    openUsageModal,
+    refreshAllUsage,
+  } = useHostStatus(hosts);
   const board = activeBoard(workspace);
   const panels = board.panels ?? [];
   const keys = new Set(panels.map(panelKey));
   const workspaceKeys = allPanelKeys(workspace);
-  const [savedTasks, setSavedTasks] = useState(
-    () => new Map<string, TeamDraft>(),
+  const [journal] = useState(
+    () => new Journal(host?.id ?? "standalone", store),
+  );
+  useEffect(journal.start, [journal]);
+  const { tasks: savedTasks, history: taskHistory } = useSyncExternalStore(
+    journal.subscribe,
+    journal.snapshot,
+    journal.snapshot,
   );
   const [team, setTeam] = useState(false);
   const [tool, setTool] = useState<BoardTool | null>(null);
@@ -117,11 +120,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const [activeKey, setActiveKey] = useState("");
   const [attention, setAttention] = useState(false);
   const [spot, setSpot] = useState("");
-  const [lastOnline, setLastOnline] = useState(() => new Map<string, number>());
-  const connected = useRef<string[]>([]);
-  const [store] = useState(() => new DraftStore());
   const [historyStore] = useState(() => new PromptHistoryStore());
-  const [usageStore] = useState(() => new UsageStore());
   const hiddenDraftCount = useSyncExternalStore(
     store.subscribeInventory,
     () => store.hiddenIdleKeys(workspaceKeys).length,
@@ -134,46 +133,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   const { selectedMoveKey, setSelectedMoveKey, clearDragState } = move;
   const [renameDraft, setRenameDraft] = useState(board.name);
   const [creatingBoard, setCreatingBoard] = useState(false);
-  const [usageOpen, setUsageOpen] = useState(false);
+
   const [picker, setPicker] = useState<PickTarget | null>(null);
-  const [issue, setIssue] = useState("");
-  const saving = useRef(false);
-  const busy = settings.status !== "ready" || settings.saving;
-
-  const onlineHostIds = hosts
-    .filter((h) => h.status === "online")
-    .map((h) => h.serverId);
-  const onlineHostKey = onlineHostIds.join("\0");
-
-  useEffect(() => {
-    const online = onlineHostKey ? onlineHostKey.split("\0") : [];
-    const lost = connected.current.filter((id) => !online.includes(id));
-    connected.current = online;
-    if (lost.length) {
-      const now = Date.now();
-      setLastOnline((previous) => {
-        const next = new Map(previous);
-        for (const id of lost) next.set(id, now);
-        return next;
-      });
-    }
-  }, [onlineHostKey]);
-
-  useEffect(() => () => usageStore.dispose(), [usageStore]);
-
-  useEffect(() => {
-    const ids = onlineHostKey ? onlineHostKey.split("\0") : [];
-    if (!ids.length) return;
-    const poll = () => {
-      for (const id of ids) {
-        void usageStore.refreshHost(id, getPaseoClient);
-      }
-    };
-    poll();
-    const timer = setInterval(poll, USAGE_POLL_MS);
-    return () => clearInterval(timer);
-  }, [onlineHostKey, usageStore]);
-
   useEffect(() => {
     setRenameDraft(board.name);
   }, [board.id, board.name]);
@@ -196,7 +157,15 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       : candidates;
   const minRowHeight =
     (editing ? 135 : 108) + Math.round(workspace.fontScale * 0.72);
-  const overlay = !!(team || tool || picker || usageOpen || creatingBoard);
+  const [center, setCenter] = useState<"Commands" | "Activity" | null>(null);
+  const overlay = !!(
+    center ||
+    team ||
+    tool ||
+    picker ||
+    usageOpen ||
+    creatingBoard
+  );
   const rootRef = useRef<View>(null);
   function activate(key: string) {
     setActiveKey(key);
@@ -217,6 +186,21 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
   useEffect(() => {
     if (Platform.OS !== "web" || overlay || busy) return;
     const onKey = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.code === "KeyK" &&
+        !e.isComposing &&
+        !e.repeat &&
+        !document.querySelector('dialog[open], [role="dialog"]') &&
+        (rootRef.current as unknown as HTMLElement | null)?.getClientRects()
+          .length
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setCenter("Commands");
+        return;
+      }
       if (
         e.isComposing ||
         e.repeat ||
@@ -293,51 +277,6 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     clearDragState();
     if (!fromKey || !toKey || fromKey === toKey) return;
     await saveBoard({ panels: swapPanels(panels, fromKey, toKey) });
-  }
-
-  async function saveWorkspace(next: Workspace, detachingKey?: string) {
-    if (settings.status !== "ready" || settings.saving || saving.current) {
-      setIssue("A layout change is pending. Try again in a moment.");
-      return false;
-    }
-    saving.current = true;
-    try {
-      const persist = () => settings.save(next, settings.revision);
-      const accepted =
-        detachingKey === undefined
-          ? await persist()
-          : await store.detach(detachingKey, persist);
-      if (accepted) {
-        setIssue("");
-        return true;
-      }
-      await settings.reload();
-      setIssue(
-        "The layout changed or could not be saved. Check the board and retry.",
-      );
-    } catch (err) {
-      setIssue(
-        err instanceof Error && err.message
-          ? `Could not save the layout: ${err.message}`
-          : "Could not save the layout.",
-      );
-    } finally {
-      saving.current = false;
-    }
-    return false;
-  }
-
-  function saveBoard(change: Partial<Board>, detachingKey?: string) {
-    try {
-      return saveWorkspace(updateActiveBoard(workspace, change), detachingKey);
-    } catch (err) {
-      setIssue(
-        err instanceof Error && err.message
-          ? `Could not update the board: ${err.message}`
-          : "Could not update the board.",
-      );
-      return Promise.resolve(false);
-    }
   }
 
   function isExclusiveToActiveBoard(key: string) {
@@ -448,6 +387,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     try {
       const next = deleteBoard(workspace, board.id);
       if (await saveWorkspace(next)) {
+        journal.removeBoard(board.id);
         setExpanded("");
         setWriting("");
         setPicker(null);
@@ -457,19 +397,20 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
     }
   }
 
-  function openUsageModal() {
-    setUsageOpen(true);
-    for (const id of onlineHostIds) {
-      void usageStore.refreshHost(id, getPaseoClient);
+  async function profile(p: Profile) {
+    if (!(await saveBoard({ ...p.layout, sizes: {} }))) return;
+    setTool(null);
+    setEditing(false);
+    setAttention(false);
+    setSpot("");
+    setExpanded("");
+    if (panels.length < p.count) {
+      setTemplate(p.count);
+      setPicker({ kind: "add" });
     }
   }
-
-  function refreshAllUsage() {
-    for (const id of onlineHostIds) {
-      void usageStore.refreshHost(id, getPaseoClient, { force: true });
-    }
-  }
-
+  if (!journal.ready)
+    return <Text style={{ color: colors.foreground }}>Opening board…</Text>;
   if (typeof AgentChat !== "function")
     return (
       <Text style={{ color: colors.foreground }}>
@@ -677,6 +618,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
 
     return (
       <CardFrame
+        order={panels.map(panelKey)}
         key={key}
         panelId={key}
         theme={theme}
@@ -707,358 +649,138 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         backgroundColor: colors.surface0,
       }}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          flexWrap: "wrap",
-          paddingHorizontal: 6,
-          paddingVertical: 5,
-          borderRadius: 7,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.surface1,
+      <BoardBar
+        theme={theme}
+        workspace={workspace}
+        hosts={hosts}
+        usageStore={usageStore}
+        openUsageModal={openUsageModal}
+        canResume={savedTasks.has(board.id)}
+        hasHistory={taskHistory.some((item) => item.board === board.id)}
+        busy={busy}
+        editing={editing}
+        focus={focus}
+        narrow={narrow}
+        attention={attention}
+        overlay={overlay}
+        restore={() => setExpanded("")}
+        countAlerts={countAlerts}
+        handleSelectBoard={handleSelectBoard}
+        saveBoard={saveBoard}
+        saveWorkspace={saveWorkspace}
+        modes={modes}
+        resolvedMode={resolvedMode}
+        open={(dest) => {
+          switch (dest) {
+            case "attention":
+              setAttention(!attention);
+              setSpot("");
+              setEditing(false);
+              break;
+            case "edit":
+              setEditing(!editing);
+              setSpot("");
+              setAttention(false);
+              break;
+            case "create":
+              setIssue("");
+              setCreatingBoard(true);
+              break;
+            case "add":
+              setIssue("");
+              setPicker({ kind: "add" });
+              break;
+            case "activity":
+              setCenter("Activity");
+              break;
+            case "commands":
+              setCenter("Commands");
+              break;
+            case "settings":
+              setTool("Layout");
+              break;
+            case "drafts":
+              setTool("Drafts");
+              break;
+            case "tasks":
+              setTeam(true);
+              break;
+          }
         }}
-      >
-        {focus ? (
-          <Button
-            label="Back to board"
-            icon="ArrowLeft"
-            variant="plain"
-            theme={theme}
-            action={() => setExpanded("")}
-          />
-        ) : (
-          <>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                flexWrap: "wrap",
-                backgroundColor: colors.surface2,
-                padding: 2,
-                borderRadius: 8,
-                maxWidth: "100%",
-              }}
-            >
-              {workspace.boards.map((item) => (
-                <Button
-                  key={item.id}
-                  label={
-                    item.name +
-                    (countAlerts(item.panels)
-                      ? " · " + countAlerts(item.panels)
-                      : "")
-                  }
-                  accessibilityLabel={`Switch to board ${item.name}`}
-                  theme={theme}
-                  disabled={busy}
-                  selected={item.id === board.id}
-                  variant="segment"
-                  action={() => void handleSelectBoard(item.id)}
-                />
-              ))}
-              {workspace.boards.length < MAX_BOARDS && (
-                <Button
-                  label="+"
-                  accessibilityLabel="New board"
-                  icon="Plus"
-                  iconOnly
-                  variant="plain"
-                  theme={theme}
-                  disabled={busy}
-                  action={() => {
-                    setIssue("");
-                    setCreatingBoard(true);
-                  }}
-                />
-              )}
-            </View>
-            <View
-              style={{
-                width: 1,
-                height: 16,
-                backgroundColor: colors.border,
-                marginHorizontal: 2,
-              }}
-            />
-            <Button
-              label={
-                "Attention" +
-                (countAlerts(panels) ? " · " + countAlerts(panels) : "")
-              }
-              accessibilityLabel="Attention"
-              icon="Inbox"
-              iconOnly={narrow && !countAlerts(panels)}
-              variant="plain"
-              theme={theme}
-              selected={attention}
-              action={() => {
-                setAttention(!attention);
-                setSpot("");
-                setEditing(false);
-              }}
-            />
-            <Button
-              theme={theme}
-              label={savedTasks.has(board.id) ? "Resume task" : "Tasks"}
-              accessibilityLabel="Board tasks"
-              icon="PanelsTopLeft"
-              iconOnly={narrow}
-              variant="plain"
-              disabled={!panels.length && !savedTasks.has(board.id)}
-              action={() => setTeam(true)}
-            />
-            <Button
-              label="Drafts"
-              icon="NotebookPen"
-              variant="plain"
-              iconOnly={narrow}
-              theme={theme}
-              action={() => setTool("Drafts")}
-            />
-            <Button
-              label="Settings"
-              accessibilityLabel="Board settings"
-              icon="Settings2"
-              iconOnly
-              variant="plain"
-              theme={theme}
-              action={() => setTool("Layout")}
-            />
-            {(!workspace.minimal || editing) && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 1,
-                  padding: 2,
-                  borderRadius: 8,
-                  backgroundColor: colors.surface2,
-                }}
-              >
-                {modes.map((mode) => (
-                  <Button
-                    key={mode}
-                    variant="segment"
-                    label={mode[0].toUpperCase() + mode.slice(1)}
-                    theme={theme}
-                    disabled={busy}
-                    selected={resolvedMode === mode}
-                    action={() => void saveBoard({ mode })}
-                  />
-                ))}
-              </View>
-            )}
-            <View style={{ flex: 1 }} />
-            {!workspace.minimal && (!narrow || editing) && (
-              <>
-                <Button
-                  label="A−"
-                  variant="plain"
-                  accessibilityLabel="Decrease text size"
-                  theme={theme}
-                  disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
-                  action={() =>
-                    void saveWorkspace({
-                      ...workspace,
-                      fontScale: stepFontScale(workspace.fontScale, -1),
-                    })
-                  }
-                />
-                {workspace.fontScale !== DEFAULT_FONT_SCALE && (
-                  <Button
-                    label={`${workspace.fontScale}%`}
-                    accessibilityLabel="Reset text size"
-                    theme={theme}
-                    disabled={busy}
-                    action={() =>
-                      void saveWorkspace({
-                        ...workspace,
-                        fontScale: DEFAULT_FONT_SCALE,
-                      })
-                    }
-                  />
-                )}
-                <Button
-                  label="A+"
-                  variant="plain"
-                  accessibilityLabel="Increase text size"
-                  theme={theme}
-                  disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
-                  action={() =>
-                    void saveWorkspace({
-                      ...workspace,
-                      fontScale: stepFontScale(workspace.fontScale, 1),
-                    })
-                  }
-                />
-                <UsageToolbarButton
-                  hosts={hosts}
-                  panels={panels}
-                  usageScope={workspace.usageScope}
-                  usageOverrides={workspace.usageProviders}
-                  store={usageStore}
-                  theme={theme}
-                  onPress={openUsageModal}
-                />
-              </>
-            )}
-            <Button
-              label="Add chat"
-              icon="MessageSquarePlus"
-              iconOnly={narrow}
-              variant="primary"
-              theme={theme}
-              disabled={busy || panels.length >= MAX_PANELS}
-              action={() => {
-                setIssue("");
-                setPicker({ kind: "add" });
-              }}
-            />
-            <Button
-              label={editing ? "Done" : "Edit layout"}
-              icon={editing ? "Check" : "LayoutGrid"}
-              variant="plain"
-              iconOnly={!editing && narrow}
-              theme={theme}
-              disabled={busy}
-              selected={editing}
-              action={() => {
-                setEditing(!editing);
-                setSpot("");
-                setAttention(false);
-              }}
-            />
-            {!narrow && (
-              <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-                {panels.length}/{MAX_PANELS}
-              </Text>
-            )}
-          </>
-        )}
-      </View>
-
-      {editing && !focus && (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            flexWrap: "wrap",
-            paddingHorizontal: 8,
-            paddingVertical: 5,
-            borderRadius: 7,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface1,
-          }}
-        >
-          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-            Board
-          </Text>
-          <TextInput
-            value={renameDraft}
-            onChangeText={setRenameDraft}
-            onSubmitEditing={() => {
-              if (
-                !busy &&
-                renameDraft.trim() &&
-                renameDraft.trim() !== board.name
-              )
-                void handleRenameBoard();
-            }}
-            maxLength={MAX_BOARD_NAME}
-            accessibilityLabel="Rename active board"
-            style={{
-              minWidth: 120,
-              maxWidth: 180,
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 5,
-              paddingHorizontal: 7,
-              paddingVertical: 3,
-              fontSize: 11,
-              backgroundColor: colors.surface2,
-              color: colors.foreground,
-            }}
-          />
-          <Button
-            label="Rename"
-            theme={theme}
-            disabled={
-              busy || !renameDraft.trim() || renameDraft.trim() === board.name
+      />
+      {center && (
+        <CommandCenter
+          screen={center}
+          theme={theme}
+          hosts={hosts}
+          close={() => setCenter(null)}
+          jump={(ref) => {
+            const panel = { hostId: ref.hostId, agentId: ref.id };
+            const key = panelKey(panel);
+            if (keys.has(key)) {
+              setCenter(null);
+              setAttention(false);
+              setEditing(false);
+              setExpanded(key);
+              return;
             }
-            action={() => void handleRenameBoard()}
-          />
-          {workspace.boards.length > 1 && (
-            <Button
-              label="Delete board"
-              theme={theme}
-              danger
-              disabled={busy}
-              action={() => void handleDeleteBoard()}
-            />
-          )}
-          <View style={{ flex: 1 }} />
-          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-            Layout
-          </Text>
-          <Button
-            label="Equal sizes"
-            theme={theme}
-            disabled={busy || !board.sizes}
-            action={() => void saveBoard({ sizes: {} })}
-          />
-          {ARRANGEMENT_CHOICES.map((arrangement: BoardArrangement) => (
-            <Button
-              key={arrangement}
-              label={
-                arrangement === "hosts"
-                  ? "By host"
-                  : arrangement === "grid"
-                    ? "Grid"
-                    : arrangement === "tall-left"
-                      ? "Tall left"
-                      : "Tall right"
+            if (panels.length >= MAX_PANELS) {
+              setCenter(null);
+              setIssue("Make space to add this chat.");
+              return;
+            }
+            void saveBoard({ panels: [...panels, panel] }).then((ok) => {
+              setCenter(null);
+              if (ok) {
+                setAttention(false);
+                setEditing(false);
+                setExpanded(key);
               }
-              theme={theme}
-              disabled={busy}
-              selected={board.arrangement === arrangement}
-              action={() => {
-                clearDragState();
-                void saveBoard({ arrangement });
-              }}
-            />
-          ))}
-          {!hostColumns && (
-            <>
-              {" "}
-              <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-                Columns
-              </Text>
-              {COLUMN_CHOICES.map((choice) => (
-                <Button
-                  key={String(choice)}
-                  label={choice === "auto" ? "Auto" : String(choice)}
-                  theme={theme}
-                  disabled={busy}
-                  selected={board.columns === choice}
-                  action={() => void saveBoard({ columns: choice })}
-                />
-              ))}
-            </>
-          )}
-          {panels.length > 1 && !hostColumns && (
-            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-              {selectedMoveKey
-                ? "Click another card or Place here to swap."
-                : "Drag a card header or click two cards to swap."}
-            </Text>
-          )}
-        </View>
+            });
+          }}
+          actions={[
+            { label: "Activity center", run: () => setCenter("Activity") },
+            { label: "Board tasks", run: () => setTeam(true) },
+            { label: "Drafts", run: () => setTool("Drafts") },
+            { label: "Board settings", run: () => setTool("Layout") },
+            {
+              label: "Edit layout",
+              run: () => {
+                setSpot("");
+                setExpanded("");
+                setEditing(true);
+              },
+            },
+            ...(panels.length < MAX_PANELS
+              ? [{ label: "Add chat", run: () => setPicker({ kind: "add" }) }]
+              : []),
+            { label: "Usage", run: openUsageModal },
+            ...workspace.boards.map((b, i) => ({
+              label: "Board " + (i + 1) + " · " + b.name,
+              run: () => void handleSelectBoard(b.id),
+            })),
+          ]}
+        />
       )}
-
+      {editing && !focus && (
+        <LayoutEditor
+          board={board}
+          theme={theme}
+          canDelete={workspace.boards.length > 1}
+          busy={busy}
+          renameDraft={renameDraft}
+          setRenameDraft={setRenameDraft}
+          handleRenameBoard={handleRenameBoard}
+          handleDeleteBoard={handleDeleteBoard}
+          clearDragState={clearDragState}
+          saveBoard={saveBoard}
+          hostColumns={hostColumns}
+          selectedMoveKey={selectedMoveKey}
+        />
+      )}
+      {!!journal.issue && (
+        <Text style={{ color: colors.statusWarning }}>{journal.issue}</Text>
+      )}
       {!!(issue || settings.saveError) && (
         <View
           style={{
@@ -1159,7 +881,7 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
       )}
       {visible.length > 0 && (
         <Panes
-          key={board.id}
+          key={"panes-" + board.id}
           board={board}
           panels={visible}
           spotlight={editing || focus ? "" : spot}
@@ -1178,14 +900,12 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
           hosts={hosts}
           theme={theme}
           narrow={narrow}
+          key={"tasks-" + board.id}
+          journal={journal}
+          boardId={board.id}
           previous={savedTasks.get(board.id)}
           close={(snapshot) => {
-            setSavedTasks((previous) => {
-              const next = new Map(previous);
-              if (snapshot) next.set(board.id, snapshot);
-              else next.delete(board.id);
-              return next;
-            });
+            journal.save(board.id, snapshot);
             setTeam(false);
           }}
           open={(key) => {
@@ -1210,6 +930,8 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
               }
             }
           }}
+          applyProfile={profile}
+          journal={journal}
           tool={tool}
           store={store}
           workspace={workspace}
@@ -1224,9 +946,26 @@ export function MultiHostScreen({ theme, layout }: PluginScreenProps) {
         />
       )}
       {!panels.length && settings.status === "ready" && (
-        <Text style={{ color: colors.foregroundMuted, padding: 12 }}>
-          Choose Add chat to open an existing conversation.
-        </Text>
+        <View style={{ padding: 14, gap: 12, flex: 1 }}>
+          <Text
+            style={{
+              color: colors.foreground,
+              fontWeight: "700",
+              fontSize: 19,
+            }}
+          >
+            Build your first view
+          </Text>
+          <Text style={{ color: colors.foregroundMuted }}>
+            Choose Add chat to open an existing conversation. Or start with a
+            sample layout and pick your own sessions.
+          </Text>
+          <Profiles theme={theme} apply={profile} busy={busy} />
+          <Text style={{ color: colors.foregroundMuted }}>
+            Use Tasks to compare replies. Open the command palette for shortcuts
+            and activity.
+          </Text>
+        </View>
       )}
       {picker && (
         <Picker

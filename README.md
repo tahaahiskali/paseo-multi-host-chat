@@ -4,11 +4,17 @@ Open conversations from several connected Paseo hosts in one desktop window. Org
 
 ![Six sample sessions from two connected hosts in Compact mode](assets/board-active-en.png)
 
-[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.6.0/board-demo-en.mp4).
+[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.7.0/board-demo-en.mp4).
+
+## Start in a minute
+
+1. Open the board and choose **Development** for two full composers, **Review** for a lead with two reviewers or **Research** for six chats grouped by host. Pick existing sessions. Profiles reset pane sizes and keep any existing cards.
+2. Open **Activity center** to see running, idle and flagged sessions across online hosts. The latency label measures a provider availability API call, including server time. **Open here** expands the chat and adds it to this board if needed.
+3. Use **Ctrl/Cmd + Shift + K** for the command palette. Search, use the arrow keys, then press Enter. Escape closes the dialog. **Board settings → Auto-hide toolbar** collapses the bar when idle. **Show toolbar** brings it back.
 
 ## Using the board
 
-Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. A colored stripe identifies each host. **+** creates or copies a board.
+Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. A colored stripe identifies each host. Card headers show elapsed run time or last activity and relay Paseo’s unread and approval flags. **+** creates or copies a board.
 
 - **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. Drag the dividers to resize panels or focus a divider and use arrow keys. **Equal sizes** resets the saved proportions.
 - **By host** puts each machine in a separate column. For a six-chat setup, add three conversations from each of two connected hosts, then choose **Edit layout → By host**. Column dividers and row heights are adjustable. Switch back to Grid to arrange cards freely.
@@ -19,9 +25,12 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existin
 
 ## Working with several agents
 
-In **Tasks**, select the recipient chats and choose **Send to selected**. Write a message and optionally choose a UTF-8 file or an image on desktop or web. Review the full message and named destinations before confirming. A text file becomes part of the prompt. Images use queue delivery. Each destination has a distinct request ID. Only unresolved recipients are eligible for explicit retry. Check those conversations first. Closing Tasks keeps unfinished work on that board while the plugin screen stays open. **Resume task** restores the message, attachment, recipients and unresolved request identifiers. Discard asks for confirmation.
+In **Tasks**, select the recipient chats and choose **Send to selected**. Write a message and optionally choose a UTF-8 file or an image on desktop or web. Review the full message and named destinations before confirming. A text file becomes part of the prompt. Images use queue delivery. Each destination has a distinct request ID. Only unresolved recipients are eligible for explicit retry. Check those conversations first. Closing Tasks keeps unfinished work on that board. See local recovery below for what survives a restart. **Resume task** restores the message, attachment, recipients and unresolved request identifiers. Discard asks for confirmation.
 
-**Compare** shows the latest assistant messages from the selected sessions. **Replies** opens one session’s answers. Each view reads up to 150 recent timeline entries. After a group send, **Compare replies** follows the specific request ID on each host. If a matching reply is missing, refresh after the agent responds. Use Older, Newer or Refresh. **Forward** copies the displayed response into the editor and deselects the source. No message is sent until confirmation.
+- **Task history** lists the last 50 group sends across the installation, filtered by board. **Reopen replies** fetches answers from the original hosts using the original message IDs. A history record contains a 96-character prompt excerpt, named destinations, timestamp and last observed delivery status. It does not copy full replies or files. Removing a record leaves the conversations intact.
+- **Compare** and **Replies** refresh automatically while visible. Pause when reading an older answer. Request-specific views search up to eight pages initially. **Load earlier** extends the search in 150-entry pages up to 9,600 entries. Missing history never falls back to a different request. If the host has trimmed the request, open the original chat.
+- **Request review** quotes an answer and creates a review prompt. **Forward** uses the answer as written. Both deselect the original chat. Check recipients and content before confirming. **Prompt templates** saves up to 20 named text prompts without attachments or destination presets.
+- An unanswered group send times out per recipient after 15 seconds. A timeout cannot cancel a message already received by the host. Inspect that conversation before retrying. There is no automatic resend.
 
 ![Comparing two sample conversations](assets/compare-en.png)
 
@@ -42,7 +51,11 @@ In Compact, Enter sends with steer, Shift+Enter adds a line, and Cmd/Ctrl+Enter 
 
 ## Data and limits
 
-The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Use **Drafts** to inspect, reopen or individually discard a Compact draft. Compact drafts stay in memory while the board is mounted and survive switching between boards. If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Hiding a card retains its draft. Re-add the same chat to recover it. Finish or discard an exclusive draft before changing the chat or deleting its board.
+The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Use **Drafts** to inspect, reopen or individually discard a Compact draft. By default drafts, task history and templates stay in memory and survive switching boards while the screen is mounted.
+
+**Board settings → Enable local recovery** opts into unencrypted IndexedDB storage scoped to the current plugin host and browser profile on desktop and web. Only use this on a trusted device. The backup contains Compact and unfinished task drafts including attachments, delivery IDs, history summaries and templates. It is separate from layout exports. **Erase local recovery** removes that saved copy and keeps the current session in memory. Writes are batched and an abrupt exit can lose the latest edit. Storage failures and stale-window conflicts show a warning. Restoring never resends a message. A restored interrupted send must be checked manually.
+
+If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Hiding a card retains its draft. Re-add the same chat to recover it. Finish or discard an exclusive draft before changing the chat or deleting its board.
 
 Compact is available on the web and desktop. Native clients use the Paseo composer. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
 
@@ -51,7 +64,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.6.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.7.0
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
@@ -77,6 +90,9 @@ On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. 
 
 - `npm run test:hosts` builds the distribution archive, installs it on a temporary daemon, runs a second isolated daemon with a matching session ID, and verifies that a lost-receipt retry delivers one message to the chosen host and zero to its peer.
 - `npm run bench:streams` starts two isolated Paseo daemons with six concurrent `mock/five-minute-stream` sessions (three per host) feeding scrollable panes in headless Chromium while measuring Compact typing input-to-next-frame latency, scroll frame times, JS heap, DOM node count, daemon RSS, and parent-driven transcript re-renders. Because it uses Paseo's synthetic stream provider and a stand-in scrollable pane rather than six live remote LLM responses inside native markdown transcripts, real-world desktop app load remains a separate observation.
+
+- **Live check (optional)**. Set `MHC_LIVE_MODELS` to three comma-separated `provider/model` IDs supporting low thinking effort, then run `npm run bench:streams -- --live`. This uses configured accounts and may consume quota. It sends six synthetic color prompts, checks response markers and uses the same stand-in browser transcript. CI does not call live models.
+- **Soak check**. Run `npm run bench:soak` for eight hours or pass a duration in seconds with `npm run bench:soak -- 120`. It cycles six simulated chats through reconnects, browser freeze/resume and activity navigation. It checks draft retention, unexpected sends, JS heap after collection, DOM nodes and listeners. A browser freeze does not test a laptop sleep cycle.
 
 ### Implementation
 

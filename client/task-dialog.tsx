@@ -54,7 +54,7 @@ export function TaskDialog({
   return (
     <dialog
       ref={ref}
-      aria-label="Board tasks"
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) close();

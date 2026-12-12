@@ -1,3 +1,5 @@
+import { Profiles, type Profile } from "./command-center";
+import type { Journal } from "./journal";
 import { useState, useSyncExternalStore } from "react";
 import { View, Text, TextInput, Platform } from "react-native";
 import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -37,8 +39,12 @@ export function BoardTools({
   close,
   busy,
   hasSavedTasks,
+  applyProfile,
+  journal,
   onTemplate,
 }: {
+  applyProfile: (p: Profile) => void;
+  journal: Journal;
   hasSavedTasks: boolean;
   onTemplate: (count: number) => void;
   tool: BoardTool;
@@ -181,6 +187,18 @@ export function BoardTools({
                 <View style={row}>
                   <Button
                     theme={theme}
+                    label="Auto-hide toolbar"
+                    selected={workspace.hideToolbar}
+                    disabled={busy}
+                    action={() =>
+                      saveChange({
+                        ...workspace,
+                        hideToolbar: !workspace.hideToolbar,
+                      })
+                    }
+                  />
+                  <Button
+                    theme={theme}
                     label="Minimal view"
                     disabled={busy}
                     selected={workspace.minimal}
@@ -201,6 +219,34 @@ export function BoardTools({
                     }
                   />
                 </View>
+                {Platform.OS === "web" && typeof indexedDB !== "undefined" && (
+                  <>
+                    <View style={row}>
+                      <Button
+                        theme={theme}
+                        selected={journal.enabled}
+                        label={
+                          journal.enabled
+                            ? "Erase local recovery"
+                            : "Enable local recovery"
+                        }
+                        action={() => journal.toggle()}
+                      />
+                      <Text style={text}>
+                        {journal.enabled ? "On this device" : "Memory only"}
+                      </Text>
+                    </View>
+                    <Text style={text}>
+                      Store draft text, attachments, templates and the last 50
+                      task summaries in this browser profile. Local data is
+                      unencrypted. Turning it off erases the saved copy.
+                    </Text>
+                    {!!journal.issue && (
+                      <Text style={text}>{journal.issue}</Text>
+                    )}
+                  </>
+                )}
+                <Profiles apply={applyProfile} theme={theme} busy={busy} />
                 <Text style={text}>
                   Grid templates · keep current chats and choose any empty slots
                 </Text>
@@ -228,8 +274,7 @@ export function BoardTools({
                 <Text style={text}>
                   Layout files contain board names, host and session
                   identifiers, sizes and preferences. Import replaces this
-                  device’s layouts. Drafts stay in memory while the board is
-                  open.
+                  device’s layouts. Local recovery is separate from layout transfer.
                 </Text>
                 <View style={row}>
                   <Button

@@ -114,6 +114,7 @@ export const workspaceSchema = z
         "Duplicate board identifiers",
       )
       .default([defaultBoard]),
+    hideToolbar: z.boolean().default(false),
     autoHide: z.boolean().default(false),
     minimal: z.boolean().default(false),
     showUsage: z.boolean().default(true),

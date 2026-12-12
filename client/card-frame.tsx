@@ -27,6 +27,7 @@ export function useCardMove() {
 }
 
 type Props = {
+  order: string[];
   panelId: string;
   theme: Theme;
   selected: boolean;
@@ -41,6 +42,7 @@ type Props = {
   children: ReactNode;
 };
 export function CardFrame({
+  order,
   panelId: key,
   theme,
   selected,
@@ -113,6 +115,7 @@ export function CardFrame({
           flex: 1,
           minWidth: 0,
           minHeight: 0,
+          position: "relative",
           boxSizing: "border-box",
           border: `1px solid ${highlighted || selected ? colors.accent : colors.border}`,
           borderLeft: `3px solid ${hostTint}`,
@@ -232,6 +235,29 @@ export function CardFrame({
             headerActions
           )}
         </View>
+        {canReorder &&
+          dragOverKey === key &&
+          draggingKey &&
+          draggingKey !== key && (
+            <div
+              aria-live="polite"
+              style={{
+                position: "absolute",
+                inset: 8,
+                zIndex: 8,
+                pointerEvents: "none",
+                display: "grid",
+                placeItems: "center",
+                borderRadius: 10,
+                background: colors.surface1,
+                opacity: 0.94,
+                color: colors.foreground,
+                border: "2px dashed " + colors.accent,
+              }}
+            >
+              Swap with card {order.indexOf(draggingKey) + 1} · Drop here
+            </div>
+          )}
         {chatBody}
       </div>
     );

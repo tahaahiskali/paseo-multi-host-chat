@@ -3,14 +3,17 @@ import { View, Text } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, type Theme } from "./controls";
-import { replies, type Target } from "./collaboration";
+import { readAnswers } from "./timeline";
+import { type Target } from "./collaboration";
 
 export function Response({
   target,
   forward,
+  review,
   theme,
 }: {
   target: Target & { messageId?: string };
+  review: (text: string) => void;
   forward: (text: string) => void;
   theme: Theme;
 }) {
@@ -19,30 +22,60 @@ export function Response({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [pages, setPages] = useState(target.messageId ? 8 : 1);
+  const [more, setMore] = useState(false);
+  const [live, setLive] = useState(true);
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
-    setAnswers([]);
-    setIndex(0);
-    async function read() {
-      const result = await getPaseoClient(target.hostId)
-        .agents.ref(target.agentId)
-        .timeline.refetch({ direction: "tail", limit: 150 });
-      if (result.error) throw Error();
-      if (active) setAnswers(replies(result.entries, target.messageId));
+    const cache = {};
+    let delay = 3500;
+    let timer: ReturnType<typeof setTimeout>;
+    async function read(first = false) {
+      if (!active) return;
+      if (first) setLoading(true);
+      try {
+        if (typeof document !== "undefined" && document.hidden && !first)
+          return;
+        const timeline = getPaseoClient(target.hostId).agents.ref(
+          target.agentId,
+        ).timeline;
+        const result = await readAnswers(
+          timeline,
+          target.messageId,
+          pages,
+          () => active,
+          cache,
+        );
+        if (!active) return;
+        delay = pages > 8 ? 12000 : 3500;
+        setError("");
+        setMore(result.more);
+        setAnswers((previous) => {
+          if (
+            previous.length === result.answers.length &&
+            previous.every((v, i) => v === result.answers[i])
+          )
+            return previous;
+          return result.answers;
+        });
+      } catch {
+        delay = Math.min(30000, delay * 2);
+        if (active) setError("Could not refresh. Check the connection.");
+      } finally {
+        if (active) {
+          setLoading(false);
+          if (live) timer = setTimeout(() => void read(), delay);
+        }
+      }
     }
-    void read()
-      .catch(() => {
-        if (active) setError("Could not read this conversation.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void read(true);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [target.hostId, target.agentId, target.messageId, revision]);
+  }, [target.hostId, target.agentId, target.messageId, revision, pages, live]);
+  const current = Math.min(index, Math.max(0, answers.length - 1));
+  const value = answers[current];
   const c = surfaceColors(theme);
   return (
     <View
@@ -74,9 +107,30 @@ export function Response({
       >
         {answers.length > 0 && (
           <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-            {index + 1} / {answers.length}
+            {current + 1} / {answers.length}
           </Text>
         )}
+        <Button
+          theme={theme}
+          label={live ? "Pause live" : "Resume live"}
+          action={() => {
+            setLive(!live);
+            setIndex(0);
+          }}
+        />
+        {more && pages < 64 && (
+          <Button
+            theme={theme}
+            label="Load earlier"
+            action={() => setPages((n) => Math.min(n + 8, 64))}
+          />
+        )}
+        <Button
+          theme={theme}
+          label="Request review"
+          disabled={!value || !!error || loading}
+          action={() => review(value)}
+        />
         <Button
           label="Refresh"
           iconOnly
@@ -91,8 +145,11 @@ export function Response({
           icon="ChevronLeft"
           iconOnly
           variant="plain"
-          action={() => setIndex((i) => i + 1)}
-          disabled={index + 1 >= answers.length}
+          action={() => {
+            setLive(false);
+            setIndex(current + 1);
+          }}
+          disabled={current + 1 >= answers.length}
           theme={theme}
         />
         <Button
@@ -100,15 +157,15 @@ export function Response({
           icon="ChevronRight"
           iconOnly
           variant="plain"
-          action={() => setIndex((i) => i - 1)}
-          disabled={!index}
+          action={() => setIndex(current - 1)}
+          disabled={!current}
           theme={theme}
         />
         <Button
           label="Forward"
           icon="Forward"
-          action={() => forward(answers[index])}
-          disabled={!answers[index]}
+          action={() => forward(value)}
+          disabled={!value || !!error || loading}
           theme={theme}
         />
       </View>
@@ -117,13 +174,17 @@ export function Response({
           selectable
           style={{ color: c.foreground, fontSize: 15, lineHeight: 23 }}
         >
-          {loading
+          {loading && !value
             ? "Loading…"
             : error ||
-              answers[index] ||
-              (target.messageId
-                ? "No matching reply yet. Refresh after the agent responds."
-                : "No assistant reply in the recent history.")}
+              value ||
+              (more && target.messageId
+                ? pages >= 64
+                  ? "Search limit reached. Open the original conversation."
+                  : "Request outside this window. Load earlier messages."
+                : target.messageId
+                  ? "No matching reply yet."
+                  : "No assistant reply in the recent history.")}
         </Text>
       </ScrollView>
     </View>
