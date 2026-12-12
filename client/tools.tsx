@@ -1,3 +1,4 @@
+import { Recovery } from "./recovery";
 import { Profiles, type Profile } from "./command-center";
 import type { Journal } from "./journal";
 import { useState, useSyncExternalStore } from "react";
@@ -219,32 +220,8 @@ export function BoardTools({
                     }
                   />
                 </View>
-                {Platform.OS === "web" && typeof indexedDB !== "undefined" && (
-                  <>
-                    <View style={row}>
-                      <Button
-                        theme={theme}
-                        selected={journal.enabled}
-                        label={
-                          journal.enabled
-                            ? "Erase local recovery"
-                            : "Enable local recovery"
-                        }
-                        action={() => journal.toggle()}
-                      />
-                      <Text style={text}>
-                        {journal.enabled ? "On this device" : "Memory only"}
-                      </Text>
-                    </View>
-                    <Text style={text}>
-                      Store draft text, attachments, templates and the last 50
-                      task summaries in this browser profile. Local data is
-                      unencrypted. Turning it off erases the saved copy.
-                    </Text>
-                    {!!journal.issue && (
-                      <Text style={text}>{journal.issue}</Text>
-                    )}
-                  </>
+                {Platform.OS === "web" && (
+                  <Recovery journal={journal} theme={theme} />
                 )}
                 <Profiles apply={applyProfile} theme={theme} busy={busy} />
                 <Text style={text}>
@@ -274,7 +251,8 @@ export function BoardTools({
                 <Text style={text}>
                   Layout files contain board names, host and session
                   identifiers, sizes and preferences. Import replaces this
-                  device’s layouts. Local recovery is separate from layout transfer.
+                  device’s layouts. Local recovery is separate from layout
+                  transfer.
                 </Text>
                 <View style={row}>
                   <Button

@@ -52,7 +52,7 @@ export async function readReceipt(
   const ref = connect(target.hostId).agents.ref(target.agentId);
   const state = await bounded(ref.queue.list());
   if (state.items.some((item) => item.id === target.messageId)) return "Queued";
-  const result = await readAnswers(ref.timeline, target.messageId, 3);
+  const result = await readAnswers(ref.timeline, target.messageId);
   return result.found ? "Delivered" : "Accepted";
 }
 export async function sendBatch(

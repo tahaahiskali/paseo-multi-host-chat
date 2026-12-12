@@ -1,3 +1,5 @@
+import { reconcile } from "./reconcile.ts";
+import { derive, seal, unseal, type Keys, type Sealed } from "./vault.ts";
 import type { TeamDraft } from "./team";
 import type { Dispatch, Outcome } from "./collaboration.ts";
 import { panelKey } from "./layout.ts";
@@ -17,7 +19,7 @@ type Session = {
   templates: Template[];
   tasks: Map<string, TeamDraft>;
 };
-type Backup = Session & { drafts: [string, Draft][]; revision: string };
+export type Backup = Session & { drafts: [string, Draft][]; revision: string };
 
 function unfinished(task: TeamDraft) {
   if (!task.batch || !Object.keys(task.statuses).length) return task;
@@ -45,8 +47,8 @@ function transact(
   db: IDBDatabase,
   key: string,
   revision?: string,
-  value?: Backup,
-): Promise<Backup | undefined> {
+  value?: Backup | Sealed,
+): Promise<Backup | Sealed | undefined> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(
       "devices",
@@ -78,6 +80,22 @@ export class Journal {
   private key: string;
   private drafts: DraftStore;
   private live = false;
+  private baseline?: Backup;
+  private persisted?: Backup;
+  private keys?: Keys;
+  private sealed?: Sealed;
+  private changed = false;
+  working = false;
+  skipped = false;
+  get locked() {
+    return !!this.sealed && !this.skipped;
+  }
+  get available() {
+    return !!this.db && !this.skipped;
+  }
+  get protected() {
+    return !!this.keys;
+  }
   enabled = false;
   issue = "";
   ready = false;
@@ -111,14 +129,14 @@ export class Journal {
       this.db = db;
       const saved = await transact(db, this.key);
       if (!saved || closed) return;
-      this.enabled = true;
       this.revision = saved.revision;
-      this.drafts.restore(saved.drafts);
-      this.state = {
-        tasks: new Map([...saved.tasks].map(([k, t]) => [k, unfinished(t)])),
-        history: saved.history,
-        templates: saved.templates,
-      };
+      if ("format" in saved) {
+        this.sealed = saved;
+        return;
+      }
+      this.load(saved);
+      this.issue =
+        "Legacy recovery is unencrypted. Protect or erase it in board settings before saving more changes.";
     };
     void setup()
       .catch(() => {
@@ -142,53 +160,128 @@ export class Journal {
         window.removeEventListener("pagehide", this.flush);
       this.flush();
       const db = this.db;
-      void this.chain.finally(() => db?.close());
+      void this.chain.finally(async () => {
+        await this.chain;
+        db?.close();
+      });
     };
   };
+  private load(saved: Backup) {
+    this.drafts.restore(saved.drafts);
+    this.state = {
+      tasks: new Map([...saved.tasks].map(([k, t]) => [k, unfinished(t)])),
+      history: saved.history,
+      templates: saved.templates,
+    };
+    this.enabled = true;
+    this.persisted = saved;
+    this.baseline = {
+      ...this.state,
+      drafts: this.drafts.snapshot(),
+      revision: saved.revision,
+    };
+    this.revision = saved.revision;
+  }
+  skip() {
+    if (this.working) return;
+    this.skipped = true;
+    this.issue = "Recovery locked. Reopen this board to unlock saved drafts.";
+    this.patch({}, false);
+  }
   private schedule = () => {
-    if (!this.enabled || !this.ready || !this.live || this.timer) return;
-    this.timer = setTimeout(this.flush, 120);
+    if (!this.ready || !this.live) return;
+    if (this.working) {
+      this.changed = true;
+      return;
+    }
+    if (!this.enabled || this.timer || this.issue) return;
+    this.timer = setTimeout(this.flush, 160);
   };
   private flush = () => {
     if (!this.timer) return;
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.write();
+    this.write("save");
   };
-  toggle = () => {
-    if (!this.ready || !this.db) return;
-    this.enabled = !this.enabled;
+  write(action: "enable" | "erase" | "unlock" | "save", password = "") {
+    const db = this.db;
+    if (!this.ready || !db || this.working || this.skipped) return;
+    if (action === "enable" && password.length < 10) {
+      this.issue = "Use at least 10 characters.";
+      this.patch({}, false);
+      return;
+    }
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.patch({}, false);
-    this.write();
-  };
-  private write() {
-    const db = this.db;
-    if (!db) return;
-    const value = this.enabled
-      ? {
-          ...this.state,
-          drafts: this.drafts.snapshot(),
-          revision:
-            globalThis.crypto?.randomUUID?.() ??
-            Date.now() + "-" + Math.random(),
-        }
-      : undefined;
+    this.working = true;
+    this.changed = false;
+    if (action !== "save") this.patch({}, false);
     this.chain = this.chain
       .then(async () => {
-        await transact(db, this.key, this.revision, value);
-        this.revision = value?.revision ?? "";
-        if (this.issue) {
-          this.issue = "";
-          this.patch({}, false);
+        if (action === "unlock") {
+          const saved = this.sealed;
+          if (!saved) return;
+          const keys = await derive(password, saved.salt);
+          const data = await unseal(saved, this.key, keys);
+          this.load(data);
+          this.keys = keys;
+          this.sealed = undefined;
+          this.changed = false;
+        } else if (action === "erase") {
+          await transact(db, this.key, this.revision, undefined);
+          this.enabled = false;
+          this.persisted = undefined;
+          this.baseline = undefined;
+          this.sealed = undefined;
+          this.keys = undefined;
+          this.revision = "";
+        } else {
+          const keys = action === "enable" ? await derive(password) : this.keys;
+          if (!keys) throw Error("Protect legacy data first");
+          const data = {
+            ...this.state,
+            drafts: this.drafts.snapshot(),
+            revision: crypto.randomUUID(),
+          };
+          let saved = this.persisted;
+          if (action === "save") {
+            const current = await transact(db, this.key);
+            if (!current || !("format" in current))
+              throw Error("Saved copy unavailable");
+            if (current.revision !== this.revision)
+              saved = await unseal(current, this.key, keys);
+          }
+          const next =
+            this.baseline && saved
+              ? await reconcile(this.baseline, data, saved)
+              : data;
+          const value = await seal(next, this.key, keys);
+          await transact(db, this.key, saved?.revision ?? this.revision, value);
+          this.persisted = next;
+          this.baseline = data;
+          this.revision = data.revision;
+          this.keys = keys;
+          this.enabled = true;
         }
+        this.issue = "";
       })
       .catch(() => {
         this.issue =
-          "Local recovery did not save. Check storage or another open window before closing.";
-        this.patch({}, false);
+          action === "unlock"
+            ? "Could not unlock. Check the passphrase and saved data."
+            : action === "erase"
+              ? "Could not erase local recovery. The saved copy may still exist."
+              : "Local recovery did not save. Check storage or another open window before closing.";
+      })
+      .finally(() => {
+        this.working = false;
+        if (action !== "save" || this.issue) this.patch({}, false);
+        if (this.changed) {
+          if (this.live) this.schedule();
+          else if (this.enabled && !this.issue) void this.write("save");
+        }
       });
+    return this.chain;
   }
   save(board: string, draft?: TeamDraft) {
     const tasks = new Map(this.state.tasks);

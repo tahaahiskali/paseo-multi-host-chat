@@ -1,3 +1,4 @@
+import { Recovery } from "./recovery";
 import { useWorkspace, useHostStatus } from "./board-state";
 import { LayoutEditor } from "./layout-editor";
 import { CommandCenter, Profiles, type Profile } from "./command-center";
@@ -411,6 +412,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   }
   if (!journal.ready)
     return <Text style={{ color: colors.foreground }}>Opening board…</Text>;
+  if (journal.locked) return <Recovery theme={theme} journal={journal} />;
   if (typeof AgentChat !== "function")
     return (
       <Text style={{ color: colors.foreground }}>

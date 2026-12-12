@@ -39,7 +39,14 @@ await withBoardPage(async (page, url) => {
   await page.reload();
   assert.equal(await field.inputValue(), "");
   await click("Board settings");
+  const passphrase = crypto.randomUUID();
+  async function unlock(window) {
+    await window.locator('[aria-label="Recovery passphrase"]').fill(passphrase);
+    await window.getByRole("button", { name: "Unlock", exact: true }).click();
+  }
+  await page.locator('[aria-label="Recovery passphrase"]').fill(passphrase);
   await click("Enable local recovery");
+  await page.getByText("Encrypted local recovery").waitFor();
   await click("Close");
   await field.fill("Saved in Studio");
   await field.evaluate((el) => {
@@ -74,6 +81,13 @@ await withBoardPage(async (page, url) => {
   await button("Quality").waitFor();
   await page.waitForTimeout(400);
   await page.reload();
+  await page
+    .locator('[aria-label="Recovery passphrase"]')
+    .fill("invalid passphrase");
+  await click("Unlock");
+  await page.getByText(/Could not unlock/).waitFor();
+  assert.equal(await field.count(), 0);
+  await unlock(page);
   assert.equal(await field.inputValue(), "Saved in Studio");
   await page.getByRole("img", { name: "Pasted image" }).waitFor();
   const opened = page.waitForEvent("popup");
@@ -81,6 +95,7 @@ await withBoardPage(async (page, url) => {
     window.open(location.href, "_blank");
   });
   const peer = await opened;
+  await unlock(peer);
   const old = peer.getByRole("textbox", {
     name: "Compact message: Session 0 on Studio",
   });
@@ -95,14 +110,26 @@ await withBoardPage(async (page, url) => {
     () => window.fixture.calls[0].options.messageId,
   );
   await click("Close");
+  await field.fill("New Studio value");
   await page.waitForTimeout(400);
   await page.reload();
+  await unlock(page);
   await click("Board tasks");
   await old.fill("A stale edit");
   await peer
     .getByText(/Local recovery did not save/)
     .first()
     .waitFor({ timeout: 4000 });
+  const peerClick = (name) =>
+    peer.getByRole("button", { name, exact: true }).click();
+  await peerClick("Board settings");
+  await peerClick("Erase local recovery");
+  await peerClick("Confirm erase");
+  await peer
+    .getByText(/Could not erase/)
+    .first()
+    .waitFor();
+  await peer.getByText("Encrypted local recovery").waitFor();
   await peer.close();
   await click("Task history");
   await click("Reopen replies");
@@ -134,6 +161,7 @@ await withBoardPage(async (page, url) => {
   await click("Close");
   await click("Board settings");
   await click("Erase local recovery");
+  await click("Confirm erase");
   await page.waitForTimeout(300);
   await click("Auto-hide toolbar");
   await page.mouse.move(900, 800);

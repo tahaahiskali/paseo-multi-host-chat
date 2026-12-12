@@ -1,5 +1,9 @@
 import { bounded } from "./deadline.ts";
+export const REQUEST_PAGES = 8;
+export const MAX_PAGES = 64;
 export type Entry = {
+  turnId?: string;
+  timestamp?: string;
   item: {
     type: string;
     text?: unknown;
@@ -16,16 +20,26 @@ export function matchesRequest({ item }: Entry, id: string) {
 }
 
 // A queued request can arrive well after the previous answer. Only compare
-// messages following its receipt and stop at the next user message.
+// messages after its receipt. Cross a follow-up only with a matching turn ID.
 export function replies(entries: readonly Entry[], requestId?: string) {
   const offset = requestId
     ? entries.findIndex((entry) => matchesRequest(entry, requestId))
     : -1;
   if (requestId && offset < 0) return [];
+  const turn = entries[offset]?.turnId;
+  let crossed = false;
   const answers: string[] = [];
   for (let i = offset + 1; i < entries.length; i++) {
     const { item } = entries[i];
-    if (requestId && item.type === "user_message") break;
+    if (requestId) {
+      const next = entries[i].turnId;
+      if (turn && next && turn !== next) break;
+      if (item.type === "user_message") {
+        if (!turn || next !== turn) break;
+        crossed = true;
+      }
+      if (crossed && !next) continue;
+    }
     if (
       item.type === "assistant_message" &&
       typeof item.text === "string" &&
@@ -57,7 +71,7 @@ export type Timeline = {
 export async function readAnswers(
   timeline: Timeline,
   id?: string,
-  pages = 8,
+  pages = REQUEST_PAGES,
   active = () => true,
   cache?: {
     cursor?: Cursor;

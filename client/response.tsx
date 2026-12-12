@@ -3,7 +3,7 @@ import { View, Text } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, type Theme } from "./controls";
-import { readAnswers } from "./timeline";
+import { readAnswers, REQUEST_PAGES, MAX_PAGES } from "./timeline";
 import { type Target } from "./collaboration";
 
 export function Response({
@@ -22,7 +22,7 @@ export function Response({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [pages, setPages] = useState(target.messageId ? 8 : 1);
+  const [pages, setPages] = useState(target.messageId ? REQUEST_PAGES : 1);
   const [more, setMore] = useState(false);
   const [live, setLive] = useState(true);
   useEffect(() => {
@@ -118,11 +118,13 @@ export function Response({
             setIndex(0);
           }}
         />
-        {more && pages < 64 && (
+        {more && pages < MAX_PAGES && (
           <Button
             theme={theme}
             label="Load earlier"
-            action={() => setPages((n) => Math.min(n + 8, 64))}
+            action={() =>
+              setPages((n) => Math.min(n + REQUEST_PAGES, MAX_PAGES))
+            }
           />
         )}
         <Button
@@ -179,7 +181,7 @@ export function Response({
             : error ||
               value ||
               (more && target.messageId
-                ? pages >= 64
+                ? pages >= MAX_PAGES
                   ? "Search limit reached. Open the original conversation."
                   : "Request outside this window. Load earlier messages."
                 : target.messageId

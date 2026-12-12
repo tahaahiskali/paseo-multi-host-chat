@@ -125,3 +125,105 @@ test("history deduplicates retries and keeps a bounded summary without image con
   journal.removeBoard("main");
   assert.equal(journal.snapshot().history.length, 0);
 });
+
+test("steering inside one turn retains the final answer without borrowing a later turn", async () => {
+  const { replies } = await import("../client/timeline.ts");
+  const events = [
+    { turnId: "first", item: { type: "user_message", messageId: "q" } },
+    { turnId: "first", item: { type: "user_message", messageId: "steer" } },
+    { turnId: "first", item: { type: "assistant_message", text: "result" } },
+    { turnId: "second", item: { type: "user_message", messageId: "next" } },
+    {
+      turnId: "second",
+      item: { type: "assistant_message", text: "unrelated" },
+    },
+  ];
+  assert.deepEqual(replies(events, "q"), ["result"]);
+  assert.deepEqual(
+    replies(
+      events.map(({ item }) => ({ item })),
+      "q",
+    ),
+    [],
+  );
+});
+
+test("receipt and comparison agree with 500 intermediate tools", async () => {
+  const { readReceipt } = await import("../client/collaboration.ts");
+  const data = [
+    { item: { type: "user_message", clientMessageId: "task" } },
+    ...Array.from({ length: 500 }, () => ({ item: { type: "tool_call" } })),
+    { item: { type: "assistant_message", text: "result" } },
+  ];
+  const timeline = {
+    refetch: async ({ cursor, limit }) => {
+      const end = cursor?.seq ?? data.length,
+        seq = Math.max(0, end - limit);
+      return {
+        entries: data.slice(seq, end),
+        startCursor: { seq, epoch: "session" },
+        hasOlder: seq > 0,
+      };
+    },
+  };
+  const connect = () => ({
+    agents: {
+      ref: () => ({ timeline, queue: { list: async () => ({ items: [] }) } }),
+    },
+  });
+  assert.deepEqual((await readAnswers(timeline, "task")).answers, ["result"]);
+  assert.equal(
+    await readReceipt(connect, { ...targets[0], messageId: "task" }),
+    "Delivered",
+  );
+});
+
+test("encrypted recovery authenticates content and the host, including images", async () => {
+  const { seal, derive, unseal } = await import("../client/vault.ts");
+  const keys = await derive(crypto.randomUUID());
+  const backup = {
+    tasks: new Map(),
+    history: [],
+    templates: [],
+    revision: "a",
+    drafts: [
+      [
+        "chat",
+        {
+          text: "private",
+          images: [
+            {
+              preview: "png",
+              file: new Blob(["binary"], { type: "image/png" }),
+            },
+          ],
+        },
+      ],
+    ],
+  };
+  const encrypted = await seal(backup, "host", keys);
+  assert.equal(
+    (await unseal(encrypted, "host", keys)).drafts[0][1].text,
+    "private",
+  );
+  await assert.rejects(unseal(encrypted, "other", keys));
+  new Uint8Array(encrypted.data)[0] ^= 1;
+  await assert.rejects(unseal(encrypted, "host", keys));
+});
+
+test("different drafts merge but simultaneous changes of the same one conflict", async () => {
+  const { reconcile } = await import("../client/reconcile.ts");
+  const state = {
+    tasks: new Map(),
+    templates: [],
+    history: [],
+    drafts: [],
+    revision: "a",
+  };
+  const a = { ...state, drafts: [["a", { text: "a" }]] };
+  const b = { ...state, drafts: [["b", { text: "b" }]] };
+  assert.equal((await reconcile(state, a, b)).drafts.length, 2);
+  await assert.rejects(
+    reconcile(state, a, { ...state, drafts: [["a", { text: "c" }]] }),
+  );
+});
