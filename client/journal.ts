@@ -151,14 +151,19 @@ export class Journal {
           this.patch({}, false);
         }
       });
-    if (typeof window !== "undefined")
-      window.addEventListener("pagehide", this.flush);
+    // React Native exposes window as a global alias without DOM listeners.
+    const page =
+      typeof window !== "undefined" &&
+      typeof window.addEventListener === "function" &&
+      typeof window.removeEventListener === "function"
+        ? window
+        : null;
+    page?.addEventListener("pagehide", this.flush);
     return () => {
       closed = true;
       this.live = false;
       unsubscribe();
-      if (typeof window !== "undefined")
-        window.removeEventListener("pagehide", this.flush);
+      page?.removeEventListener("pagehide", this.flush);
       this.flush();
       const db = this.db;
       void this.chain.finally(async () => {
