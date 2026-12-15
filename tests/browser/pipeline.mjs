@@ -48,6 +48,32 @@ await withBoardPage(async (page, url) => {
   await box("Instruction 2").fill("");
   assert.ok(await button("Review pipeline").isDisabled());
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+  await box("Instruction 2").fill("Review the sample result");
+  await click("Review pipeline");
+  await page.evaluate(() => {
+    window.fixture.hold = true;
+  });
+  await click("Start pipeline");
+  await page.waitForFunction(() => !!window.fixture.release);
+  await click("Stop pipeline");
+  await page.getByText(/Pipeline stopped/).waitFor();
+  await click("Close");
+  await page.evaluate(() => {
+    const { hostId, agentId, options } = window.fixture.calls[0];
+    const key = hostId + "/" + agentId;
+    window.fixture.receipts = {
+      [key]: [{ item: { type: "user_message", messageId: options.messageId } }],
+    };
+    window.fixture.replies[key] = ["Late reply"];
+    window.fixture.release();
+  });
+  await click("Board tasks");
+  await button("Pipeline").waitFor();
+  assert.equal(await button("Start pipeline").count(), 0);
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 1);
+  await page.reload();
+  await button("Board tasks").waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
   assert.deepEqual(errors, []);
   console.log("Visual handoffs, source identity and invalidation passed.");
 });

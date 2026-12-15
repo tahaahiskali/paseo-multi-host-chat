@@ -76,7 +76,9 @@ export function Pipeline({
     });
     warn("");
   }
-  const [progress, update] = useState<Record<number, string>>({});
+  const [progress, update] = useState<
+    Record<number, { state: StepState; excerpt: string }>
+  >({});
   const [error, warn] = useState("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -100,7 +102,7 @@ export function Pipeline({
       await runPlan(plan, getPaseoClient, run.signal, (i, state, answer) => {
         update((prev) => ({
           ...prev,
-          [i]: tr(state) + (answer ? " · " + answer.slice(0, 160) : ""),
+          [i]: { state, excerpt: answer ? answer.slice(0, 160) : "" },
         }));
         record(plan, i, state);
       });
@@ -330,7 +332,8 @@ export function Pipeline({
             )}
             {!!progress[i] && (
               <Text accessibilityLiveRegion="polite" style={text}>
-                {progress[i]}
+                {tr(progress[i].state)}
+                {progress[i].excerpt && " · " + progress[i].excerpt}
               </Text>
             )}
           </View>
