@@ -7,7 +7,7 @@ import {
   type PluginHostSummary as Host,
 } from "@getpaseo/plugin/client";
 import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
-import { panelKey, type Panel } from "./layout";
+import { MAX_PANELS, panelKey, type Panel } from "./layout";
 import { Button, surfaceColors, type Theme } from "./controls";
 
 const toPanel = (ref: AgentRef): Panel => ({
@@ -19,6 +19,7 @@ function AgentChoice({
   agent,
   theme,
   selected,
+  checked,
   choose,
   duplicate,
   disabled,
@@ -27,8 +28,9 @@ function AgentChoice({
   theme: Theme;
   duplicate: boolean;
   selected: boolean;
+  checked: boolean;
   disabled: boolean;
-  choose(): void;
+  choose(title: string): void;
 }) {
   const a = useAgent(agent);
   if (!a) return null;
@@ -39,14 +41,15 @@ function AgentChoice({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Select ${title}`}
+      accessibilityState={{ selected: checked }}
       disabled={selected || disabled}
-      onPress={choose}
+      onPress={() => choose(title)}
       style={{
         padding: 9,
         opacity: selected ? 0.45 : 1,
         borderBottomWidth: 1,
         borderColor: colors.border,
-        backgroundColor: colors.surface1,
+        backgroundColor: checked ? colors.surface2 : colors.surface1,
       }}
     >
       <Text
@@ -56,6 +59,7 @@ function AgentChoice({
           fontWeight: "600",
         }}
       >
+        {checked ? "✓ " : ""}
         {title}
         {selected ? " · Added" : ""}
       </Text>
@@ -70,6 +74,8 @@ function AgentChoice({
 }
 
 export function Picker({
+  revision,
+  addMany,
   goal,
   hosts,
   theme,
@@ -79,6 +85,8 @@ export function Picker({
   disabled,
   error,
 }: {
+  revision: string | number;
+  addMany?(items: Panel[], byHost: boolean): Promise<void>;
   goal?: number;
   hosts: readonly Host[];
   theme: Theme;
@@ -88,6 +96,12 @@ export function Picker({
   disabled: boolean;
   error: string;
 }) {
+  const [multi, setMulti] = useState(false);
+  const [pending, setPending] = useState<{ panel: Panel; label: string }[]>([]);
+  const [byHost, setByHost] = useState(false);
+  const [initialRevision] = useState(revision);
+  const [saving, setSaving] = useState(false);
+  const changed = initialRevision !== revision;
   const online = hosts.filter((h) => h.status === "online");
   const [hostId, setHostId] = useState(online[0]?.serverId ?? "");
   const [limit, setLimit] = useState(30);
@@ -120,6 +134,27 @@ export function Picker({
       .filter((g) => g.items.length > 1)
       .flatMap((g) => g.items.map((a) => a.key)),
   );
+  const valid = useAgents({
+    hosts: multi ? online.map((h) => h.serverId) : [],
+    where: (a) =>
+      multi &&
+      !a.background &&
+      a.parentAgentId === null &&
+      a.status !== "closed" &&
+      pending.some(
+        ({ panel }) => panel.hostId === a.hostId && panel.agentId === a.id,
+      ),
+  });
+  const available = new Set(valid.map((a) => panelKey(toPanel(a))));
+  const missing = pending.some(
+    ({ panel }) =>
+      !online.some((h) => h.serverId === panel.hostId) ||
+      !available.has(panelKey(panel)),
+  );
+  const checkedKeys = new Set(pending.map((x) => panelKey(x.panel)));
+  const remaining = MAX_PANELS - existing.length - pending.length;
+  const remove = (key: string) =>
+    setPending((prev) => prev.filter((x) => panelKey(x.panel) !== key));
   const added = new Set(existing.map(panelKey));
   return (
     <Modal
@@ -130,16 +165,23 @@ export function Picker({
       }
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !saving) close();
       }}
     >
       <Modal.Content scrollable={false} style={{ flex: 1 }}>
-        <View style={{ gap: 8, flex: 1, minHeight: 260 }}>
+        <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
             {online.map((h) => (
               <Button
                 key={h.serverId}
-                label={h.label}
+                label={
+                  multi
+                    ? h.label +
+                      " · " +
+                      pending.filter((x) => x.panel.hostId === h.serverId)
+                        .length
+                    : h.label
+                }
                 theme={theme}
                 selected={selected?.serverId === h.serverId}
                 action={() => {
@@ -149,6 +191,93 @@ export function Picker({
               />
             ))}
           </View>
+          {addMany && (
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 6,
+                flexWrap: "wrap",
+                alignItems: "center",
+              }}
+            >
+              <Button
+                theme={theme}
+                label="Select multiple"
+                selected={multi}
+                disabled={saving || disabled}
+                action={() => {
+                  setMulti(!multi);
+                  setPending([]);
+                  setByHost(false);
+                }}
+              />
+              {multi && (
+                <>
+                  <Button
+                    theme={theme}
+                    label="By host"
+                    selected={byHost}
+                    disabled={saving}
+                    action={() => setByHost(!byHost)}
+                  />
+                  <Text style={{ color: colors.foregroundMuted }}>
+                    {remaining} slots left
+                  </Text>
+                  <Button
+                    theme={theme}
+                    label={`Add chats (${pending.length})`}
+                    variant="primary"
+                    disabled={
+                      saving ||
+                      disabled ||
+                      !pending.length ||
+                      missing ||
+                      changed ||
+                      remaining < 0
+                    }
+                    action={async () => {
+                      setSaving(true);
+                      try {
+                        await addMany(
+                          pending.map((x) => x.panel),
+                          byHost,
+                        );
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </>
+              )}
+              <Button
+                theme={theme}
+                label="Cancel"
+                disabled={saving}
+                action={close}
+              />
+            </View>
+          )}
+          {multi && !!pending.length && (
+            <ScrollView horizontal style={{ flexGrow: 0, minHeight: 38 }}>
+              {pending.map(({ label, panel }) => (
+                <Button
+                  theme={theme}
+                  key={panelKey(panel)}
+                  label={"× " + label}
+                  disabled={saving}
+                  danger={!available.has(panelKey(panel))}
+                  action={() => remove(panelKey(panel))}
+                />
+              ))}
+            </ScrollView>
+          )}
+          {multi && (changed || missing) && (
+            <Text style={{ color: colors.statusDanger }}>
+              {changed
+                ? "The board changed. Reopen the picker."
+                : "Remove unavailable chats or reconnect."}
+            </Text>
+          )}
           {!!error && (
             <Text style={{ color: colors.statusDanger }}>{error}</Text>
           )}
@@ -169,7 +298,7 @@ export function Picker({
               color: colors.foreground,
             }}
           />
-          <ScrollView style={{ flex: 1, minHeight: 200 }}>
+          <ScrollView style={{ flex: 1, minHeight: 92 }}>
             {agents.slice(0, limit).map((agent) => (
               <AgentChoice
                 key={agent.key}
@@ -177,8 +306,29 @@ export function Picker({
                 theme={theme}
                 duplicate={duplicates.has(agent.key)}
                 selected={added.has(panelKey(toPanel(agent)))}
-                disabled={disabled}
-                choose={() => choose(toPanel(agent))}
+                checked={multi && checkedKeys.has(panelKey(toPanel(agent)))}
+                disabled={
+                  disabled ||
+                  saving ||
+                  (multi &&
+                    remaining <= 0 &&
+                    !checkedKeys.has(panelKey(toPanel(agent))))
+                }
+                choose={(title) => {
+                  const panel = toPanel(agent);
+                  if (!multi) return choose(panel);
+                  const key = panelKey(panel);
+                  setPending((prev) =>
+                    prev.some((x) => panelKey(x.panel) === key)
+                      ? prev.filter((x) => panelKey(x.panel) !== key)
+                      : prev.length + existing.length >= MAX_PANELS
+                        ? prev
+                        : [
+                            ...prev,
+                            { panel, label: selected?.label + " · " + title },
+                          ],
+                  );
+                }}
               />
             ))}
             {agents.length > limit && (

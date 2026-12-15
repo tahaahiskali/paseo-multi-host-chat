@@ -16,11 +16,17 @@ The catalog installs the reviewed commit, which can trail a Git release. For a s
 
 ![A six-chat board, Spotlight and a reply comparison](assets/preview.gif)
 
-[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.9.1/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.0/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
 
 The preview uses the board components with simulated conversations and sample provider data.
 
 ## Start in a minute
+
+Select **Try demo** on an empty board to explore six fictional conversations. Switch layouts, expand a sample or compare two replies. The demo never sends messages or writes to the board.
+
+For your own board, choose **Add chat → Select multiple**. Pick three chats on each of two connected hosts, turn on **By host** and add all six at once. Search and host switches keep the selection. Remove an entry with × or cancel to leave the board unchanged.
+
+### More ways to start
 
 1. Open the board and choose **Development** for two full composers, **Review** for a lead with two reviewers or **Research** for six chats grouped by host. Pick existing sessions. Profiles reset pane sizes and keep any existing cards.
 2. Open **Activity center** to see running, idle and flagged sessions across online hosts. The latency label measures a provider availability API call, including server time. **Open here** expands the chat and adds it to this board if needed.
@@ -96,7 +102,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.9.1
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.0
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.

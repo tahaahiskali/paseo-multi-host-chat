@@ -2,7 +2,7 @@
 
 Follow six existing chats on two machines in one window. Keep implementation on one side, reviews on the other, and compare answers without moving a session.
 
-Choose **Add chat** to pick conversations from connected machines. Choose **Edit layout → By host** for a column per machine. Save up to eight boards with ten chats each. Resize cards or spotlight a single conversation. On narrow screens, move between chats one at a time.
+On an empty board, choose **Try demo** to explore six fictional chats without saving or sending anything. For your own conversations, choose **Add chat → Select multiple**. Select chats across machines and confirm once. Choose **Edit layout → By host** for a column per machine. Save up to eight boards with ten chats each. Resize cards or spotlight a single conversation. On narrow screens, move between chats one at a time.
 
 Open Activity center to check last activity and host response times. Use Tasks to compare live replies, reopen previous requests or draft a review for other chats. You choose which conversations receive a message, review the content and confirm the destinations. The default for group sends is Queue. Steer can interrupt a running command on some providers.
 

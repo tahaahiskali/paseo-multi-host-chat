@@ -1,3 +1,4 @@
+import { Demo } from "./demo";
 import { AttentionNotice } from "./preferences";
 import { Recovery } from "./recovery";
 import { useWorkspace, useHostStatus } from "./board-state";
@@ -12,7 +13,7 @@ import {
   useHosts,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
-import { AgentChat } from "@getpaseo/plugin/client/ui";
+import { AgentChat, ScrollView } from "@getpaseo/plugin/client/ui";
 import {
   activeBoard,
   updateActiveBoard,
@@ -144,6 +145,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   const [renameDraft, setRenameDraft] = useState(board.name);
   const [creatingBoard, setCreatingBoard] = useState(false);
 
+  const [demo, setDemo] = useState(false);
   const [picker, setPicker] = useState<PickTarget | null>(null);
   useEffect(() => {
     setRenameDraft(board.name);
@@ -171,6 +173,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
     "Commands" | "Activity" | "Global search" | "Performance" | null
   >(null);
   const overlay = !!(
+    demo ||
     center ||
     team ||
     tool ||
@@ -971,7 +974,10 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         />
       )}
       {!panels.length && settings.status === "ready" && (
-        <View style={{ padding: 14, gap: 12, flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 14, gap: 12 }}
+        >
           <Text
             style={{
               color: colors.foreground,
@@ -985,15 +991,53 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             Choose Add chat to open an existing conversation. Or start with a
             sample layout and pick your own sessions.
           </Text>
+          <Button theme={theme} label="Try demo" action={() => setDemo(true)} />
           <Profiles theme={theme} apply={profile} busy={busy} />
           <Text style={{ color: colors.foregroundMuted }}>
             Use Tasks to compare replies. Open the command palette for shortcuts
             and activity.
           </Text>
-        </View>
+        </ScrollView>
+      )}
+      {demo && (
+        <Demo
+          theme={theme}
+          narrow={narrow}
+          close={() => setDemo(false)}
+          pick={() => {
+            setDemo(false);
+            setPicker({ kind: "add" });
+          }}
+        />
       )}
       {picker && (
         <Picker
+          revision={settings.status === "ready" ? settings.revision : ""}
+          addMany={
+            picker.kind === "add" && !template
+              ? async (items, byHost) => {
+                  try {
+                    const next = items.reduce<Panel[]>(
+                      (acc, item) => choosePanel(acc, { kind: "add" }, item),
+                      panels,
+                    );
+                    if (
+                      await saveBoard({
+                        panels: next,
+                        ...(byHost ? { arrangement: "hosts" as const } : {}),
+                      })
+                    )
+                      setPicker(null);
+                  } catch (err) {
+                    setIssue(
+                      err instanceof Error
+                        ? err.message
+                        : "Selection unavailable.",
+                    );
+                  }
+                }
+              : undefined
+          }
           goal={template}
           hosts={hosts}
           theme={theme}
