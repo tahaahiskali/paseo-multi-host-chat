@@ -188,15 +188,17 @@ export function Response({
         >
           {loading && !value
             ? tr("Loading…")
-            : error ||
+            : tr(error) ||
               value ||
-              (more && target.messageId
-                ? pages >= MAX_PAGES
-                  ? "Search limit reached. Open the original conversation."
-                  : "Request outside this window. Load earlier messages."
-                : target.messageId
-                  ? "No matching reply yet."
-                  : "No assistant reply in the recent history.")}
+              tr(
+                more && target.messageId
+                  ? pages >= MAX_PAGES
+                    ? "Search limit reached. Open the original conversation."
+                    : "Request outside this window. Load earlier messages."
+                  : target.messageId
+                    ? "No matching reply yet."
+                    : "No assistant reply in the recent history.",
+              )}
         </Text>
       </ScrollView>
     </View>

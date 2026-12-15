@@ -61,6 +61,7 @@ export function CardUsageBadge({
   theme: Theme;
   onPress(): void;
 }) {
+  const tr = useCopy();
   const subscribe = useCallback(
     (notify: () => void) => store.subscribeHost(hostId, notify),
     [store, hostId],
@@ -81,7 +82,10 @@ export function CardUsageBadge({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${entry.name} remaining quota ${entry.primary.remainingPct}%`}
+      accessibilityLabel={tr("{provider} remaining quota {percent}%", {
+        provider: entry.name,
+        percent: entry.primary.remainingPct,
+      })}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -294,7 +298,7 @@ function ProviderUsageCard({
         </View>
         {provider.status !== "available" && (
           <Text style={{ fontSize: 10, color: colors.foregroundMuted }}>
-            {provider.status}
+            {tr(provider.status)}
           </Text>
         )}
       </View>
@@ -322,8 +326,12 @@ function ProviderUsageCard({
                     {window.label}
                   </Text>
                   <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-                    {pct !== null ? `${pct}% left` : "—"}
-                    {countdown ? ` · resets ${countdown}` : ""}
+                    {pct !== null
+                      ? tr("{percent}% left", { percent: pct })
+                      : "—"}
+                    {countdown
+                      ? " · " + tr("resets {time}", { time: countdown })
+                      : ""}
                   </Text>
                 </View>
                 {pct !== null && (
@@ -486,7 +494,9 @@ export function UsageModal({
               <Pressable
                 key={item.baseId}
                 accessibilityRole="button"
-                accessibilityLabel={`Toggle ${item.name} in toolbar`}
+                accessibilityLabel={tr("Toggle {provider} in toolbar", {
+                  provider: item.name,
+                })}
                 accessibilityState={{ selected: item.visibleInToolbar }}
                 onPress={() =>
                   onToggleProvider(item.baseId, !item.visibleInToolbar)
@@ -571,7 +581,11 @@ export function UsageModal({
                           ? tr("Host does not report usage")
                           : state.error
                             ? state.error
-                            : `${state.providers.filter((p) => p.status === "available").length} available`}
+                            : tr("{count} available", {
+                                count: state.providers.filter(
+                                  (p) => p.status === "available",
+                                ).length,
+                              })}
                     </Text>
                   </View>
                   {state.providers.map((provider) => (

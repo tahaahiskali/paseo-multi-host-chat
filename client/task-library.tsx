@@ -79,7 +79,7 @@ export function Library({
               {item.targets.map((t) => (
                 <Text key={t.messageId} style={text}>
                   {t.title} · {t.host} · {t.agentId.slice(0, 8)} ·{" "}
-                  {item.statuses[panelKey(t)]}
+                  {tr(item.statuses[panelKey(t)] ?? "")}
                 </Text>
               ))}
               <View style={row}>

@@ -517,7 +517,7 @@ export function CompactComposer({
                 }}
               >
                 {tr("Queued (")}
-                {queue.items.length}){queue.held ? " · held" : ""}
+                {queue.items.length}){queue.held ? " " + tr("· held") : ""}
               </Text>
             </View>
             {queue.items.map((item) => {
@@ -540,7 +540,7 @@ export function CompactComposer({
                       color: colors.foregroundMuted,
                     }}
                   >
-                    {previewQueueItem(item)}
+                    {previewQueueItem(item, tr)}
                   </Text>
                   {dispatching ? (
                     <Text
@@ -586,7 +586,7 @@ export function CompactComposer({
             {draft.attachments.map((attachment, index) => (
               <Button
                 key={index}
-                label={`${attachment.type === "uploaded_file" ? attachment.fileName : attachment.type || "Attachment"} ×`}
+                label={`${attachment.type === "uploaded_file" ? attachment.fileName : attachment.type || tr("Attachment")} ×`}
                 accessibilityLabel={`${tr("Remove restored attachment")} ${index + 1}`}
                 theme={theme}
                 disabled={!!draft.busy}
@@ -718,7 +718,7 @@ export function CompactComposer({
           icon="ListPlus"
           iconOnly
           variant="plain"
-          hint="Queue message (Cmd/Ctrl+Enter)"
+          hint={tr("Queue message (Cmd/Ctrl+Enter)")}
           accessibilityLabel={`${tr("Queue to")} ${label}`}
           theme={theme}
           disabled={!canSend}

@@ -57,7 +57,12 @@ export function Search(props: Props) {
   const [term, set] = useState("");
   const [deep, depth] = useState(false);
   const [running, busy] = useState(false);
-  const [progress, update] = useState("");
+  const [progress, update] = useState<{
+    done: number;
+    total: number;
+    hits: number;
+    errors: number;
+  } | null>(null);
   const [results, show] = useState<{ ref: AgentRef; hits: string[] }[]>([]);
   const [limit, more] = useState(25);
   const generation = useRef(0);
@@ -90,17 +95,7 @@ export function Search(props: Props) {
     let done = 0,
       errors = 0,
       hits = 0;
-    const status = () =>
-      update(
-        done +
-          " / " +
-          agents.length +
-          " chats · " +
-          hits +
-          " matches · " +
-          errors +
-          " unavailable",
-      );
+    const status = () => update({ done, total: agents.length, hits, errors });
     status();
     await pooled(agents, active, async (ref) => {
       try {
@@ -127,10 +122,9 @@ export function Search(props: Props) {
   return (
     <>
       <Text style={{ color: c.foregroundMuted }}>
-        {tr("Search user and assistant messages in")} {agents.length}{" "}
-        {tr("chats on")} {online.size}{" "}
         {tr(
-          "online hosts. Up to three excerpts per chat. Results stay in this view.",
+          "Search user and assistant messages in {chats} chats on {hosts} online hosts. Up to three excerpts per chat. Results stay in this view.",
+          { chats: agents.length, hosts: online.size },
         )}
       </Text>
       <TextInput
@@ -143,7 +137,7 @@ export function Search(props: Props) {
         onChangeText={(v) => {
           stop();
           set(v);
-          update("");
+          update(null);
           show([]);
         }}
         onSubmitEditing={() => void run()}
@@ -166,7 +160,7 @@ export function Search(props: Props) {
           action={() => {
             depth(!deep);
             show([]);
-            update("");
+            update(null);
           }}
         />
         <Button
@@ -181,7 +175,11 @@ export function Search(props: Props) {
         style={{ color: c.foregroundMuted }}
         accessibilityLiveRegion="polite"
       >
-        {progress}
+        {progress &&
+          tr(
+            "{done} / {total} chats · {hits} matches · {errors} unavailable",
+            progress,
+          )}
       </Text>
       {results.slice(0, limit).map(({ ref, hits }) => (
         <Result

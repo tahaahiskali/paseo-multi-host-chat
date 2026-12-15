@@ -752,4 +752,293 @@ export const messages: Record<string, readonly [string, string]> = {
   error: ["hata", "错误"],
   closed: ["kapalı", "已关闭"],
   initializing: ["başlatılıyor", "初始化中"],
+  "A layout change is pending. Try again in a moment.": [
+    "Bir düzen değişikliği bekliyor. Birazdan tekrar dene.",
+    "布局更改正在进行，请稍后重试。",
+  ],
+  "No confirmed active turn": [
+    "Doğrulanmış etkin işlem yok",
+    "没有已确认的活动轮次",
+  ],
+  "No pending message": ["Bekleyen mesaj yok", "没有待发送的消息"],
+  "Target changed. Review again.": [
+    "Hedef değişti. Yeniden incele.",
+    "目标已更改，请重新审核。",
+  ],
+  "Message already changed": ["Mesaj değişti", "消息已更改"],
+  "Select recipients and enter a message.": [
+    "Alıcıları seç ve bir mesaj gir.",
+    "请选择收件人并输入消息。",
+  ],
+  "Choose each chat once.": [
+    "Her sohbeti yalnızca bir kez seç.",
+    "每个对话只能选择一次。",
+  ],
+  "The combined message exceeds 128 Ki characters.": [
+    "Birleştirilmiş mesaj 128 Ki karakteri aşıyor.",
+    "合并后的消息超过 128 Ki 字符限制。",
+  ],
+  "Use HTTPS or localhost to send messages.": [
+    "Mesaj göndermek için HTTPS veya localhost kullan.",
+    "请使用 HTTPS 或 localhost 发送消息。",
+  ],
+  "Print is unavailable in this client. Use Markdown.": [
+    "Bu istemcide yazdırma kullanılamıyor. Markdown kullan.",
+    "此客户端无法打印，请使用 Markdown。",
+  ],
+  "Host did not respond in time.": [
+    "Makine zamanında yanıt vermedi.",
+    "主机未及时响应。",
+  ],
+  "History unavailable": ["Geçmiş kullanılamıyor", "历史记录不可用"],
+  "Timeline changed": ["Zaman çizelgesi değişti", "时间线已更改"],
+  "Discard an unused compact draft first.": [
+    "Önce kullanılmayan bir kompakt taslağı sil.",
+    "请先丢弃一个未使用的紧凑草稿。",
+  ],
+  "Compact messages allow up to 128 Ki characters.": [
+    "Kompakt mesajlar en fazla 128 Ki karakter olabilir.",
+    "紧凑消息最多允许 128 Ki 个字符。",
+  ],
+  "Finish or discard the current draft before withdrawing.": [
+    "Mesajı geri almadan önce mevcut taslağı bitir veya sil.",
+    "撤回消息前请完成或丢弃当前草稿。",
+  ],
+  "Wait for the current paste to finish, then paste again.": [
+    "Yapıştırma işlemi bitince yeniden yapıştır.",
+    "请等待当前粘贴完成再试。",
+  ],
+  "Attach up to four images per chat.": [
+    "Her sohbete en fazla dört görsel ekleyebilirsin.",
+    "每个对话最多可添加四张图片。",
+  ],
+  "Attach images up to 8 MiB each.": [
+    "Her görsel en fazla 8 MiB olabilir.",
+    "每张图片不得超过 8 MiB。",
+  ],
+  "Compact drafts can hold 16 MiB of images across the board.": [
+    "Panodaki kompakt taslaklarda toplam 16 MiB görsel tutulabilir.",
+    "看板中所有紧凑草稿的图片总量上限为 16 MiB。",
+  ],
+  "Compact sending requires HTTPS or localhost. Your draft is still here.": [
+    "Kompakt gönderim için HTTPS veya localhost gerekir. Taslağın burada duruyor.",
+    "紧凑模式发送需要 HTTPS 或 localhost。草稿仍然保留。",
+  ],
+  "Unrecognized image header.": [
+    "Görsel başlığı tanınmadı.",
+    "无法识别图片文件头。",
+  ],
+  "Paste a PNG, JPEG, GIF or WebP image of up to 8 MiB.": [
+    "En fazla 8 MiB boyutunda PNG, JPEG, GIF veya WebP görseli yapıştır.",
+    "请粘贴不超过 8 MiB 的 PNG、JPEG、GIF 或 WebP 图片。",
+  ],
+  "Cannot read the image dimensions.": [
+    "Görselin boyutları okunamadı.",
+    "无法读取图片尺寸。",
+  ],
+  "Image exceeds the display limit of 24 megapixels or 16384 pixels per side.":
+    [
+      "Görsel 24 megapikseli veya bir kenarda 16384 pikseli aşıyor.",
+      "图片超过 2400 万像素或单边超过 16384 像素。",
+    ],
+  "Could not decode the pasted image.": [
+    "Yapıştırılan görsel çözülemedi.",
+    "无法解码粘贴的图片。",
+  ],
+  "Image conversion unavailable.": [
+    "Görsel dönüştürülemiyor.",
+    "无法转换图片。",
+  ],
+  "Thumbnail unavailable.": [
+    "Küçük önizleme kullanılamıyor.",
+    "缩略图不可用。",
+  ],
+  "Unsupported image encoding.": [
+    "Görsel kodlaması desteklenmiyor.",
+    "不支持该图片编码。",
+  ],
+  "Could not read the attachment.": ["Ek okunamadı.", "无法读取附件。"],
+  "Unexpected image encoding.": [
+    "Beklenmeyen görsel kodlaması.",
+    "图片编码异常。",
+  ],
+  "Database busy": ["Veritabanı meşgul", "数据库繁忙"],
+  "Could not save this window.": [
+    "Bu pencere kaydedilemedi.",
+    "无法保存此窗口。",
+  ],
+  "Protect legacy data first": [
+    "Önce eski verileri korumaya al",
+    "请先保护旧数据",
+  ],
+  "Saved copy unavailable": [
+    "Kayıtlı kopya kullanılamıyor",
+    "已保存副本不可用",
+  ],
+  "Enter a board name.": ["Pano adı gir.", "请输入看板名称。"],
+  "A board with that identifier already exists.": [
+    "Bu kimlikle bir pano zaten var.",
+    "已存在使用该标识的看板。",
+  ],
+  "Could not allocate a board identifier.": [
+    "Pano kimliği oluşturulamadı.",
+    "无法分配看板标识。",
+  ],
+  "The selected board no longer exists.": [
+    "Seçilen pano artık yok.",
+    "所选看板已不存在。",
+  ],
+  "A board with that name already exists.": [
+    "Bu adla bir pano zaten var.",
+    "已存在同名看板。",
+  ],
+  "The source board no longer exists.": [
+    "Kaynak pano artık yok.",
+    "源看板已不存在。",
+  ],
+  "Keep at least one board.": [
+    "En az bir pano kalmalı.",
+    "请至少保留一个看板。",
+  ],
+  "The board already has ten chats.": [
+    "Bu panoda zaten on sohbet var.",
+    "此看板已有十个对话。",
+  ],
+  "The original panel changed. Reopen the picker.": [
+    "İlk panel değişti. Seçiciyi yeniden aç.",
+    "原面板已更改，请重新打开选择器。",
+  ],
+  "This chat is already on the board.": [
+    "Bu sohbet zaten panoda.",
+    "看板中已有该对话。",
+  ],
+  "Layout exceeds 512 KiB.": [
+    "Düzen 512 KiB sınırını aşıyor.",
+    "布局超过 512 KiB。",
+  ],
+  "Choose a Multi-Host Chat layout file.": [
+    "Bir Multi-Host Chat düzen dosyası seç.",
+    "请选择 Multi-Host Chat 布局文件。",
+  ],
+  "A saved workspace must contain boards.": [
+    "Kayıtlı çalışma alanında pano bulunmalı.",
+    "已保存的工作区必须包含看板。",
+  ],
+  "A legacy layout must contain panels.": [
+    "Eski düzende panel bulunmalı.",
+    "旧版布局必须包含面板。",
+  ],
+  "The layout contains invalid panels or settings.": [
+    "Düzende geçersiz paneller veya ayarlar var.",
+    "布局包含无效的面板或设置。",
+  ],
+  "Shorten the instructions or shared context.": [
+    "Talimatları veya ortak bağlamı kısalt.",
+    "请缩短指令或共享上下文。",
+  ],
+  "The earlier stage has no verified reply.": [
+    "Önceki adımın doğrulanmış yanıtı yok.",
+    "之前的步骤没有已验证的回复。",
+  ],
+  "The handoff exceeds the message limit.": [
+    "Aktarım mesaj sınırını aşıyor.",
+    "传递内容超过消息长度限制。",
+  ],
+  "Stage unavailable. Check the original conversation.": [
+    "Bu adım kullanılamıyor. Asıl sohbeti kontrol et.",
+    "该步骤不可用，请检查原对话。",
+  ],
+  "The host reported a failed turn.": [
+    "Makine işlemin başarısız olduğunu bildirdi.",
+    "主机报告此轮执行失败。",
+  ],
+  "Stopping an active turn is unavailable on this host.": [
+    "Bu makinede etkin işlem durdurulamıyor.",
+    "此主机无法停止当前轮次。",
+  ],
+  "Concurrent changes": ["Eş zamanlı değişiklikler", "存在并发更改"],
+  "Capacity exceeded": ["Kapasite aşıldı", "超出容量"],
+  "Closed or timed out": ["Kapandı veya zaman aşımına uğradı", "已关闭或超时"],
+  "History changed": ["Geçmiş değişti", "历史记录已更改"],
+  "Invalid cursor": ["Geçersiz sayfa işaretçisi", "分页游标无效"],
+  "Unsupported recovery format": [
+    "Kurtarma biçimi desteklenmiyor",
+    "不支持该恢复格式",
+  ],
+  "Revision mismatch": ["Sürüm uyuşmazlığı", "修订版本不匹配"],
+  "Incomplete recovery": ["Kurtarma tamamlanamadı", "恢复未完成"],
+  "Board names allow up to 32 characters.": [
+    "Pano adları en fazla 32 karakter olabilir.",
+    "看板名称最多 32 个字符。",
+  ],
+  "You can keep up to 8 boards.": [
+    "En fazla 8 pano oluşturabilirsin.",
+    "最多可保存 8 个看板。",
+  ],
+  "Delivery unconfirmed. Check this chat before retrying.": [
+    "Teslim doğrulanmadı. Tekrar denemeden önce bu sohbeti kontrol et.",
+    "送达状态未确认。请先检查此对话再重试。",
+  ],
+  "Could not read provider usage.": [
+    "Sağlayıcı kullanımı okunamadı.",
+    "无法读取提供方用量。",
+  ],
+  "Could not read message queue.": [
+    "Mesaj kuyruğu okunamadı.",
+    "无法读取消息队列。",
+  ],
+  "Could not update the board.": ["Pano güncellenemedi.", "无法更新看板。"],
+  "Could not save the layout.": ["Düzen kaydedilemedi.", "无法保存布局。"],
+  "Stop requested": ["Durdurma istendi", "已请求停止"],
+  Promoted: ["Öne alındı", "已提前发送"],
+  "Restored to Compact": ["Kompakt taslağa geri alındı", "已恢复到紧凑草稿"],
+  "Running turn {id}": ["Etkin işlem {id}", "运行中的轮次 {id}"],
+  "Command palette · Ctrl/⌘ Shift K": [
+    "Komut paleti · Ctrl/⌘ Shift K",
+    "命令面板 · Ctrl/⌘ Shift K",
+  ],
+  "Queue message (Cmd/Ctrl+Enter)": [
+    "Mesajı sıraya al (Cmd/Ctrl+Enter)",
+    "消息排队 (Cmd/Ctrl+Enter)",
+  ],
+  "· held": ["· bekletiliyor", "· 已暂停"],
+  file: ["dosya", "个文件"],
+  files: ["dosya", "个文件"],
+  attachment: ["ek", "个附件"],
+  attachments: ["ek", "个附件"],
+  "(empty message)": ["(boş mesaj)", "（空消息）"],
+  now: ["şimdi", "现在"],
+  "{seconds}s median ({count} samples)": [
+    "ortanca {seconds} sn ({count} örnek)",
+    "中位数 {seconds} 秒（{count} 个样本）",
+  ],
+  "{count} chats unavailable": [
+    "{count} sohbet kullanılamıyor",
+    "{count} 个对话不可用",
+  ],
+  "{done} / {total} chats · {hits} matches · {errors} unavailable": [
+    "{done} / {total} sohbet · {hits} eşleşme · {errors} erişilemeyen",
+    "{done} / {total} 个对话 · {hits} 个匹配 · {errors} 个不可用",
+  ],
+  "Search user and assistant messages in {chats} chats on {hosts} online hosts. Up to three excerpts per chat. Results stay in this view.":
+    [
+      "{hosts} çevrimiçi makinedeki {chats} sohbette kullanıcı ve asistan mesajlarını ara. Her sohbetten en fazla üç alıntı gösterilir. Sonuçlar bu görünümde kalır.",
+      "在 {hosts} 台在线主机上的 {chats} 个对话中搜索用户和助手消息。每个对话最多显示三段摘录。结果仅保留在此视图。",
+    ],
+  "{provider} remaining quota {percent}%": [
+    "{provider} kalan kota %{percent}",
+    "{provider} 剩余额度 {percent}%",
+  ],
+  "{percent}% left": ["%{percent} kaldı", "剩余 {percent}%"],
+  "{percent}% remaining": ["%{percent} kaldı", "剩余 {percent}%"],
+  "resets {time}": ["yenilenmesine {time}", "{time} 后重置"],
+  "Toggle {provider} in toolbar": [
+    "Araç çubuğunda {provider} görünümünü değiştir",
+    "切换工具栏中的 {provider}",
+  ],
+  "{count} available": ["{count} kullanılabilir", "{count} 个可用"],
+  unavailable: ["kullanılamıyor", "不可用"],
+  connecting: ["bağlanıyor", "正在连接"],
+  connected: ["bağlandı", "已连接"],
+  disconnected: ["bağlantı kesildi", "连接已断开"],
 };

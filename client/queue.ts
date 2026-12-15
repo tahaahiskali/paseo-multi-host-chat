@@ -38,9 +38,7 @@ export interface QueueAgentRefLike {
       }) => void,
       options?: { onError?: (error: unknown) => void },
     ) => () => void;
-    withdraw?: (
-      messageId: string,
-    ) => Promise<
+    withdraw?: (messageId: string) => Promise<
       | {
           withdrawn: true;
           item: Pick<PaseoAgentQueueItem, "id" | "text" | "attachments">;
@@ -85,16 +83,19 @@ export function normalizeQueueItems(
   }));
 }
 
-export function previewQueueItem(item: QueueItemSummary): string {
+export function previewQueueItem(
+  item: QueueItemSummary,
+  tr: (label: string) => string = (label) => label,
+): string {
   const oneLine = item.text.replace(/\s+/g, " ").trim();
   const suffix =
     item.attachmentCount > 0
-      ? ` (+${item.attachmentCount} ${item.attachmentCount === 1 ? "file" : "files"})`
+      ? ` (+${item.attachmentCount} ${tr(item.attachmentCount === 1 ? "file" : "files")})`
       : "";
   if (!oneLine) {
     return item.attachmentCount > 0
-      ? `[${item.attachmentCount} ${item.attachmentCount === 1 ? "attachment" : "attachments"}]`
-      : "(empty message)";
+      ? `[${item.attachmentCount} ${tr(item.attachmentCount === 1 ? "attachment" : "attachments")}]`
+      : tr("(empty message)");
   }
   const clipped =
     oneLine.length > 90 ? oneLine.slice(0, 89).trimEnd() + "…" : oneLine;

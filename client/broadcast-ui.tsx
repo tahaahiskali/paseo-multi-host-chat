@@ -101,7 +101,11 @@ export function Broadcast({
       {selected.map((t, i) => (
         <Text key={panelKey(t)} style={{ color: c.foreground }}>
           {t.host} · {t.title} · {t.agentId.slice(0, 8)} ·{" "}
-          {plan[i]?.status ?? (busy ? "Checking…" : "Select an action")}
+          {plan[i]?.intent
+            ? plan[i].intent?.action === "Stop turns"
+              ? tr("Running turn {id}", { id: plan[i].intent.id.slice(0, 8) })
+              : plan[i].intent?.preview
+            : tr(plan[i]?.status ?? (busy ? "Checking…" : "Select an action"))}
         </Text>
       ))}
       {plan.some((v) => v.intent) && (

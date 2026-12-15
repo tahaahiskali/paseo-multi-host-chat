@@ -100,7 +100,7 @@ export function LastActivity({ at, theme }: { at?: string; theme: Theme }) {
   const seconds = Math.max(0, (now - Date.parse(at)) / 1000);
   const value =
     seconds < 60
-      ? "now"
+      ? tr("now")
       : seconds < 3600
         ? Math.floor(seconds / 60) + "m"
         : seconds < 86400
@@ -119,7 +119,8 @@ export function LastActivity({ at, theme }: { at?: string; theme: Theme }) {
 }
 
 function Health({ host, theme }: { host: PluginHostSummary; theme: Theme }) {
-  const [state, set] = useState("Measuring…");
+  const tr = useCopy();
+  const [state, set] = useState<number | string>("Measuring…");
   const { serverId, status } = host;
   useEffect(() => {
     if (status !== "online") return;
@@ -130,7 +131,7 @@ function Health({ host, theme }: { host: PluginHostSummary; theme: Theme }) {
         const start = Date.now();
         await bounded(getPaseoClient(serverId).providers.listAvailable(), 5000);
         const ms = Math.max(0, Date.now() - start);
-        if (!closed) set("API " + ms + " ms" + (ms > 1000 ? " · Slow" : ""));
+        if (!closed) set(ms);
       } catch {
         if (!closed) set("API unavailable");
       }
@@ -144,8 +145,13 @@ function Health({ host, theme }: { host: PluginHostSummary; theme: Theme }) {
   }, [serverId, status]);
   return (
     <Text style={{ color: surfaceColors(theme).foreground, fontWeight: "700" }}>
-      {host.label} · {status}
-      {status === "online" ? " · " + state : ""}
+      {host.label} · {tr(status)}
+      {status === "online"
+        ? " · " +
+          (typeof state === "string"
+            ? tr(state)
+            : "API " + state + " ms" + (state > 1000 ? " " + tr("· Slow") : ""))
+        : ""}
     </Text>
   );
 }

@@ -1,4 +1,10 @@
-import { createContext, useState, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useMemo,
+  useState,
+  useContext,
+  type ReactNode,
+} from "react";
 import { View, Text } from "react-native";
 import { Modal } from "@getpaseo/plugin/client/ui";
 import { defineSettings } from "@getpaseo/plugin";
@@ -9,7 +15,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { Button, type Theme, surfaceColors } from "../controls";
-import { messages } from "./messages";
+import { translator } from "./copy";
 
 const choices = ["auto", "en", "tr", "zh-CN"] as const;
 type Choice = (typeof choices)[number];
@@ -103,16 +109,9 @@ export function BoardModal({
 
 export function useCopy() {
   const { locale } = useContext(Language);
-  const index = /^tr($|-)/i.test(locale)
-    ? 0
-    : /^zh($|-CN$|-Hans)/i.test(locale)
-      ? 1
-      : null;
-  return (key: string): string =>
-    index === null || !Object.prototype.hasOwnProperty.call(messages, key)
-      ? key
-      : (messages[key][index] ?? key);
+  return useMemo(() => translator(locale), [locale]);
 }
+
 export function LanguagePicker({ theme }: { theme: Theme }) {
   const { choice, busy, choose, error } = useContext(Language);
   const tr = useCopy();

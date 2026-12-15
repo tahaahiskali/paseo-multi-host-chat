@@ -256,7 +256,7 @@ export function BoardBar({
             />
             <Button
               label={tr("Command palette")}
-              hint="Command palette · Ctrl/⌘ Shift K"
+              hint={tr("Command palette · Ctrl/⌘ Shift K")}
               theme={theme}
               variant="plain"
               iconOnly

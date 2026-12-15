@@ -27,7 +27,12 @@ export function Metrics({
   useSyncExternalStore(usage.subscribeAll, usage.getVersion, usage.getVersion);
   const key = JSON.stringify(hosts.map((h) => [h.serverId, h.status]));
   const ids = JSON.stringify(panels);
-  const [stats, store] = useState(new Map<string, string>());
+  const [stats, store] = useState(
+    new Map<
+      string,
+      { api: string; median: number | undefined; count: number; missed: number }
+    >(),
+  );
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -65,17 +70,7 @@ export function Metrics({
           const median = times.sort((a, b) => a - b)[
             Math.floor(times.length / 2)
           ];
-          const summary =
-            "API " +
-            api +
-            " · First response " +
-            (times.length
-              ? (median / 1000).toFixed(1) +
-                "s median (" +
-                times.length +
-                " samples)"
-              : "—") +
-            (missed ? " · " + missed + " chats unavailable" : "");
+          const summary = { api, median, count: times.length, missed };
           store((prev) => new Map(prev).set(h.serverId, summary));
         },
       );
@@ -88,6 +83,27 @@ export function Metrics({
       clearTimeout(timer);
     };
   }, [key, ids]);
+  function summary(host: string) {
+    const data = stats.get(host);
+    if (!data) return tr("Measuring…");
+    const { api, median, count, missed } = data;
+    const response =
+      median === undefined
+        ? "—"
+        : tr("{seconds}s median ({count} samples)", {
+            seconds: (median / 1000).toFixed(1),
+            count,
+          });
+    return (
+      "API " +
+      tr(api) +
+      " " +
+      tr("· First response") +
+      " " +
+      response +
+      (missed ? " · " + tr("{count} chats unavailable", { count: missed }) : "")
+    );
+  }
   return (
     <>
       <Text style={{ color: c.foregroundMuted }}>
@@ -110,16 +126,16 @@ export function Metrics({
           </Text>
           {h.status === "online" && (
             <>
-              <Text style={{ color: c.foreground }}>
-                {stats.get(h.serverId) ?? tr("Measuring…")}
-              </Text>
+              <Text style={{ color: c.foreground }}>{summary(h.serverId)}</Text>
               {usage.getHost(h.serverId).providers.map(
                 (p) =>
                   p.primary?.remainingPct != null && (
                     <View key={p.providerId} style={{ gap: 3 }}>
                       <Text style={{ color: c.foregroundMuted }}>
-                        {p.name} · {Math.round(p.primary.remainingPct)}
-                        {tr("% remaining")}
+                        {p.name} ·{" "}
+                        {tr("{percent}% remaining", {
+                          percent: Math.round(p.primary.remainingPct),
+                        })}
                       </Text>
                       <View
                         style={{
