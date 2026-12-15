@@ -287,6 +287,7 @@ export function useAgent(ref, select = (x) => x) {
   return a ? select(a) : null;
 }
 export function useSettings(definition) {
+  if (definition.id === "language") return useLanguageSettings();
   const snapshot = useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
@@ -618,4 +619,23 @@ Modal.Content = ({ children }) => <div>{children}</div>;
 
 export function Icon({ name }) {
   return <span aria-hidden="true" data-icon={name} />;
+}
+
+export const defineTranslations = (definition) => definition;
+export const useTranslation = () => ({ locale: window.fixtureLocale || "en" });
+function useLanguageSettings() {
+  const [language, set] = React.useState(
+    () => localStorage.getItem("language") || "auto",
+  );
+  return {
+    status: "ready",
+    saving: false,
+    revision: "1",
+    values: { language },
+    save: async (next) => {
+      localStorage.setItem("language", next.language);
+      set(next.language);
+      return true;
+    },
+  };
 }

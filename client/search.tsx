@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import {
@@ -51,6 +52,7 @@ function Result({
 }
 
 export function Search(props: Props) {
+  const tr = useCopy();
   const { hosts, theme } = props;
   const [term, set] = useState("");
   const [deep, depth] = useState(false);
@@ -125,16 +127,18 @@ export function Search(props: Props) {
   return (
     <>
       <Text style={{ color: c.foregroundMuted }}>
-        Search user and assistant messages in {agents.length} chats on{" "}
-        {online.size} online hosts. Up to three excerpts per chat. Results stay
-        in this view.
+        {tr("Search user and assistant messages in")}
+        {agents.length} {tr("chats on")} {online.size}{" "}
+        {tr(
+          "online hosts. Up to three excerpts per chat. Results stay in this view.",
+        )}
       </Text>
       <TextInput
-        accessibilityLabel="Search messages"
+        accessibilityLabel={tr("Search messages")}
         autoFocus
         value={term}
         maxLength={160}
-        placeholder="Words or phrase"
+        placeholder={tr("Words or phrase")}
         placeholderTextColor={c.foregroundMuted}
         onChangeText={(v) => {
           stop();
@@ -154,7 +158,9 @@ export function Search(props: Props) {
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         <Button
           theme={theme}
-          label={deep ? "1,200 entries per chat" : "150 entries per chat"}
+          label={
+            deep ? tr("1,200 entries per chat") : tr("150 entries per chat")
+          }
           selected={deep}
           disabled={running}
           action={() => {
@@ -166,7 +172,7 @@ export function Search(props: Props) {
         <Button
           theme={theme}
           variant="primary"
-          label={running ? "Stop search" : "Search chats"}
+          label={running ? tr("Stop search") : tr("Search chats")}
           disabled={!term.trim()}
           action={() => (running ? stop() : void run())}
         />
@@ -189,7 +195,7 @@ export function Search(props: Props) {
       {results.length > limit && (
         <Button
           theme={theme}
-          label="More results"
+          label={tr("More results")}
           action={() => more(limit + 25)}
         />
       )}

@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import {
@@ -21,6 +22,7 @@ export function Metrics({
   panels: Panel[];
   usage: UsageStore;
 }) {
+  const tr = useCopy();
   const c = surfaceColors(theme);
   useSyncExternalStore(usage.subscribeAll, usage.getVersion, usage.getVersion);
   const key = JSON.stringify(hosts.map((h) => [h.serverId, h.status]));
@@ -89,9 +91,9 @@ export function Metrics({
   return (
     <>
       <Text style={{ color: c.foregroundMuted }}>
-        API round trip and time from a user message to the first assistant
-        message. Samples use up to 150 events per active board chat. Refreshed
-        every 30 seconds.
+        {tr(
+          "API round trip and time from a user message to the first assistant message. Samples use up to 150 events per active board chat. Refreshed every 30 seconds.",
+        )}
       </Text>
       {hosts.map((h) => (
         <View
@@ -104,20 +106,20 @@ export function Metrics({
           }}
         >
           <Text style={{ fontWeight: "600", color: c.foreground }}>
-            {h.label} · {h.status}
+            {h.label} · {tr(h.status)}
           </Text>
           {h.status === "online" && (
             <>
               <Text style={{ color: c.foreground }}>
-                {stats.get(h.serverId) ?? "Measuring…"}
+                {stats.get(h.serverId) ?? tr("Measuring…")}
               </Text>
               {usage.getHost(h.serverId).providers.map(
                 (p) =>
                   p.primary?.remainingPct != null && (
                     <View key={p.providerId} style={{ gap: 3 }}>
                       <Text style={{ color: c.foregroundMuted }}>
-                        {p.name} · {Math.round(p.primary.remainingPct)}%
-                        remaining
+                        {p.name} · {Math.round(p.primary.remainingPct)}
+                        {tr("% remaining")}
                       </Text>
                       <View
                         style={{

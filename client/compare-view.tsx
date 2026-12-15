@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useCallback, useState } from "react";
 import { Text, View, Platform } from "react-native";
 import { panelKey } from "./layout";
@@ -21,6 +22,7 @@ export function CompareView({
   forward: (t: Target, text: string, review?: boolean) => void;
   synthesize: (prompt: string) => void;
 }) {
+  const tr = useCopy();
   const [chosen, set] = useState(new Map<string, string>());
   const [details, show] = useState(false);
   const [error, warn] = useState("");
@@ -54,14 +56,14 @@ export function CompareView({
     <>
       <View style={row}>
         <Button
-          label="Back to tasks"
+          label={tr("Back to tasks")}
           icon="ArrowLeft"
           theme={theme}
           action={back}
         />
         {items.length > 1 && (
           <Button
-            label="Consensus"
+            label={tr("Consensus")}
             theme={theme}
             disabled={!ready}
             selected={details}
@@ -71,13 +73,13 @@ export function CompareView({
         {Platform.OS === "web" && (
           <>
             <Button
-              label="Export Markdown"
+              label={tr("Export Markdown")}
               theme={theme}
               disabled={!ready}
               action={() => save("md")}
             />
             <Button
-              label="Print / PDF"
+              label={tr("Print / PDF")}
               theme={theme}
               disabled={!ready}
               action={() => save("print")}
@@ -85,7 +87,9 @@ export function CompareView({
           </>
         )}
       </View>
-      {!!error && <Text style={{ color: c.statusDanger }}>{error}</Text>}
+      {!!error && (
+        <Text style={{ color: c.statusDanger }}>{tr(error || "")}</Text>
+      )}
       {points && (
         <View
           style={{
@@ -96,11 +100,13 @@ export function CompareView({
           }}
         >
           <Text style={{ color: c.foreground, fontWeight: "600" }}>
-            Shared wording · {points.shared.length}
+            {tr("Shared wording ·")}
+            {points.shared.length}
           </Text>
           <Text style={{ color: c.foregroundMuted }}>
-            Matching lines and sentences only. Different wording may express the
-            same idea. Numbers refer to chats in display order.
+            {tr(
+              "Matching lines and sentences only. Different wording may express the same idea. Numbers refer to chats in display order.",
+            )}
           </Text>
           {points.shared.slice(0, 10).map((p, i) => (
             <Text selectable key={i} style={{ color: c.foreground }}>
@@ -108,7 +114,8 @@ export function CompareView({
             </Text>
           ))}
           <Text style={{ color: c.foreground, fontWeight: "600" }}>
-            Other points · {points.partial.length}
+            {tr("Other points ·")}
+            {points.partial.length}
           </Text>
           {points.partial.slice(0, 16).map((p, i) => (
             <Text selectable key={i} style={{ color: c.foreground }}>
@@ -117,7 +124,7 @@ export function CompareView({
           ))}
           <Button
             theme={theme}
-            label="Draft synthesis request"
+            label={tr("Draft synthesis request")}
             action={() =>
               synthesize(
                 [

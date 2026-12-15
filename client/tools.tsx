@@ -1,3 +1,4 @@
+import { LanguagePicker, useCopy } from "./locales/language";
 import { Preferences } from "./preferences";
 import { Recovery } from "./recovery";
 import { Profiles, type Profile } from "./command-center";
@@ -60,6 +61,7 @@ export function BoardTools({
   close: () => void;
   busy: boolean;
 }) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   const [issue, setIssue] = useState("");
   const [raw, setRaw] = useState("");
@@ -98,7 +100,7 @@ export function BoardTools({
   }
   return (
     <Modal
-      title={tool === "Drafts" ? "Draft manager" : "Board settings"}
+      title={tool === "Drafts" ? tr("Draft manager") : tr("Board settings")}
       open
       onOpenChange={(v) => {
         if (!v && !busy) close();
@@ -110,7 +112,9 @@ export function BoardTools({
             {tool === "Drafts" ? (
               <>
                 {!drafts.length && (
-                  <Text style={text}>No compact drafts on this device.</Text>
+                  <Text style={text}>
+                    {tr("No compact drafts on this device.")}
+                  </Text>
                 )}
                 {drafts.map(({ key, draft, panel }) => {
                   const boards = workspace.boards.filter((b) =>
@@ -138,24 +142,26 @@ export function BoardTools({
                         )}
                         <Text style={text}>
                           {host?.label ?? panel.hostId} ·{" "}
-                          {boards.map((b) => b.name).join(", ") || "Hidden"}
+                          {boards.map((b) => b.name).join(", ") || tr("Hidden")}
                         </Text>
                       </View>
                       <Text selectable style={text}>
                         {draft.text}
                       </Text>
                       {!!count && (
-                        <Text style={text}>Attachments · {count}</Text>
+                        <Text style={text}>
+                          {tr("Attachments ·")} {count}
+                        </Text>
                       )}
                       {!!draft.error && (
                         <Text style={{ color: colors.statusDanger }}>
-                          {draft.error}
+                          {tr(draft.error || "")}
                         </Text>
                       )}
                       <View style={row}>
                         <Button
                           theme={theme}
-                          label="Open draft"
+                          label={tr("Open draft")}
                           disabled={busy || !!draft.busy}
                           action={async () => {
                             if (await restore(panel)) close();
@@ -169,7 +175,9 @@ export function BoardTools({
                           theme={theme}
                           danger
                           label={
-                            confirm === key ? "Confirm discard" : "Discard"
+                            confirm === key
+                              ? tr("Confirm discard")
+                              : tr("Discard")
                           }
                           disabled={!!draft.busy || busy}
                           action={() => {
@@ -186,10 +194,11 @@ export function BoardTools({
               </>
             ) : (
               <>
+                <LanguagePicker theme={theme} />
                 <View style={row}>
                   <Button
                     theme={theme}
-                    label="Auto-hide toolbar"
+                    label={tr("Auto-hide toolbar")}
                     selected={workspace.hideToolbar}
                     disabled={busy}
                     action={() =>
@@ -201,7 +210,7 @@ export function BoardTools({
                   />
                   <Button
                     theme={theme}
-                    label="Minimal view"
+                    label={tr("Minimal view")}
                     disabled={busy}
                     selected={workspace.minimal}
                     action={() =>
@@ -210,7 +219,7 @@ export function BoardTools({
                   />
                   <Button
                     theme={theme}
-                    label="Auto-hide compact input"
+                    label={tr("Auto-hide compact input")}
                     selected={workspace.autoHide}
                     disabled={busy}
                     action={() =>
@@ -232,14 +241,16 @@ export function BoardTools({
                 />
                 <Profiles apply={applyProfile} theme={theme} busy={busy} />
                 <Text style={text}>
-                  Grid templates · keep current chats and choose any empty slots
+                  {tr(
+                    "Grid templates · keep current chats and choose any empty slots",
+                  )}
                 </Text>
                 <View style={row}>
                   {[2, 3, 4, 6, 8].map((n) => (
                     <Button
                       key={n}
                       theme={theme}
-                      label={n + " chats"}
+                      label={n + tr(" chats")}
                       disabled={
                         busy ||
                         (workspace.boards.find(
@@ -251,20 +262,19 @@ export function BoardTools({
                   ))}
                 </View>
                 <Text style={text}>
-                  On desktop, use Alt+1–9 or Alt+0 to select a chat.
-                  Alt+Shift+1–8 switches boards. Drag dividers to resize, or
-                  focus one and use arrow keys.
+                  {tr(
+                    "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.",
+                  )}
                 </Text>
                 <Text style={text}>
-                  Layout files contain board names, host and session
-                  identifiers, sizes and preferences. Import replaces this
-                  device’s layouts. Local recovery is separate from layout
-                  transfer.
+                  {tr(
+                    "Layout files contain board names, host and session identifiers, sizes and preferences. Import replaces this device’s layouts. Local recovery is separate from layout transfer.",
+                  )}
                 </Text>
                 <View style={row}>
                   <Button
                     theme={theme}
-                    label="Export layout"
+                    label={tr("Export layout")}
                     action={() => {
                       if (Platform.OS !== "web") {
                         setShowExport(true);
@@ -290,7 +300,7 @@ export function BoardTools({
                         cursor: "pointer",
                       }}
                     >
-                      Choose layout file
+                      {tr("Choose layout file")}
                       <input
                         style={{ display: "none" }}
                         type="file"
@@ -322,8 +332,8 @@ export function BoardTools({
                 )}
                 <TextInput
                   multiline
-                  accessibilityLabel="Layout JSON"
-                  placeholder="Paste a layout here"
+                  accessibilityLabel={tr("Layout JSON")}
+                  placeholder={tr("Paste a layout here")}
                   placeholderTextColor={colors.foregroundMuted}
                   style={{
                     ...text,
@@ -343,10 +353,10 @@ export function BoardTools({
                   <>
                     <Text style={text}>
                       {incoming.boards.map((b) => b.name).join(", ")} ·{" "}
-                      {incoming.boards.length} boards
+                      {incoming.boards.length} {tr("boards")}
                     </Text>
                     <Button
-                      label="Replace layouts"
+                      label={tr("Replace layouts")}
                       theme={theme}
                       danger
                       disabled={busy}
@@ -356,7 +366,7 @@ export function BoardTools({
                 ) : (
                   <Button
                     theme={theme}
-                    label="Preview import"
+                    label={tr("Preview import")}
                     action={() => validate(raw)}
                     disabled={!raw.trim()}
                   />
@@ -364,9 +374,11 @@ export function BoardTools({
               </>
             )}
             {!!issue && (
-              <Text style={{ color: colors.statusDanger }}>{issue}</Text>
+              <Text style={{ color: colors.statusDanger }}>
+                {tr(issue || "")}
+              </Text>
             )}
-            <Button theme={theme} label="Close" action={close} />
+            <Button theme={theme} label={tr("Close")} action={close} />
           </View>
         </ScrollView>
       </Modal.Content>

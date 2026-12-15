@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Platform, View, Text } from "react-native";
 import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -20,6 +21,7 @@ export function TaskDialog({
   close,
   children,
 }: Props) {
+  const tr = useCopy();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -46,7 +48,12 @@ export function TaskDialog({
           <ScrollView style={{ flex: 1, minHeight: 180 }}>
             {children}
           </ScrollView>
-          <Button theme={theme} label="Close" disabled={busy} action={close} />
+          <Button
+            theme={theme}
+            label={tr("Close")}
+            disabled={busy}
+            action={close}
+          />
         </Modal.Content>
       </Modal>
     );
@@ -110,7 +117,7 @@ export function TaskDialog({
             {title}
           </Text>
           <Button
-            label="Close"
+            label={tr("Close")}
             variant="plain"
             icon="X"
             iconOnly

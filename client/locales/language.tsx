@@ -1,0 +1,122 @@
+import { createContext, useState, useContext, type ReactNode } from "react";
+import { View, Text } from "react-native";
+import { defineSettings } from "@getpaseo/plugin";
+import {
+  defineTranslations,
+  useSettings,
+  useTranslation,
+} from "@getpaseo/plugin/client";
+import { z } from "zod";
+import { Button, type Theme, surfaceColors } from "../controls";
+import { messages } from "./messages";
+
+const choices = ["auto", "en", "tr", "zh-CN"] as const;
+type Choice = (typeof choices)[number];
+// Keep display preferences out of exported boards and legacy workspace schemas.
+const definition = defineSettings({
+  id: "language",
+  scope: "device",
+  version: 1,
+  schema: z.object({ language: z.enum(choices).default("auto") }),
+});
+const system = defineTranslations({
+  resources: {
+    en: { language: "Language" },
+    tr: { language: "Dil" },
+    "zh-CN": { language: "语言" },
+  },
+});
+const Language = createContext<{
+  choice: Choice;
+  locale: string;
+  busy: boolean;
+  choose: (choice: Choice) => void;
+  error: boolean;
+}>({
+  choice: "auto",
+  locale: "en",
+  busy: false,
+  choose: () => {},
+  error: false,
+});
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const { locale } = useTranslation(system);
+  const settings = useSettings(definition);
+  const choice =
+    settings.status === "ready" ? settings.values.language : "auto";
+  const [error, setError] = useState(false);
+  async function choose(language: Choice) {
+    if (settings.status !== "ready" || settings.saving) return;
+    try {
+      const saved = await settings.save({ language }, settings.revision);
+      setError(!saved);
+      if (!saved) await settings.reload();
+    } catch {
+      setError(true);
+    }
+  }
+  return (
+    <Language.Provider
+      value={{
+        choice,
+        locale: choice === "auto" ? locale : choice,
+        busy: settings.status !== "ready" || settings.saving,
+        choose,
+        error,
+      }}
+    >
+      {children}
+    </Language.Provider>
+  );
+}
+export function useCopy() {
+  const { locale } = useContext(Language);
+  const index = /^tr($|-)/i.test(locale)
+    ? 0
+    : /^zh($|-CN$|-Hans)/i.test(locale)
+      ? 1
+      : null;
+  return (key: string): string =>
+    index === null || !Object.prototype.hasOwnProperty.call(messages, key)
+      ? key
+      : (messages[key][index] ?? key);
+}
+export function LanguagePicker({ theme }: { theme: Theme }) {
+  const { choice, busy, choose, error } = useContext(Language);
+  const tr = useCopy();
+  const labels = {
+    auto: tr("Automatic"),
+    en: "English",
+    tr: "Türkçe",
+    "zh-CN": "简体中文",
+  };
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
+      }}
+    >
+      <Text style={{ color: surfaceColors(theme).foreground }}>
+        {tr("Language")}
+      </Text>
+      {choices.map((lang) => (
+        <Button
+          key={lang}
+          theme={theme}
+          label={labels[lang]}
+          disabled={busy}
+          selected={choice === lang}
+          action={() => choose(lang)}
+        />
+      ))}
+      {error && (
+        <Text style={{ color: surfaceColors(theme).statusDanger }}>
+          {tr("Settings changed. Check the board and retry.")}
+        </Text>
+      )}
+    </View>
+  );
+}

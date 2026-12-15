@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
@@ -10,6 +11,7 @@ export function Recovery({
   journal: Journal;
   theme: Theme;
 }) {
+  const tr = useCopy();
   const [password, set] = useState("");
   const [confirm, ask] = useState(false);
   const c = surfaceColors(theme);
@@ -28,19 +30,19 @@ export function Recovery({
     >
       <Text style={{ ...text, fontWeight: "600" }}>
         {unlock
-          ? "Unlock local recovery"
+          ? tr("Unlock local recovery")
           : journal.protected
-            ? "Encrypted local recovery"
+            ? tr("Encrypted local recovery")
             : journal.enabled
-              ? "Protect existing recovery"
-              : "Local recovery"}
+              ? tr("Protect existing recovery")
+              : tr("Local recovery")}
       </Text>
       {entry && ready && (
         <>
           <Text style={text}>
-            Drafts, attachments, task summaries and templates stay in this
-            browser profile. Reopening requires your passphrase. A lost
-            passphrase cannot be recovered.
+            {tr(
+              "Drafts, attachments, task summaries and templates stay in this browser profile. Reopening requires your passphrase. A lost passphrase cannot be recovered.",
+            )}
           </Text>
           <TextInput
             value={password}
@@ -49,8 +51,8 @@ export function Recovery({
             autoCapitalize="none"
             autoCorrect={false}
             placeholderTextColor={c.foregroundMuted}
-            placeholder="Recovery passphrase"
-            accessibilityLabel="Recovery passphrase"
+            placeholder={tr("Recovery passphrase")}
+            accessibilityLabel={tr("Recovery passphrase")}
             style={{
               ...text,
               borderWidth: 1,
@@ -61,7 +63,7 @@ export function Recovery({
           />
           <Button
             theme={theme}
-            label={unlock ? "Unlock" : "Enable local recovery"}
+            label={unlock ? tr("Unlock") : tr("Enable local recovery")}
             disabled={journal.working || password.length < (unlock ? 1 : 10)}
             action={() => {
               void journal.write(unlock ? "unlock" : "enable", password);
@@ -72,13 +74,15 @@ export function Recovery({
       )}
       {!ready && (
         <Text style={text}>
-          Use a secure browser context with storage enabled for recovery.
+          {tr(
+            "Use a secure browser context with storage enabled for recovery.",
+          )}
         </Text>
       )}
       {unlock && (
         <Button
           theme={theme}
-          label="Use memory only"
+          label={tr("Use memory only")}
           disabled={journal.working}
           action={() => journal.skip()}
         />
@@ -86,7 +90,7 @@ export function Recovery({
       {(journal.enabled || unlock) && (
         <Button
           theme={theme}
-          label={confirm ? "Confirm erase" : "Erase local recovery"}
+          label={confirm ? tr("Confirm erase") : tr("Erase local recovery")}
           disabled={journal.working}
           danger
           action={() => {
@@ -100,7 +104,7 @@ export function Recovery({
       {confirm && (
         <Button
           theme={theme}
-          label="Keep saved copy"
+          label={tr("Keep saved copy")}
           action={() => ask(false)}
         />
       )}
@@ -109,7 +113,7 @@ export function Recovery({
           accessibilityLiveRegion="polite"
           style={{ color: c.statusWarning }}
         >
-          {journal.issue}
+          {tr(journal.issue || "")}
         </Text>
       )}
     </View>

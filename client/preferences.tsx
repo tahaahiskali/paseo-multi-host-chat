@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState, useEffect } from "react";
 import { Text, View, TextInput } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
@@ -13,6 +14,7 @@ export function Preferences({
   busy: boolean;
   save: (ws: Workspace) => void;
 }) {
+  const tr = useCopy();
   const [name, set] = useState("");
   const c = surfaceColors(theme);
   const list = workspace.presets;
@@ -20,18 +22,20 @@ export function Preferences({
   return (
     <>
       <Text style={{ color: c.foreground, fontWeight: "600" }}>
-        Personal layouts
+        {tr("Personal layouts")}
       </Text>
       <Text style={{ color: c.foregroundMuted }}>
-        Reuse proportions, column layout and input mode with the current chats.
+        {tr(
+          "Reuse proportions, column layout and input mode with the current chats.",
+        )}
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
         <TextInput
-          accessibilityLabel="Layout name"
+          accessibilityLabel={tr("Layout name")}
           maxLength={32}
           value={name}
           onChangeText={set}
-          placeholder="Layout name"
+          placeholder={tr("Layout name")}
           placeholderTextColor={c.foregroundMuted}
           style={{
             padding: 7,
@@ -44,7 +48,7 @@ export function Preferences({
         />
         <Button
           theme={theme}
-          label="Save layout"
+          label={tr("Save layout")}
           disabled={
             busy ||
             !name.trim() ||
@@ -76,13 +80,13 @@ export function Preferences({
         >
           <Button
             theme={theme}
-            label={"Apply " + name}
+            label={tr("Apply") + " " + name}
             disabled={busy}
             action={() => save(updateActiveBoard(workspace, patch))}
           />
           <Button
             theme={theme}
-            label={"Remove " + name}
+            label={tr("Remove") + " " + name}
             disabled={busy}
             action={() =>
               save({
@@ -95,7 +99,7 @@ export function Preferences({
       ))}
       <Button
         theme={theme}
-        label="Notify on errors and approvals"
+        label={tr("Notify on errors and approvals")}
         disabled={busy}
         selected={workspace.notify}
         action={() => save({ ...workspace, notify: !workspace.notify })}
@@ -113,6 +117,7 @@ export function AttentionNotice({
   theme: Theme;
   show: () => void;
 }) {
+  const tr = useCopy();
   const [hidden, hide] = useState("");
   const c = surfaceColors(theme);
   const count = JSON.parse(signature).length;
@@ -133,11 +138,15 @@ export function AttentionNotice({
       }}
     >
       <Text accessibilityLiveRegion="assertive" style={{ color: c.foreground }}>
-        {count} {count === 1 ? "chat needs" : "chats need"} approval or error
-        review
+        {count} {count === 1 ? "chat needs" : "chats need"}{" "}
+        {tr("approval or error review")}
       </Text>
-      <Button label="Inspect" action={show} theme={theme} />
-      <Button label="Dismiss" theme={theme} action={() => hide(signature)} />
+      <Button label={tr("Inspect")} action={show} theme={theme} />
+      <Button
+        label={tr("Dismiss")}
+        theme={theme}
+        action={() => hide(signature)}
+      />
     </View>
   );
 }

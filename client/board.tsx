@@ -1,3 +1,4 @@
+import { LanguageProvider, useCopy } from "./locales/language";
 import { Demo } from "./demo";
 import { AttentionNotice } from "./preferences";
 import { Recovery } from "./recovery";
@@ -55,9 +56,14 @@ import { BoardTools, type BoardTool } from "./tools";
 const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"];
 
 export function MultiHostScreen(props: PluginScreenProps) {
-  return <BoardScreen key={props.host?.id} {...props} />;
+  return (
+    <LanguageProvider key={props.host?.id}>
+      <BoardScreen {...props} />
+    </LanguageProvider>
+  );
 }
 function BoardScreen({ theme, layout, host }: PluginScreenProps) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   const hosts = distinguishHosts(useHosts());
   const [store] = useState(() => new DraftStore());
@@ -425,12 +431,14 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
     }
   }
   if (!journal.ready)
-    return <Text style={{ color: colors.foreground }}>Opening board…</Text>;
+    return (
+      <Text style={{ color: colors.foreground }}>{tr("Opening board…")}</Text>
+    );
   if (journal.locked) return <Recovery theme={theme} journal={journal} />;
   if (typeof AgentChat !== "function")
     return (
       <Text style={{ color: colors.foreground }}>
-        Update Paseo to use embedded chats.
+        {tr("Update Paseo to use embedded chats.")}
       </Text>
     );
   const modes: Board["mode"][] =
@@ -474,14 +482,17 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         />
       ) : (
         <Text style={{ flex: 1, fontSize: 11, color: colors.foregroundMuted }}>
-          {host?.label ?? "Unknown host"} ·{" "}
+          {host?.label ?? tr("Unknown host")} ·{" "}
           {host?.status === "connecting"
-            ? "Reconnecting"
+            ? tr("Reconnecting")
             : host?.status === "online"
-              ? "Chat unavailable"
-              : "Offline"}
+              ? tr("Chat unavailable")
+              : tr("Offline")}
           {last && host?.status !== "online"
-            ? " · Last online " + new Date(last).toLocaleTimeString()
+            ? " " +
+              tr("· Last online") +
+              " " +
+              new Date(last).toLocaleTimeString()
             : ""}
         </Text>
       );
@@ -491,8 +502,8 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         <>
           {isSelected && (
             <Button
-              label="Selected"
-              accessibilityLabel="Cancel move selection"
+              label={tr("Selected")}
+              accessibilityLabel={tr("Cancel move selection")}
               theme={theme}
               selected
               disabled={busy}
@@ -501,8 +512,8 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
           )}
           {isSwapTarget && (
             <Button
-              label="Place here"
-              accessibilityLabel="Place selected chat here"
+              label={tr("Place here")}
+              accessibilityLabel={tr("Place selected chat here")}
               theme={theme}
               selected
               disabled={busy}
@@ -513,7 +524,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             <>
               <Button
                 label="←"
-                accessibilityLabel="Move earlier"
+                accessibilityLabel={tr("Move earlier")}
                 theme={theme}
                 disabled={busy || index === 0}
                 action={() => {
@@ -523,7 +534,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
               />
               <Button
                 label="→"
-                accessibilityLabel="Move later"
+                accessibilityLabel={tr("Move later")}
                 theme={theme}
                 disabled={busy || index === panels.length - 1}
                 action={() => {
@@ -534,7 +545,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             </>
           )}
           <Button
-            label="Change"
+            label={tr("Change")}
             theme={theme}
             disabled={busy}
             action={() => {
@@ -546,7 +557,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             }}
           />
           <Button
-            label="Hide"
+            label={tr("Hide")}
             theme={theme}
             disabled={busy}
             action={() => {
@@ -576,7 +587,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             panels.length > 1 &&
             ref && (
               <Button
-                label={spot === key ? "Unpin" : "Spotlight"}
+                label={spot === key ? tr("Unpin") : tr("Spotlight")}
                 icon={spot === key ? "PinOff" : "Pin"}
                 iconOnly
                 variant="plain"
@@ -591,21 +602,21 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             !focus &&
             ref && (
               <Button
-                label="Write"
+                label={tr("Write")}
                 theme={theme}
                 action={() => activate(key)}
               />
             )}
           {resolvedMode === "focus" && !focus && ref && (
             <Button
-              label={active ? "Read" : "Write"}
+              label={active ? tr("Read") : tr("Write")}
               theme={theme}
               action={() => setWriting(active ? "" : key)}
             />
           )}
           {ref && (
             <Button
-              label={focus ? "Restore" : "Expand"}
+              label={focus ? tr("Restore") : tr("Expand")}
               icon={focus ? "Minimize2" : "Maximize2"}
               iconOnly
               variant="plain"
@@ -783,7 +794,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
               : []),
             { label: "Usage", run: openUsageModal },
             ...workspace.boards.map((b, i) => ({
-              label: "Board " + (i + 1) + " · " + b.name,
+              label: tr("Board") + " " + (i + 1) + " · " + b.name,
               run: () => void handleSelectBoard(b.id),
             })),
           ]}
@@ -806,7 +817,9 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         />
       )}
       {!!journal.issue && (
-        <Text style={{ color: colors.statusWarning }}>{journal.issue}</Text>
+        <Text style={{ color: colors.statusWarning }}>
+          {tr(journal.issue || "")}
+        </Text>
       )}
       {!!(issue || settings.saveError) && (
         <View
@@ -820,7 +833,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
           }}
         >
           <Text style={{ fontSize: 11, color: colors.statusDanger }}>
-            {issue || settings.saveError}
+            {issue ? tr(issue) : settings.saveError}
           </Text>
         </View>
       )}
@@ -831,7 +844,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       )}
       {settings.status === "invalid" && (
         <Button
-          label="Reset invalid layout"
+          label={tr("Reset invalid layout")}
           theme={theme}
           disabled={settings.saving}
           action={async () => {
@@ -855,10 +868,10 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       {settings.status === "ready" && hiddenDraftCount > 0 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-            Add the removed chat again to recover its draft.
+            {tr("Add the removed chat again to recover its draft.")}
           </Text>
           <Button
-            label={`Discard hidden drafts (${hiddenDraftCount})`}
+            label={`${tr("Discard hidden drafts")} (${hiddenDraftCount})`}
             theme={theme}
             action={() => {
               for (const key of store.hiddenIdleKeys(workspaceKeys))
@@ -870,7 +883,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       {narrow && !focus && !editing && candidates.length > 1 && (
         <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
           <Button
-            label="Previous"
+            label={tr("Previous")}
             theme={theme}
             action={() =>
               activate(
@@ -887,7 +900,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             {candidates.indexOf(visible[0]) + 1} / {candidates.length}
           </Text>
           <Button
-            label="Next"
+            label={tr("Next")}
             theme={theme}
             action={() =>
               activate(
@@ -903,7 +916,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
       )}
       {attention && !visible.length && (
         <Text style={{ color: colors.foreground }}>
-          No conversations need attention.
+          {tr("No conversations need attention.")}
         </Text>
       )}
       {visible.length > 0 && (
@@ -985,17 +998,23 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
               fontSize: 19,
             }}
           >
-            Build your first view
+            {tr("Build your first view")}
           </Text>
           <Text style={{ color: colors.foregroundMuted }}>
-            Choose Add chat to open an existing conversation. Or start with a
-            sample layout and pick your own sessions.
+            {tr(
+              "Choose Add chat to open an existing conversation. Or start with a sample layout and pick your own sessions.",
+            )}
           </Text>
-          <Button theme={theme} label="Try demo" action={() => setDemo(true)} />
+          <Button
+            theme={theme}
+            label={tr("Try demo")}
+            action={() => setDemo(true)}
+          />
           <Profiles theme={theme} apply={profile} busy={busy} />
           <Text style={{ color: colors.foregroundMuted }}>
-            Use Tasks to compare replies. Open the command palette for shortcuts
-            and activity.
+            {tr(
+              "Use Tasks to compare replies. Open the command palette for shortcuts and activity.",
+            )}
           </Text>
         </ScrollView>
       )}

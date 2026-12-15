@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { Search } from "./search";
 import { Metrics } from "./metrics";
 import type { Panel } from "./layout";
@@ -51,14 +52,17 @@ export function Profiles({
   apply: (p: Profile) => void;
   busy: boolean;
 }) {
+  const tr = useCopy();
   const c = surfaceColors(theme);
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: c.foreground, fontWeight: "600" }}>
-        Workspace profiles
+        {tr("Workspace profiles")}
       </Text>
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-        Keep current chats and select any missing chats. This resets pane sizes.
+        {tr(
+          "Keep current chats and select any missing chats. This resets pane sizes.",
+        )}
       </Text>
       {profiles.map((p) => (
         <View
@@ -71,13 +75,13 @@ export function Profiles({
           }}
         >
           <Button
-            label={p.name}
+            label={tr(p.name)}
             theme={theme}
             disabled={busy}
             action={() => apply(p)}
           />
           <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-            {p.summary}
+            {tr(p.summary)}
           </Text>
         </View>
       ))}
@@ -86,6 +90,7 @@ export function Profiles({
 }
 
 export function LastActivity({ at, theme }: { at?: string; theme: Theme }) {
+  const tr = useCopy();
   const [now, tick] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => tick(Date.now()), 30000);
@@ -103,7 +108,9 @@ export function LastActivity({ at, theme }: { at?: string; theme: Theme }) {
           : Math.floor(seconds / 86400) + "d";
   return (
     <Text
-      accessibilityLabel={"Last activity " + new Date(at).toLocaleString()}
+      accessibilityLabel={
+        tr("Last activity") + " " + new Date(at).toLocaleString()
+      }
       style={{ fontSize: 11, color: surfaceColors(theme).foregroundMuted }}
     >
       {value}
@@ -152,6 +159,7 @@ function ActivityRow({
   theme: Theme;
   jump?: () => void;
 }) {
+  const tr = useCopy();
   const a = useAgent(agent);
   const c = surfaceColors(theme);
   if (!a) return null;
@@ -180,16 +188,18 @@ function ActivityRow({
           {title} · {agent.id.slice(0, 8)}
         </Text>
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-          {a.provider} · {label}
+          {a.provider} · {tr(label)}
         </Text>
       </View>
       <LastActivity theme={theme} at={a.lastActivityAt} />
       {jump && (
         <Button
           theme={theme}
-          label="Open here"
-          hint="Add this session to the board if it is missing"
-          accessibilityLabel={"Open here " + title + " " + agent.id.slice(0, 8)}
+          label={tr("Open here")}
+          hint={tr("Add this session to the board if it is missing")}
+          accessibilityLabel={
+            tr("Open here") + " " + title + " " + agent.id.slice(0, 8)
+          }
           action={jump}
         />
       )}
@@ -206,6 +216,7 @@ function Activity({
   theme: Theme;
   jump: (ref: AgentRef) => void;
 }) {
+  const tr = useCopy();
   const [filter, set] = useState("All");
   const agents = useAgents({
     where: (a) =>
@@ -224,7 +235,7 @@ function Activity({
         {["All", "Running", "Attention", "Idle"].map((f) => (
           <Button
             key={f}
-            label={f}
+            label={tr(f)}
             theme={theme}
             selected={filter === f}
             action={() => set(f)}
@@ -257,7 +268,7 @@ function Activity({
                 ))}
             {rows.length > limit && (
               <Button
-                label="Show more"
+                label={tr("Show more")}
                 action={() => more(limit + 30)}
                 theme={theme}
               />
@@ -289,10 +300,11 @@ export function CommandCenter({
   jump: (ref: AgentRef) => void;
   close: () => void;
 }) {
+  const tr = useCopy();
   const [query, set] = useState("");
   const [idx, select] = useState(0);
   const list = actions.filter((a) =>
-    a.label.toLowerCase().includes(query.trim().toLowerCase()),
+    tr(a.label).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const c = surfaceColors(theme);
   const run = (a: Action) => {
@@ -303,10 +315,10 @@ export function CommandCenter({
     <TaskDialog
       title={
         screen === "Commands"
-          ? "Command palette"
+          ? tr("Command palette")
           : screen === "Activity"
-            ? "Activity center"
-            : screen
+            ? tr("Activity center")
+            : tr(screen)
       }
       close={close}
       theme={theme}
@@ -324,8 +336,8 @@ export function CommandCenter({
           <>
             <TextInput
               autoFocus
-              placeholder="Find a board command"
-              accessibilityLabel="Find a board command"
+              placeholder={tr("Find a board command")}
+              accessibilityLabel={tr("Find a board command")}
               value={query}
               onChangeText={(t) => {
                 set(t);
@@ -358,21 +370,22 @@ export function CommandCenter({
               accessibilityLiveRegion="polite"
               style={{ color: c.foregroundMuted, fontSize: 12 }}
             >
-              {list[idx]?.label ?? "No matching commands"} · ↑ ↓ select · Enter
-              run · Esc close
+              {list[idx]?.label ?? tr("No matching commands")}{" "}
+              {tr("· ↑ ↓ select · Enter run · Esc close")}
             </Text>
             {list.map((a, i) => (
               <Button
                 key={a.label}
-                label={a.label}
+                label={tr(a.label)}
                 theme={theme}
                 selected={idx === i}
                 action={() => run(a)}
               />
             ))}
             <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-              Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 ·
-              Boards
+              {tr(
+                "Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 · Boards",
+              )}
             </Text>
           </>
         )}

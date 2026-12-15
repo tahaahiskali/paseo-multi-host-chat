@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { Fragment, type ReactNode, type PointerEvent } from "react";
 import { Platform, View } from "react-native";
 import {
@@ -35,6 +36,7 @@ function Split({
   editable,
   accent,
 }: SplitProps) {
+  const tr = useCopy();
   const weights =
     sizes[name]?.length === parts.length
       ? sizes[name]
@@ -103,14 +105,16 @@ function Split({
           {i > 0 && (
             <div
               role="separator"
-              aria-label={vertical ? "Resize rows" : "Resize columns"}
+              aria-label={vertical ? tr("Resize rows") : tr("Resize columns")}
               aria-orientation={vertical ? "horizontal" : "vertical"}
               aria-valuenow={Math.round(
                 (100 * weights[i - 1]) / (weights[i - 1] + weights[i]),
               )}
               aria-valuemin={0}
               aria-valuemax={100}
-              title={editable ? "Drag or use arrow keys to resize" : undefined}
+              title={
+                editable ? tr("Drag or use arrow keys to resize") : undefined
+              }
               tabIndex={editable ? 0 : -1}
               style={{
                 flex: "0 0 6px",

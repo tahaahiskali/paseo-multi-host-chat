@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { panelKey } from "./layout";
 import { useEffect, useState } from "react";
 import { View, Text } from "react-native";
@@ -20,6 +21,7 @@ export function Response({
   forward: (text: string) => void;
   theme: Theme;
 }) {
+  const tr = useCopy();
   const [answers, setAnswers] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -120,7 +122,7 @@ export function Response({
         )}
         <Button
           theme={theme}
-          label={live ? "Pause live" : "Resume live"}
+          label={live ? tr("Pause live") : tr("Resume live")}
           action={() => {
             setLive(!live);
             setIndex(0);
@@ -129,7 +131,7 @@ export function Response({
         {more && pages < MAX_PAGES && (
           <Button
             theme={theme}
-            label="Load earlier"
+            label={tr("Load earlier")}
             action={() =>
               setPages((n) => Math.min(n + REQUEST_PAGES, MAX_PAGES))
             }
@@ -137,12 +139,12 @@ export function Response({
         )}
         <Button
           theme={theme}
-          label="Request review"
+          label={tr("Request review")}
           disabled={!value || !!error || loading}
           action={() => review(value)}
         />
         <Button
-          label="Refresh"
+          label={tr("Refresh")}
           iconOnly
           icon="RefreshCw"
           variant="plain"
@@ -151,7 +153,7 @@ export function Response({
           theme={theme}
         />
         <Button
-          label="Older"
+          label={tr("Older")}
           icon="ChevronLeft"
           iconOnly
           variant="plain"
@@ -163,7 +165,7 @@ export function Response({
           theme={theme}
         />
         <Button
-          label="Newer"
+          label={tr("Newer")}
           icon="ChevronRight"
           iconOnly
           variant="plain"
@@ -172,7 +174,7 @@ export function Response({
           theme={theme}
         />
         <Button
-          label="Forward"
+          label={tr("Forward")}
           icon="Forward"
           action={() => forward(value)}
           disabled={!value || !!error || loading}
@@ -185,7 +187,7 @@ export function Response({
           style={{ color: c.foreground, fontSize: 15, lineHeight: 23 }}
         >
           {loading && !value
-            ? "Loading…"
+            ? tr("Loading…")
             : error ||
               value ||
               (more && target.messageId

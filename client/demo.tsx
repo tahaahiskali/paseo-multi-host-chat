@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
@@ -49,6 +50,7 @@ export function Demo({
   close(): void;
   pick(): void;
 }) {
+  const tr = useCopy();
   const c = surfaceColors(theme);
   const [group, setGroup] = useState(true);
   const [focus, setFocus] = useState<number | null>(null);
@@ -64,18 +66,18 @@ export function Demo({
   return (
     <TaskDialog
       theme={theme}
-      title="Demo · Sample conversations"
+      title={tr("Demo · Sample conversations")}
       comparing
       busy={false}
       close={close}
     >
       <Text style={{ color: c.foregroundMuted }}>
-        These fictional chats stay here. Nothing is sent or saved.
+        {tr("These fictional chats stay here. Nothing is sent or saved.")}
       </Text>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Button
           theme={theme}
-          label="By host"
+          label={tr("By host")}
           selected={group && !compare && focus === null}
           action={() => {
             setGroup(true);
@@ -85,7 +87,7 @@ export function Demo({
         />
         <Button
           theme={theme}
-          label="Grid"
+          label={tr("Grid")}
           selected={!group && !compare && focus === null}
           action={() => {
             setGroup(false);
@@ -95,7 +97,7 @@ export function Demo({
         />
         <Button
           theme={theme}
-          label="Compare sample replies"
+          label={tr("Compare sample replies")}
           selected={compare}
           action={() => {
             setFocus(null);
@@ -105,7 +107,7 @@ export function Demo({
         <Button
           theme={theme}
           variant="primary"
-          label="Choose my chats"
+          label={tr("Choose my chats")}
           action={pick}
         />
       </View>
@@ -142,11 +144,11 @@ export function Demo({
                     flexGrow: 1,
                   }}
                 >
-                  {machine} · {title}
+                  {machine} · {tr(title)}
                 </Text>
                 <Button
                   theme={theme}
-                  label={focus === null ? "Expand" : "Restore"}
+                  label={focus === null ? tr("Expand") : tr("Restore")}
                   action={() => setFocus(focus === null ? i : null)}
                 />
               </View>
@@ -159,10 +161,10 @@ export function Demo({
                   borderRadius: 8,
                 }}
               >
-                {question}
+                {tr(question)}
               </Text>
               <Text style={{ color: c.foreground, lineHeight: 21 }}>
-                {answer}
+                {tr(answer)}
               </Text>
             </View>
           );

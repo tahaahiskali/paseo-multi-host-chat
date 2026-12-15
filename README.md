@@ -20,6 +20,10 @@ The catalog installs the reviewed commit, which can trail a Git release. For a s
 
 The preview uses the board components with simulated conversations and sample provider data.
 
+## Language
+
+In **Board settings → Language**, follow Paseo or choose English, Türkçe or 简体中文 on this device. The language controls board labels and prompts in the interface. It leaves your messages, drafts, provider replies and outgoing instructions untouched. See the [Turkish](OVERVIEW.tr.md) and [Simplified Chinese](OVERVIEW.zh-CN.md) guides.
+
 ## Start in a minute
 
 Select **Try demo** on an empty board to explore six fictional conversations. Switch layouts, expand a sample or compare two replies. The demo never sends messages or writes to the board.

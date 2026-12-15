@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { LastActivity } from "./command-center";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
@@ -47,6 +48,7 @@ export const LiveChat = memo(
     historyStore,
     theme,
   }: LiveProps) {
+    const tr = useCopy();
     const title = useAgent(agent, (a) => a.title) ?? "Chat";
     const compact = mode === "compact" && !expanded && Platform.OS === "web";
     const nativeInput =
@@ -74,7 +76,7 @@ export const LiveChat = memo(
             store={store}
             historyStore={historyStore}
             fontScale={fontScale}
-            label={`${title} on ${host}`}
+            label={`${title}${tr(" on ")}${host}`}
           />
         )}
       </>
@@ -107,6 +109,7 @@ export function CardDiscardDraftButton({
   disabled: boolean;
   onAfterDiscard(): void;
 }) {
+  const tr = useCopy();
   const hasDraft = useSyncExternalStore(
     (notify) => store.subscribe(draftKey, notify),
     () => {
@@ -118,7 +121,7 @@ export function CardDiscardDraftButton({
   if (!hasDraft) return null;
   return (
     <Button
-      label="Discard draft"
+      label={tr("Discard draft")}
       theme={theme}
       disabled={disabled}
       action={() => {
@@ -178,6 +181,7 @@ export function CardHeaderIdentity({
   theme: Theme;
   onOpenUsage(): void;
 }) {
+  const tr = useCopy();
   const info = useAgent(agent, (a) => ({
     title: a.title ?? a.provider,
     status: a.status,
@@ -244,7 +248,7 @@ export function CardHeaderIdentity({
             color: colors.foreground,
           }}
         >
-          {info?.title ?? "Chat"}
+          {info?.title ?? tr("Chat")}
           {duplicate ? " · " + agent.id.slice(0, 8) : ""}
         </Text>
         <Text
@@ -260,11 +264,11 @@ export function CardHeaderIdentity({
           ·{" "}
           {info?.attention
             ? info.reason === "permission"
-              ? "Approval needed"
+              ? tr("Approval needed")
               : info.reason === "error"
-                ? "Error"
-                : "Unread"
-            : (info?.status ?? "loading")}
+                ? tr("Error")
+                : tr("Unread")
+            : tr(info?.status ?? "Loading…")}
           {!minimal && info?.model
             ? " · " + [info.model, info.thinking].filter(Boolean).join(" · ")
             : ""}
@@ -304,12 +308,13 @@ export function NewBoardModal({
   onCreate(name: string, duplicate: boolean): void;
   close(): void;
 }) {
+  const tr = useCopy();
   const [name, setName] = useState("");
   const [duplicate, setDuplicate] = useState(false);
   const colors = surfaceColors(theme);
   return (
     <Modal
-      title="New board"
+      title={tr("New board")}
       open
       onOpenChange={(open) => {
         if (!open) close();
@@ -324,9 +329,9 @@ export function NewBoardModal({
               if (!disabled && name.trim()) onCreate(name, duplicate);
             }}
             maxLength={MAX_BOARD_NAME}
-            placeholder="Board name (e.g. Lab + Edge)"
+            placeholder={tr("Board name (e.g. Lab + Edge)")}
             placeholderTextColor={colors.foregroundMuted}
-            accessibilityLabel="New board name"
+            accessibilityLabel={tr("New board name")}
             style={{
               borderWidth: 1,
               borderColor: colors.border,
@@ -338,14 +343,14 @@ export function NewBoardModal({
           />
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
             <Button
-              label="Start empty"
+              label={tr("Start empty")}
               theme={theme}
               selected={!duplicate}
               disabled={disabled}
               action={() => setDuplicate(false)}
             />
             <Button
-              label={`Duplicate "${currentName}"`}
+              label={`${tr("Duplicate")} "${currentName}"`}
               theme={theme}
               selected={duplicate}
               disabled={disabled}
@@ -354,7 +359,7 @@ export function NewBoardModal({
           </View>
           {!!error && (
             <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
-              {error}
+              {tr(error || "")}
             </Text>
           )}
           <View
@@ -364,9 +369,9 @@ export function NewBoardModal({
               gap: 6,
             }}
           >
-            <Button label="Cancel" theme={theme} action={close} />
+            <Button label={tr("Cancel")} theme={theme} action={close} />
             <Button
-              label="Create board"
+              label={tr("Create board")}
               theme={theme}
               selected
               disabled={disabled || !name.trim()}

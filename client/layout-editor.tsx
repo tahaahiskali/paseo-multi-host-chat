@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { Text, TextInput, View } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
 import {
@@ -36,6 +37,7 @@ export function LayoutEditor({
   hostColumns: boolean;
   selectedMoveKey: string;
 }) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   const panels = board.panels ?? [];
   return (
@@ -53,7 +55,9 @@ export function LayoutEditor({
         backgroundColor: colors.surface1,
       }}
     >
-      <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>Board</Text>
+      <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+        {tr("Board")}
+      </Text>
       <TextInput
         value={renameDraft}
         onChangeText={setRenameDraft}
@@ -62,7 +66,7 @@ export function LayoutEditor({
             void handleRenameBoard();
         }}
         maxLength={MAX_BOARD_NAME}
-        accessibilityLabel="Rename active board"
+        accessibilityLabel={tr("Rename active board")}
         style={{
           minWidth: 120,
           maxWidth: 180,
@@ -77,7 +81,7 @@ export function LayoutEditor({
         }}
       />
       <Button
-        label="Rename"
+        label={tr("Rename")}
         theme={theme}
         disabled={
           busy || !renameDraft.trim() || renameDraft.trim() === board.name
@@ -86,7 +90,7 @@ export function LayoutEditor({
       />
       {canDelete && (
         <Button
-          label="Delete board"
+          label={tr("Delete board")}
           theme={theme}
           danger
           disabled={busy}
@@ -95,10 +99,10 @@ export function LayoutEditor({
       )}
       <View style={{ flex: 1 }} />
       <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-        Layout
+        {tr("Layout")}
       </Text>
       <Button
-        label="Equal sizes"
+        label={tr("Equal sizes")}
         theme={theme}
         disabled={busy || !board.sizes}
         action={() => void saveBoard({ sizes: {} })}
@@ -108,12 +112,12 @@ export function LayoutEditor({
           key={arrangement}
           label={
             arrangement === "hosts"
-              ? "By host"
+              ? tr("By host")
               : arrangement === "grid"
-                ? "Grid"
+                ? tr("Grid")
                 : arrangement === "tall-left"
-                  ? "Tall left"
-                  : "Tall right"
+                  ? tr("Tall left")
+                  : tr("Tall right")
           }
           theme={theme}
           disabled={busy}
@@ -128,12 +132,12 @@ export function LayoutEditor({
         <>
           {" "}
           <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-            Columns
+            {tr("Columns")}
           </Text>
           {COLUMN_CHOICES.map((choice) => (
             <Button
               key={String(choice)}
-              label={choice === "auto" ? "Auto" : String(choice)}
+              label={choice === "auto" ? tr("Auto") : String(choice)}
               theme={theme}
               disabled={busy}
               selected={board.columns === choice}
@@ -145,8 +149,8 @@ export function LayoutEditor({
       {panels.length > 1 && !hostColumns && (
         <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
           {selectedMoveKey
-            ? "Click another card or Place here to swap."
-            : "Drag a card header or click two cards to swap."}
+            ? tr("Click another card or Place here to swap.")
+            : tr("Drag a card header or click two cards to swap.")}
         </Text>
       )}
     </View>

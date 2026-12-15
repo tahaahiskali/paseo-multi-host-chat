@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState, useEffect, useRef } from "react";
 import { Text, View, TextInput } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
@@ -27,6 +28,7 @@ export function Pipeline({
   context: string;
   setContext: (s: string) => void;
 }) {
+  const tr = useCopy();
   const [plan, review] = useState<Plan>();
   const [steps, configure] = useState(
     selected.map((target, i) => ({
@@ -83,10 +85,11 @@ export function Pipeline({
   return (
     <>
       <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-        Steps run in order. Each chat receives the context below and only the
-        reply you select. Keep this window open.
+        {tr(
+          "Steps run in order. Each chat receives the context below and only the reply you select. Keep this window open.",
+        )}
       </Text>
-      <Text style={{ ...text, fontWeight: "600" }}>Shared context</Text>
+      <Text style={{ ...text, fontWeight: "600" }}>{tr("Shared context")}</Text>
       {plan ? (
         <Text selectable style={text}>
           {plan.context}
@@ -94,8 +97,8 @@ export function Pipeline({
       ) : (
         <TextInput
           style={input}
-          accessibilityLabel="Pipeline context"
-          placeholder="Shared context and objective"
+          accessibilityLabel={tr("Pipeline context")}
+          placeholder={tr("Shared context and objective")}
           placeholderTextColor={c.foregroundMuted}
           value={context}
           onChangeText={setContext}
@@ -147,8 +150,8 @@ export function Pipeline({
             <View style={{ flex: 1 }} />
             <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
               {dependencies[i] < 0
-                ? "Context only"
-                : "Reply from step " + (dependencies[i] + 1)}
+                ? tr("Context only")
+                : tr("Reply from step") + " " + (dependencies[i] + 1)}
             </Text>
           </View>
           {plan ? (
@@ -159,7 +162,7 @@ export function Pipeline({
                 multiline
                 style={input}
                 value={instruction}
-                accessibilityLabel={"Instruction " + (i + 1)}
+                accessibilityLabel={tr("Instruction") + " " + (i + 1)}
                 onChangeText={(value) =>
                   configure((prev) =>
                     prev.map((s, k) =>
@@ -176,7 +179,11 @@ export function Pipeline({
                     <Button
                       key={n}
                       theme={theme}
-                      label={n < 0 ? "Context only" : "Use reply " + (n + 1)}
+                      label={
+                        n < 0
+                          ? tr("Context only")
+                          : tr("Use reply") + " " + (n + 1)
+                      }
                       selected={dependencies[i] === n}
                       action={() =>
                         assign((prev) => prev.map((v, k) => (k === i ? n : v)))
@@ -187,7 +194,7 @@ export function Pipeline({
               )}
               {i > 0 && (
                 <Button
-                  label={"Move step " + (i + 1) + " up"}
+                  label={tr("Move earlier") + " · " + (i + 1)}
                   theme={theme}
                   action={() =>
                     configure((prev) => {
@@ -207,12 +214,14 @@ export function Pipeline({
           )}
         </View>
       ))}
-      {!!error && <Text style={{ color: c.statusDanger }}>{error}</Text>}
+      {!!error && (
+        <Text style={{ color: c.statusDanger }}>{tr(error || "")}</Text>
+      )}
       {!plan && (
         <Button
           theme={theme}
           variant="primary"
-          label="Review pipeline"
+          label={tr("Review pipeline")}
           disabled={!context.trim()}
           action={() => {
             try {
@@ -233,8 +242,9 @@ export function Pipeline({
       )}
       {plan && !started && !busy && (
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-          Starting sends the instructions and shares replies automatically.
-          Stopping prevents future steps. Sent messages remain in their chats.
+          {tr(
+            "Starting sends the instructions and shares replies automatically. Stopping prevents future steps. Sent messages remain in their chats.",
+          )}
         </Text>
       )}
       <View
@@ -249,7 +259,7 @@ export function Pipeline({
           <Button
             theme={theme}
             variant="plain"
-            label="Back to tasks"
+            label={tr("Back to tasks")}
             action={back}
           />
         )}
@@ -257,13 +267,13 @@ export function Pipeline({
         {plan && !started && !busy && (
           <>
             <Button
-              label="Edit steps"
+              label={tr("Edit steps")}
               theme={theme}
               action={() => review(undefined)}
             />
             <Button
               variant="primary"
-              label="Start pipeline"
+              label={tr("Start pipeline")}
               theme={theme}
               action={() => void start()}
             />
@@ -272,7 +282,7 @@ export function Pipeline({
         {busy && (
           <Button
             theme={theme}
-            label="Stop pipeline"
+            label={tr("Stop pipeline")}
             danger
             action={() => {
               controller.current?.abort();
@@ -284,7 +294,7 @@ export function Pipeline({
         {!busy && plan && started && (
           <Button
             theme={theme}
-            label="Compare stage replies"
+            label={tr("Compare stage replies")}
             action={() =>
               compare(
                 plan.stages.filter((_, i) => progress[i]).map((s) => s.target),

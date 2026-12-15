@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
@@ -22,6 +23,7 @@ export function Library({
   composing: boolean;
   prompt: string;
 }) {
+  const tr = useCopy();
   const [section, setSection] = useState("");
   const [name, setName] = useState("");
   const { history, templates } = journal.snapshot();
@@ -41,14 +43,14 @@ export function Library({
         {!composing && (
           <Button
             theme={theme}
-            label="Task history"
+            label={tr("Task history")}
             selected={section === "tasks"}
             action={() => toggle("tasks")}
           />
         )}
         <Button
           theme={theme}
-          label="Prompt templates"
+          label={tr("Prompt templates")}
           selected={section === "templates"}
           action={() => toggle("templates")}
         />
@@ -56,7 +58,7 @@ export function Library({
       {!composing && section === "tasks" && (
         <>
           {!items.length && (
-            <Text style={text}>No tasks sent from this board yet.</Text>
+            <Text style={text}>{tr("No tasks sent from this board yet.")}</Text>
           )}
           {items.map((item) => (
             <View
@@ -72,7 +74,7 @@ export function Library({
                 {item.title}
               </Text>
               <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-                {new Date(item.when).toLocaleString()} · Last observed
+                {new Date(item.when).toLocaleString()} {tr("· Last observed")}
               </Text>
               {item.targets.map((t) => (
                 <Text key={t.messageId} style={text}>
@@ -83,12 +85,12 @@ export function Library({
               <View style={row}>
                 <Button
                   theme={theme}
-                  label="Reopen replies"
+                  label={tr("Reopen replies")}
                   action={() => compare(item.targets)}
                 />
                 <Button
                   theme={theme}
-                  label="Forget task"
+                  label={tr("Forget task")}
                   action={() => journal.remove(item.id)}
                 />
               </View>
@@ -99,14 +101,16 @@ export function Library({
       {section === "templates" && (
         <>
           <Text style={text}>
-            Save prompt text only. Attachments and recipients are excluded.
+            {tr(
+              "Save prompt text only. Attachments and recipients are excluded.",
+            )}
           </Text>
           {prompt.trim().length > 0 && (
             <View style={row}>
               <TextInput
-                accessibilityLabel="Template name"
+                accessibilityLabel={tr("Template name")}
                 maxLength={48}
-                placeholder="Template name"
+                placeholder={tr("Template name")}
                 placeholderTextColor={c.foregroundMuted}
                 value={name}
                 onChangeText={setName}
@@ -121,7 +125,7 @@ export function Library({
               />
               <Button
                 theme={theme}
-                label="Save template"
+                label={tr("Save template")}
                 disabled={
                   !name.trim() ||
                   templates.length >= 20 ||
@@ -136,7 +140,7 @@ export function Library({
           )}
           {templates.length === 0 && (
             <Text style={text}>
-              Write a shared message to save your first template.
+              {tr("Write a shared message to save your first template.")}
             </Text>
           )}
           {templates.map((t) => (
@@ -152,7 +156,7 @@ export function Library({
               />
               <Button
                 theme={theme}
-                label={"Remove " + t.name}
+                label={tr("Remove") + " " + t.name}
                 action={() => journal.template(t.name)}
               />
             </View>

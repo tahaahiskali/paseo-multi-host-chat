@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { Pipeline } from "./pipeline-ui";
 import { Broadcast } from "./broadcast-ui";
 import type { DraftStore } from "./drafts";
@@ -64,6 +65,7 @@ function SessionRow({
   open: () => void;
   compare: (target: Target) => void;
 }) {
+  const tr = useCopy();
   const info = useAgent(agent, (a) => ({
     title: a.title,
     provider: a.provider,
@@ -99,8 +101,10 @@ function SessionRow({
       <Button
         theme={theme}
         hint={target.title + " · " + host + " · " + agent.id}
-        accessibilityLabel={"Select " + target.title + " on " + host}
-        label={selected ? "Selected" : "Select"}
+        accessibilityLabel={
+          tr("Select") + " " + target.title + tr(" on ") + host
+        }
+        label={selected ? tr("Selected") : tr("Select")}
         icon={selected ? "SquareCheck" : "Square"}
         iconOnly
         variant="plain"
@@ -121,11 +125,11 @@ function SessionRow({
             info.model || info.provider,
             agent.id.slice(0, 8),
             info.thinkingOptionId,
-            info.status,
+            tr(info.status),
             info.requiresAttention
               ? info.attentionReason === "permission"
-                ? "Approval needed"
-                : "Needs attention"
+                ? tr("Approval needed")
+                : tr("Needs attention")
               : null,
           ]
             .filter(Boolean)
@@ -135,14 +139,14 @@ function SessionRow({
       {info.status === "running" && <Elapsed agent={agent} theme={theme} />}
       <Button
         theme={theme}
-        label="Replies"
+        label={tr("Replies")}
         icon="MessagesSquare"
         variant="plain"
         action={() => compare(target)}
       />
       <Button
         theme={theme}
-        label="Open"
+        label={tr("Open")}
         iconOnly
         icon="ArrowUpRight"
         action={open}
@@ -176,6 +180,7 @@ export function Team({
   close: (save?: TeamDraft) => void;
   open: (key: string) => void;
 }) {
+  const tr = useCopy();
   const [operation, setOperation] = useState<"commands" | "pipeline" | null>(
     null,
   );
@@ -395,18 +400,18 @@ export function Team({
       comparing={compare.length > 1}
       title={
         operation === "pipeline"
-          ? "Sequential pipeline"
+          ? tr("Sequential pipeline")
           : operation === "commands"
-            ? "Group controls"
+            ? tr("Group controls")
             : batch
               ? attempted
-                ? "Delivery status"
-                : "Review message"
+                ? tr("Delivery status")
+                : tr("Review message")
               : compare.length > 1
-                ? "Compare replies"
+                ? tr("Compare replies")
                 : compare.length
-                  ? "Recent replies"
-                  : "Board tasks"
+                  ? tr("Recent replies")
+                  : tr("Board tasks")
       }
     >
       <View style={{ gap: 12, padding: 8 }}>
@@ -438,7 +443,7 @@ export function Team({
         ) : batch ? (
           <>
             <Text style={text}>
-              {batch.behavior === "queue" ? "Queue" : "Steer"} ·{" "}
+              {batch.behavior === "queue" ? tr("Queue") : tr("Steer")} ·{" "}
               {batch.targets.length}{" "}
               {batch.targets.length === 1 ? "recipient" : "recipients"}
             </Text>
@@ -463,8 +468,10 @@ export function Team({
                 }}
               >
                 {t.title} · {t.host} · {t.model} · {t.agentId.slice(0, 8)} ·{" "}
-                {statuses[panelKey(t)] ??
-                  (online.has(panelKey(t)) ? "Ready" : "Offline")}
+                {tr(
+                  statuses[panelKey(t)] ??
+                    (online.has(panelKey(t)) ? "Ready" : "Offline"),
+                )}
               </Text>
             ))}
             <Text
@@ -479,22 +486,23 @@ export function Team({
             </Text>
             {!!pending.length && !sending && (
               <Text style={muted}>
-                Check unconfirmed conversations before retrying. Only unresolved
-                recipients will be retried.
+                {tr(
+                  "Check unconfirmed conversations before retrying. Only unresolved recipients will be retried.",
+                )}
               </Text>
             )}
             <View style={row}>
               {!attempted && (
                 <Button
                   theme={theme}
-                  label="Edit"
+                  label={tr("Edit")}
                   action={() => setBatch(null)}
                 />
               )}
               {!attempted && (
                 <Button
                   theme={theme}
-                  label="Confirm send"
+                  label={tr("Confirm send")}
                   icon="Send"
                   variant="primary"
                   disabled={sending}
@@ -504,7 +512,7 @@ export function Team({
               {attempted && !!pending.length && (
                 <Button
                   theme={theme}
-                  label="Retry unresolved"
+                  label={tr("Retry unresolved")}
                   disabled={sending}
                   action={() => void dispatch(pending)}
                 />
@@ -512,7 +520,7 @@ export function Team({
               {attempted && !pending.length && !sending && (
                 <Button
                   theme={theme}
-                  label="Compare replies"
+                  label={tr("Compare replies")}
                   icon="Columns2"
                   variant="primary"
                   action={() => {
@@ -557,7 +565,7 @@ export function Team({
             <View style={row}>
               <Button
                 theme={theme}
-                label={`Send to selected (${selected.length})`}
+                label={`${tr("Send to selected")} (${selected.length})`}
                 icon="Send"
                 variant="primary"
                 disabled={!selected.length || showCompose}
@@ -565,26 +573,26 @@ export function Team({
               />
               <Button
                 theme={theme}
-                label="Compare"
+                label={tr("Compare")}
                 icon="Columns2"
                 disabled={selected.length < 2 || showCompose}
                 action={() => setCompare(selected)}
               />
               <Button
-                label="Pipeline"
+                label={tr("Pipeline")}
                 theme={theme}
                 action={() => setOperation("pipeline")}
                 disabled={showCompose || selected.length < 2}
               />
               <Button
-                label="Group controls"
+                label={tr("Group controls")}
                 theme={theme}
                 action={() => setOperation("commands")}
                 disabled={showCompose || !selected.length}
               />
               <Button
                 theme={theme}
-                label="Clear selection"
+                label={tr("Clear selection")}
                 disabled={!selected.length}
                 action={() => setSelected([])}
               />
@@ -595,7 +603,7 @@ export function Team({
                 <Button
                   key={panelKey(t)}
                   theme={theme}
-                  label={`Remove offline recipient · ${t.title} · ${t.host}`}
+                  label={`${tr("Remove offline recipient")} · ${t.title} · ${t.host}`}
                   action={() =>
                     setSelected((list) =>
                       list.filter((x) => panelKey(x) !== panelKey(t)),
@@ -659,24 +667,24 @@ export function Team({
                 />
               ) : (
                 <Text key={k} style={muted}>
-                  {host} · Offline
+                  {host} {tr("· Offline")}
                 </Text>
               );
             })}
             {showCompose && (
               <>
                 <Button
-                  label="Include shared context"
+                  label={tr("Include shared context")}
                   theme={theme}
                   selected={include}
                   action={() => setInclude(!include)}
                 />
                 {include && (
                   <TextInput
-                    accessibilityLabel="Shared context"
+                    accessibilityLabel={tr("Shared context")}
                     value={context}
                     onChangeText={setContext}
-                    placeholder="Context for this board"
+                    placeholder={tr("Context for this board")}
                     multiline
                     maxLength={MAX_TEXT_LENGTH}
                     placeholderTextColor={colors.foregroundMuted}
@@ -690,13 +698,15 @@ export function Team({
                   />
                 )}
                 {!!forwardFrom && (
-                  <Text style={muted}>Forwarding from {forwardFrom}</Text>
+                  <Text style={muted}>
+                    {tr("Forwarding from")} {forwardFrom}
+                  </Text>
                 )}
                 <TextInput
-                  accessibilityLabel="Shared message"
+                  accessibilityLabel={tr("Shared message")}
                   multiline
                   value={prompt}
-                  placeholder="Message for the selected chats"
+                  placeholder={tr("Message for the selected chats")}
                   placeholderTextColor={colors.foregroundMuted}
                   onChangeText={(value) => {
                     setConfirmDiscard(false);
@@ -715,7 +725,7 @@ export function Team({
                   {(["queue", "steer"] as const).map((v) => (
                     <Button
                       key={v}
-                      label={v === "queue" ? "Queue" : "Steer"}
+                      label={v === "queue" ? tr("Queue") : tr("Steer")}
                       theme={theme}
                       selected={picture ? v === "queue" : v === mode}
                       disabled={!!picture}
@@ -730,9 +740,9 @@ export function Team({
                         fontSize: 13,
                       }}
                     >
-                      Attach file
+                      {tr("Attach file")}
                       <input
-                        aria-label="Shared file"
+                        aria-label={tr("Shared file")}
                         type="file"
                         hidden
                         disabled={reading}
@@ -777,20 +787,20 @@ export function Team({
                   {picture && (
                     <Button
                       theme={theme}
-                      label={"Remove " + picture.name}
+                      label={tr("Remove") + " " + picture.name}
                       action={() => setPicture(undefined)}
                     />
                   )}
                   {file && (
                     <Button
                       theme={theme}
-                      label={"Remove " + file.name}
+                      label={tr("Remove") + " " + file.name}
                       action={() => setFile(undefined)}
                     />
                   )}
                   <Button
                     theme={theme}
-                    label="Review message"
+                    label={tr("Review message")}
                     icon="ArrowRight"
                     variant="primary"
                     action={preview}
@@ -802,20 +812,22 @@ export function Team({
                   />
                 </View>
                 <Text style={muted}>
-                  Each selected host and its configured provider receive the
-                  reviewed message and attachment. Steer may interrupt a running
-                  tool on some providers.
+                  {tr(
+                    "Each selected host and its configured provider receive the reviewed message and attachment. Steer may interrupt a running tool on some providers.",
+                  )}
                 </Text>
               </>
             )}
           </>
         )}
-        {!!error && <Text style={{ color: colors.statusDanger }}>{error}</Text>}
+        {!!error && (
+          <Text style={{ color: colors.statusDanger }}>{tr(error || "")}</Text>
+        )}
         {hasWork && !sending && (
           <View style={row}>
             <Button
               theme={theme}
-              label="Save and close"
+              label={tr("Save and close")}
               icon="NotebookPen"
               action={dismiss}
               disabled={reading}
@@ -823,7 +835,7 @@ export function Team({
             <Button
               theme={theme}
               danger
-              label={confirmDiscard ? "Confirm discard" : "Discard"}
+              label={confirmDiscard ? tr("Confirm discard") : tr("Discard")}
               disabled={reading}
               action={() => {
                 if (confirmDiscard) close();
@@ -833,7 +845,7 @@ export function Team({
             {confirmDiscard && (
               <Button
                 theme={theme}
-                label="Keep editing"
+                label={tr("Keep editing")}
                 action={() => setConfirmDiscard(false)}
               />
             )}

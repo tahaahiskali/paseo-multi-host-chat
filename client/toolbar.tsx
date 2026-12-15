@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import {
   activeBoard,
   MAX_PANELS,
@@ -28,6 +29,7 @@ function Toolbar({
   children: ReactNode;
   commands: () => void;
 }) {
+  const tr = useCopy();
   const [shown, set] = useState(true);
   const [hover, hold] = useState(false);
   const [focused, focus] = useState(false);
@@ -44,14 +46,14 @@ function Toolbar({
     return (
       <View style={{ flexDirection: "row", gap: 5 }}>
         <Button
-          label="Show toolbar"
+          label={tr("Show toolbar")}
           theme={theme}
           action={() => set(true)}
           icon="ChevronDown"
           variant="plain"
         />
         <Button
-          label="Command palette"
+          label={tr("Command palette")}
           theme={theme}
           action={commands}
           icon="Command"
@@ -128,6 +130,7 @@ export function BoardBar({
   modes: Board["mode"][];
   resolvedMode: Board["mode"];
 }) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   const board = activeBoard(workspace);
   const panels = board.panels ?? [];
@@ -159,7 +162,7 @@ export function BoardBar({
       >
         {focus ? (
           <Button
-            label="Back to board"
+            label={tr("Back to board")}
             icon="ArrowLeft"
             variant="plain"
             theme={theme}
@@ -187,7 +190,7 @@ export function BoardBar({
                       ? " · " + countAlerts(item.panels)
                       : "")
                   }
-                  accessibilityLabel={`Switch to board ${item.name}`}
+                  accessibilityLabel={`${tr("Switch to board")} ${item.name}`}
                   theme={theme}
                   disabled={busy}
                   selected={item.id === board.id}
@@ -198,7 +201,7 @@ export function BoardBar({
               {workspace.boards.length < MAX_BOARDS && (
                 <Button
                   label="+"
-                  accessibilityLabel="New board"
+                  accessibilityLabel={tr("New board")}
                   icon="Plus"
                   iconOnly
                   variant="plain"
@@ -220,10 +223,10 @@ export function BoardBar({
             />
             <Button
               label={
-                "Attention" +
+                tr("Attention") +
                 (countAlerts(panels) ? " · " + countAlerts(panels) : "")
               }
-              accessibilityLabel="Attention"
+              accessibilityLabel={tr("Attention")}
               icon="Inbox"
               iconOnly={narrow && !countAlerts(panels)}
               variant="plain"
@@ -235,8 +238,8 @@ export function BoardBar({
             />
             <Button
               theme={theme}
-              label={canResume ? "Resume task" : "Tasks"}
-              accessibilityLabel="Board tasks"
+              label={canResume ? tr("Resume task") : tr("Tasks")}
+              accessibilityLabel={tr("Board tasks")}
               icon="PanelsTopLeft"
               iconOnly={narrow}
               variant="plain"
@@ -244,7 +247,7 @@ export function BoardBar({
               action={() => open("tasks")}
             />
             <Button
-              label="Drafts"
+              label={tr("Drafts")}
               icon="NotebookPen"
               variant="plain"
               iconOnly={narrow}
@@ -252,7 +255,7 @@ export function BoardBar({
               action={() => open("drafts")}
             />
             <Button
-              label="Command palette"
+              label={tr("Command palette")}
               hint="Command palette · Ctrl/⌘ Shift K"
               theme={theme}
               variant="plain"
@@ -261,7 +264,7 @@ export function BoardBar({
               action={() => open("commands")}
             />
             <Button
-              label="Activity center"
+              label={tr("Activity center")}
               theme={theme}
               variant="plain"
               iconOnly
@@ -269,8 +272,8 @@ export function BoardBar({
               action={() => open("activity")}
             />
             <Button
-              label="Settings"
-              accessibilityLabel="Board settings"
+              label={tr("Settings")}
+              accessibilityLabel={tr("Board settings")}
               icon="Settings2"
               iconOnly
               variant="plain"
@@ -291,7 +294,7 @@ export function BoardBar({
                   <Button
                     key={mode}
                     variant="segment"
-                    label={mode[0].toUpperCase() + mode.slice(1)}
+                    label={tr(mode[0].toUpperCase() + mode.slice(1))}
                     theme={theme}
                     disabled={busy}
                     selected={resolvedMode === mode}
@@ -306,7 +309,7 @@ export function BoardBar({
                 <Button
                   label="A−"
                   variant="plain"
-                  accessibilityLabel="Decrease text size"
+                  accessibilityLabel={tr("Decrease text size")}
                   theme={theme}
                   disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
                   action={() =>
@@ -319,7 +322,7 @@ export function BoardBar({
                 {workspace.fontScale !== DEFAULT_FONT_SCALE && (
                   <Button
                     label={`${workspace.fontScale}%`}
-                    accessibilityLabel="Reset text size"
+                    accessibilityLabel={tr("Reset text size")}
                     theme={theme}
                     disabled={busy}
                     action={() =>
@@ -333,7 +336,7 @@ export function BoardBar({
                 <Button
                   label="A+"
                   variant="plain"
-                  accessibilityLabel="Increase text size"
+                  accessibilityLabel={tr("Increase text size")}
                   theme={theme}
                   disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
                   action={() =>
@@ -355,7 +358,7 @@ export function BoardBar({
               </>
             )}
             <Button
-              label="Add chat"
+              label={tr("Add chat")}
               icon="MessageSquarePlus"
               iconOnly={narrow}
               variant="primary"
@@ -366,7 +369,7 @@ export function BoardBar({
               }}
             />
             <Button
-              label={editing ? "Done" : "Edit layout"}
+              label={editing ? tr("Done") : tr("Edit layout")}
               icon={editing ? "Check" : "LayoutGrid"}
               variant="plain"
               iconOnly={!editing && narrow}

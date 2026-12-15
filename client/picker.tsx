@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import {
@@ -32,6 +33,7 @@ function AgentChoice({
   disabled: boolean;
   choose(title: string): void;
 }) {
+  const tr = useCopy();
   const a = useAgent(agent);
   if (!a) return null;
   const colors = surfaceColors(theme);
@@ -40,7 +42,7 @@ function AgentChoice({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Select ${title}`}
+      accessibilityLabel={`${tr("Select")} ${title}`}
       accessibilityState={{ selected: checked }}
       disabled={selected || disabled}
       onPress={() => choose(title)}
@@ -61,13 +63,13 @@ function AgentChoice({
       >
         {checked ? "✓ " : ""}
         {title}
-        {selected ? " · Added" : ""}
+        {selected ? " " + tr("· Added") : ""}
       </Text>
       <Text
         numberOfLines={1}
         style={{ color: colors.foregroundMuted, fontSize: 10 }}
       >
-        {a.provider} · {a.status} · {a.cwd}
+        {a.provider} · {tr(a.status)} · {a.cwd}
       </Text>
     </Pressable>
   );
@@ -96,6 +98,7 @@ export function Picker({
   disabled: boolean;
   error: string;
 }) {
+  const tr = useCopy();
   const [multi, setMulti] = useState(false);
   const [pending, setPending] = useState<{ panel: Panel; label: string }[]>([]);
   const [byHost, setByHost] = useState(false);
@@ -160,8 +163,8 @@ export function Picker({
     <Modal
       title={
         goal
-          ? `Choose chat ${existing.length + 1} of ${goal}`
-          : "Select existing chat"
+          ? `${tr("Choose chat")} ${existing.length + 1}${tr(" of ")}${goal}`
+          : tr("Select existing chat")
       }
       open
       onOpenChange={(open) => {
@@ -202,7 +205,7 @@ export function Picker({
             >
               <Button
                 theme={theme}
-                label="Select multiple"
+                label={tr("Select multiple")}
                 selected={multi}
                 disabled={saving || disabled}
                 action={() => {
@@ -215,17 +218,17 @@ export function Picker({
                 <>
                   <Button
                     theme={theme}
-                    label="By host"
+                    label={tr("By host")}
                     selected={byHost}
                     disabled={saving}
                     action={() => setByHost(!byHost)}
                   />
                   <Text style={{ color: colors.foregroundMuted }}>
-                    {remaining} slots left
+                    {remaining} {tr("slots left")}
                   </Text>
                   <Button
                     theme={theme}
-                    label={`Add chats (${pending.length})`}
+                    label={`${tr("Add chats")} (${pending.length})`}
                     variant="primary"
                     disabled={
                       saving ||
@@ -251,7 +254,7 @@ export function Picker({
               )}
               <Button
                 theme={theme}
-                label="Cancel"
+                label={tr("Cancel")}
                 disabled={saving}
                 action={close}
               />
@@ -274,12 +277,14 @@ export function Picker({
           {multi && (changed || missing) && (
             <Text style={{ color: colors.statusDanger }}>
               {changed
-                ? "The board changed. Reopen the picker."
-                : "Remove unavailable chats or reconnect."}
+                ? tr("The board changed. Reopen the picker.")
+                : tr("Remove unavailable chats or reconnect.")}
             </Text>
           )}
           {!!error && (
-            <Text style={{ color: colors.statusDanger }}>{error}</Text>
+            <Text style={{ color: colors.statusDanger }}>
+              {tr(error || "")}
+            </Text>
           )}
           <TextInput
             value={query}
@@ -287,7 +292,7 @@ export function Picker({
               setQuery(text);
               setLimit(30);
             }}
-            placeholder="Search name, model, folder or session ID"
+            placeholder={tr("Search name, model, folder or session ID")}
             placeholderTextColor={colors.foregroundMuted}
             style={{
               borderWidth: 1,
@@ -333,7 +338,7 @@ export function Picker({
             ))}
             {agents.length > limit && (
               <Button
-                label="Show more"
+                label={tr("Show more")}
                 theme={theme}
                 action={() => setLimit(limit + 30)}
               />
@@ -342,7 +347,9 @@ export function Picker({
               <Text
                 style={{ color: theme.colors.foregroundMuted, padding: 12 }}
               >
-                {selected ? "No matching sessions." : "Select an online host."}
+                {selected
+                  ? tr("No matching sessions.")
+                  : tr("Select an online host.")}
               </Text>
             )}
           </ScrollView>

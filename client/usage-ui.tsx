@@ -1,6 +1,10 @@
+import { useCopy } from "./locales/language";
 import { useCallback, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useAgents, type PluginHostSummary as Host } from "@getpaseo/plugin/client";
+import {
+  useAgents,
+  type PluginHostSummary as Host,
+} from "@getpaseo/plugin/client";
 import { Modal, ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, toneColor, type Theme } from "./controls";
 import { panelKey, type Panel, type UsageScope } from "./layout";
@@ -18,7 +22,9 @@ import {
   type UsageStore,
 } from "./usage";
 
-function useActiveBoardProviders(panels: readonly Panel[]): ReadonlySet<string> {
+function useActiveBoardProviders(
+  panels: readonly Panel[],
+): ReadonlySet<string> {
   const keys = new Set(panels.map(panelKey));
   const groups = useAgents({
     where: (a) => keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
@@ -116,6 +122,7 @@ export function UsageToolbarButton({
   theme: Theme;
   onPress(): void;
 }) {
+  const tr = useCopy();
   useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
   const activeProviders = useActiveBoardProviders(panels);
   const colors = surfaceColors(theme);
@@ -136,7 +143,7 @@ export function UsageToolbarButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Provider usage across hosts"
+      accessibilityLabel={tr("Provider usage across hosts")}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -202,7 +209,7 @@ export function UsageToolbarButton({
             color: colors.foregroundMuted,
           }}
         >
-          {loading ? "Usage…" : "Usage"}
+          {loading ? tr("Usage…") : tr("Usage")}
         </Text>
       )}
     </Pressable>
@@ -220,6 +227,7 @@ function ProviderUsageCard({
   enabledOnHost: boolean | null;
   theme: Theme;
 }) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   return (
     <View
@@ -280,7 +288,7 @@ function ProviderUsageCard({
                 color: colors.foregroundMuted,
               }}
             >
-              Not enabled
+              {tr("Not enabled")}
             </Text>
           )}
         </View>
@@ -361,13 +369,13 @@ function ProviderUsageCard({
           )}
           {!provider.windows.length && !provider.balances.length && (
             <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-              No quota windows reported.
+              {tr("No quota windows reported.")}
             </Text>
           )}
         </>
       ) : (
         <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-          {provider.error ?? "Usage data is unavailable on this host."}
+          {provider.error ?? tr("Usage data is unavailable on this host.")}
         </Text>
       )}
     </View>
@@ -403,6 +411,7 @@ export function UsageModal({
   onRefresh(): void;
   close(): void;
 }) {
+  const tr = useCopy();
   useSyncExternalStore(store.subscribeAll, store.getVersion, store.getVersion);
   const activeProviders = useActiveBoardProviders(panels);
   const colors = surfaceColors(theme);
@@ -422,7 +431,7 @@ export function UsageModal({
 
   return (
     <Modal
-      title="Provider usage across hosts"
+      title={tr("Provider usage across hosts")}
       open
       onOpenChange={(open) => {
         if (!open) close();
@@ -441,7 +450,9 @@ export function UsageModal({
           >
             <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
               <Button
-                label={showUsage ? "Card badges: On" : "Card badges: Off"}
+                label={
+                  showUsage ? tr("Card badges: On") : tr("Card badges: Off")
+                }
                 theme={theme}
                 selected={showUsage}
                 action={onToggleShowUsage}
@@ -449,10 +460,10 @@ export function UsageModal({
               <Button
                 label={
                   usageScope === "board"
-                    ? "Toolbar: Board only"
-                    : "Toolbar: Enabled"
+                    ? tr("Toolbar: Board only")
+                    : tr("Toolbar: Enabled")
                 }
-                accessibilityLabel="Toggle toolbar usage scope"
+                accessibilityLabel={tr("Toggle toolbar usage scope")}
                 theme={theme}
                 selected={usageScope === "board"}
                 action={onToggleUsageScope}
@@ -460,12 +471,12 @@ export function UsageModal({
             </View>
             <View style={{ flexDirection: "row", gap: 6 }}>
               <Button
-                label={anyLoading ? "Refreshing…" : "Refresh all"}
+                label={anyLoading ? tr("Refreshing…") : tr("Refresh all")}
                 theme={theme}
                 disabled={anyLoading || !online.length}
                 action={onRefresh}
               />
-              <Button label="Close" theme={theme} action={close} />
+              <Button label={tr("Close")} theme={theme} action={close} />
             </View>
           </View>
           {filterItems.length > 0 && (
@@ -478,7 +489,7 @@ export function UsageModal({
               }}
             >
               <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-                Show in bar:
+                {tr("Show in bar:")}
               </Text>
               {filterItems.map((item) => (
                 <Pressable
@@ -530,8 +541,10 @@ export function UsageModal({
               ))}
               {hasOverrides && (
                 <Button
-                  label="Reset auto"
-                  accessibilityLabel="Reset toolbar providers to automatic"
+                  label={tr("Reset auto")}
+                  accessibilityLabel={tr(
+                    "Reset toolbar providers to automatic",
+                  )}
                   theme={theme}
                   action={onResetProviders}
                 />
@@ -564,9 +577,9 @@ export function UsageModal({
                         style={{ fontSize: 10, color: colors.foregroundMuted }}
                       >
                         {state.loading
-                          ? "Updating…"
+                          ? tr("Updating…")
                           : state.status === "unsupported"
-                            ? "Host does not report usage"
+                            ? tr("Host does not report usage")
                             : state.error
                               ? state.error
                               : `${state.providers.filter((p) => p.status === "available").length} available`}
@@ -588,7 +601,7 @@ export function UsageModal({
                       <Text
                         style={{ fontSize: 11, color: colors.foregroundMuted }}
                       >
-                        No providers reported usage on this host.
+                        {tr("No providers reported usage on this host.")}
                       </Text>
                     )}
                   </View>
@@ -596,7 +609,9 @@ export function UsageModal({
               })}
               {!online.length && (
                 <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
-                  Connect a Paseo host to inspect remaining provider quota.
+                  {tr(
+                    "Connect a Paseo host to inspect remaining provider quota.",
+                  )}
                 </Text>
               )}
             </View>

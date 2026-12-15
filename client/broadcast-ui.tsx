@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
@@ -22,6 +23,7 @@ export function Broadcast({
   setBusy: (v: boolean) => void;
   back: () => void;
 }) {
+  const tr = useCopy();
   const [plan, set] = useState<{ intent?: Intent; status: string }[]>([]);
   const [op, choose] = useState<Operation>("Stop turns");
   const lock = useRef(false);
@@ -80,15 +82,15 @@ export function Broadcast({
   return (
     <>
       <Text style={{ color: c.foreground }}>
-        Review each target. Stop affects the active turn. Promote steers the
-        next queued message and may interrupt work. Restore moves the next
-        message to an empty Compact draft.
+        {tr(
+          "Review each target. Stop affects the active turn. Promote steers the next queued message and may interrupt work. Restore moves the next message to an empty Compact draft.",
+        )}
       </Text>
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {(["Stop turns", "Promote next", "Restore next"] as const).map((v) => (
           <Button
             key={v}
-            label={v}
+            label={tr(v)}
             disabled={busy}
             theme={theme}
             action={() => void preview(v)}
@@ -107,12 +109,12 @@ export function Broadcast({
           theme={theme}
           danger
           disabled={busy}
-          label={"Confirm · " + op}
+          label={tr("Confirm ·") + " " + tr(op)}
           action={() => void run()}
         />
       )}
       <Button
-        label="Back to tasks"
+        label={tr("Back to tasks")}
         theme={theme}
         disabled={busy}
         action={back}

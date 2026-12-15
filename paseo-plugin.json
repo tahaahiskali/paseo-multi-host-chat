@@ -13,5 +13,27 @@
     "assets/narrow-en.png",
     "assets/board-en.png"
   ],
-  "icon": "assets/icon.png"
+  "icon": "assets/icon.png",
+  "translations": {
+    "tr": {
+      "description": "Farklı makinelerdeki on sohbeti tek pencerede yönet. Yanıtları karşılaştır ve seçtiğin ajanlar arasında görev aktar.",
+      "media": [
+        "assets/demo-tr.png",
+        "assets/board-active-en.png",
+        "assets/board-demo-en.mp4",
+        "assets/compare-en.png",
+        "assets/pipeline-en.png"
+      ]
+    },
+    "zh-CN": {
+      "description": "在同一窗口管理不同主机上的最多十个会话，对比回复并在所选智能体之间传递任务。",
+      "media": [
+        "assets/demo-zh-CN.png",
+        "assets/board-active-en.png",
+        "assets/board-demo-en.mp4",
+        "assets/compare-en.png",
+        "assets/pipeline-en.png"
+      ]
+    }
+  }
 }

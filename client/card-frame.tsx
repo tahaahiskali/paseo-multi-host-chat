@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Platform, View, Text } from "react-native";
 import { surfaceColors, type Theme } from "./controls";
@@ -56,6 +57,7 @@ export function CardFrame({
   actions: headerActions,
   children: chatBody,
 }: Props) {
+  const tr = useCopy();
   const colors = surfaceColors(theme);
   const {
     selectedMoveKey,
@@ -156,15 +158,15 @@ export function CardFrame({
             aria-label={
               canReorder
                 ? isSelected
-                  ? "Selected card to move"
+                  ? tr("Selected card to move")
                   : isSwapTarget
-                    ? "Swap selected card into this position"
-                    : "Drag or click to reorder card"
+                    ? tr("Swap selected card into this position")
+                    : tr("Drag or click to reorder card")
                 : undefined
             }
             title={
               canReorder
-                ? "Drag onto another card or click two cards to swap"
+                ? tr("Drag onto another card or click two cards to swap")
                 : undefined
             }
             onDragStart={(event: DragEvent<HTMLDivElement>) => {
@@ -255,7 +257,8 @@ export function CardFrame({
                 border: "2px dashed " + colors.accent,
               }}
             >
-              Swap with card {order.indexOf(draggingKey) + 1} · Drop here
+              {tr("Swap with card")}
+              {order.indexOf(draggingKey) + 1} {tr("· Drop here")}
             </div>
           )}
         {chatBody}

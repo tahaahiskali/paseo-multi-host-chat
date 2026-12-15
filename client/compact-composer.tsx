@@ -1,3 +1,4 @@
+import { useCopy } from "./locales/language";
 import {
   useCallback,
   useEffect,
@@ -62,6 +63,7 @@ export function CompactComposer({
   historyStore: PromptHistoryStore;
   fontScale?: number;
 }) {
+  const tr = useCopy();
   const key = panelKey({ hostId: agent.hostId, agentId: agent.id });
   const subscribe = useCallback(
     (notify: () => void) => store.subscribe(key, notify),
@@ -482,7 +484,7 @@ export function CompactComposer({
       >
         {queue.items.length > 0 && (
           <View
-            accessibilityLabel={`Queued messages for ${label}`}
+            accessibilityLabel={`${tr("Queued messages for")} ${label}`}
             style={{
               gap: 3,
               padding: 5,
@@ -514,7 +516,8 @@ export function CompactComposer({
                   color: colors.foreground,
                 }}
               >
-                Queued ({queue.items.length}){queue.held ? " · held" : ""}
+                {tr("Queued (")}
+                {queue.items.length}){queue.held ? " · held" : ""}
               </Text>
             </View>
             {queue.items.map((item) => {
@@ -546,20 +549,20 @@ export function CompactComposer({
                         color: colors.accent,
                       }}
                     >
-                      Sending…
+                      {tr("Sending…")}
                     </Text>
                   ) : (
                     <>
                       <Button
-                        label="Now"
-                        accessibilityLabel="Send queued message now"
+                        label={tr("Now")}
+                        accessibilityLabel={tr("Send queued message now")}
                         theme={theme}
                         disabled={busyItem}
                         action={() => void handlePromote(item.id)}
                       />
                       <Button
                         label="×"
-                        accessibilityLabel="Remove queued message"
+                        accessibilityLabel={tr("Remove queued message")}
                         theme={theme}
                         disabled={busyItem}
                         action={() => void handleWithdraw(item.id)}
@@ -584,7 +587,7 @@ export function CompactComposer({
               <Button
                 key={index}
                 label={`${attachment.type === "uploaded_file" ? attachment.fileName : attachment.type || "Attachment"} ×`}
-                accessibilityLabel={`Remove restored attachment ${index + 1}`}
+                accessibilityLabel={`${tr("Remove restored attachment")} ${index + 1}`}
                 theme={theme}
                 disabled={!!draft.busy}
                 action={() => store.removeAttachment(key, index)}
@@ -609,7 +612,7 @@ export function CompactComposer({
                 }}
               >
                 <img
-                  alt="Pasted image"
+                  alt={tr("Pasted image")}
                   src={image.preview}
                   width={38}
                   height={38}
@@ -617,7 +620,7 @@ export function CompactComposer({
                 />
                 <Button
                   label="×"
-                  accessibilityLabel="Remove image"
+                  accessibilityLabel={tr("Remove image")}
                   theme={theme}
                   disabled={!!draft.busy}
                   action={() => store.removeImage(key, index)}
@@ -629,12 +632,12 @@ export function CompactComposer({
       </div>
       {draft.busy === "sending" && (
         <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
-          Sending…
+          {tr("Sending…")}
         </Text>
       )}
       {draft.busy === "reading" && (
         <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
-          Attaching image…
+          {tr("Attaching image…")}
         </Text>
       )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -643,7 +646,7 @@ export function CompactComposer({
           icon="Paperclip"
           variant="plain"
           iconOnly
-          accessibilityLabel={`Attach image to ${label}`}
+          accessibilityLabel={`${tr("Attach image to")} ${label}`}
           theme={theme}
           disabled={!!draft.busy}
           action={() => fileInput.current?.click()}
@@ -651,9 +654,9 @@ export function CompactComposer({
         <textarea
           data-compact-input=""
           ref={input}
-          aria-label={`Compact message: ${label}`}
-          placeholder="Message…"
-          title="Enter to send, Cmd/Ctrl+Enter to queue"
+          aria-label={`${tr("Compact message")}: ${label}`}
+          placeholder={tr("Message…")}
+          title={tr("Enter to send, Cmd/Ctrl+Enter to queue")}
           rows={1}
           value={displayText}
           maxLength={MAX_TEXT_LENGTH}
@@ -704,7 +707,7 @@ export function CompactComposer({
             iconOnly
             danger
             variant="plain"
-            accessibilityLabel={`Stop ${label}`}
+            accessibilityLabel={`${tr("Stop")} ${label}`}
             theme={theme}
             disabled={stopping}
             action={() => void handleInterrupt()}
@@ -716,7 +719,7 @@ export function CompactComposer({
           iconOnly
           variant="plain"
           hint="Queue message (Cmd/Ctrl+Enter)"
-          accessibilityLabel={`Queue to ${label}`}
+          accessibilityLabel={`${tr("Queue to")} ${label}`}
           theme={theme}
           disabled={!canSend}
           action={() => void send(true)}
@@ -726,7 +729,7 @@ export function CompactComposer({
           icon="ArrowUp"
           iconOnly
           variant="primary"
-          accessibilityLabel={`Send to ${label}`}
+          accessibilityLabel={`${tr("Send to")} ${label}`}
           theme={theme}
           disabled={!canSend}
           action={() => void send(false)}
@@ -734,12 +737,12 @@ export function CompactComposer({
       </View>
       {!!(issue || draft.error || queue.error) && (
         <Text style={{ color: colors.statusDanger, fontSize: metaFontSize }}>
-          {issue || draft.error || queue.error}
+          {tr(issue || draft.error || queue.error || "")}
         </Text>
       )}
       {!!notice && !(issue || draft.error) && (
         <Text style={{ color: colors.statusSuccess, fontSize: metaFontSize }}>
-          {notice}
+          {tr(notice || "")}
         </Text>
       )}
     </div>
