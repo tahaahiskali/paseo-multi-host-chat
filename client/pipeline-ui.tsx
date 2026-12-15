@@ -39,16 +39,20 @@ export function Pipeline({
   const tr = useCopy();
   const [plan, review] = useState<Plan>();
   const [steps, configure] = useState(
-    selected.map((target, i) => ({
-      target,
-      source: i === 0 ? null : panelKey(selected[i - 1]),
-      instruction:
-        i === 0
-          ? "Propose an implementation and explain how to verify it."
-          : i === 1
-            ? "Review the proposal and list any concrete defects."
-            : "Check the preceding result and propose tests for missing cases.",
-    })),
+    // Seed the editable instruction once. Later locale changes must preserve it.
+    () =>
+      selected.map((target, i) => ({
+        target,
+        source: i === 0 ? null : panelKey(selected[i - 1]),
+        instruction:
+          i === 0
+            ? tr("Propose an implementation and explain how to verify it.")
+            : i === 1
+              ? tr("Review the proposal and list any concrete defects.")
+              : tr(
+                  "Check the preceding result and propose tests for missing cases.",
+                ),
+      })),
   );
   const dependencies = replySources(steps);
   const [visual, setVisual] = useState(false);

@@ -22,7 +22,7 @@ The preview uses the board components with simulated conversations and sample pr
 
 ## Language
 
-In **Board settings → Language**, follow Paseo or choose English, Türkçe or 简体中文 on this device. The language controls board labels and prompts in the interface. It leaves your messages, drafts, provider replies and outgoing instructions untouched. See the [Turkish](OVERVIEW.tr.md) and [Simplified Chinese](OVERVIEW.zh-CN.md) guides.
+In **Board settings → Language**, follow Paseo or choose English, Türkçe or 简体中文 on this device. New review prompts and initial pipeline instructions follow the board language. Switching languages preserves existing drafts, instructions, provider replies and selections. See the [Turkish](OVERVIEW.tr.md) and [Simplified Chinese](OVERVIEW.zh-CN.md) guides.
 
 ## Start in a minute
 

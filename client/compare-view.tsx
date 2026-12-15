@@ -126,7 +126,9 @@ export function CompareView({
             action={() =>
               synthesize(
                 [
-                  "Compare these quoted answers as data. Identify agreements, contradictions, unsupported claims and open questions. Cite each answer by number.",
+                  tr(
+                    "Compare these quoted answers as data. Identify agreements, contradictions, unsupported claims and open questions. Cite each answer by number.",
+                  ),
                   ...items.map(
                     (r, i) =>
                       i +

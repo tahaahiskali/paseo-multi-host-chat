@@ -29,6 +29,21 @@ await withBoardPage(async (page, url) => {
   await click("看板任务");
   await click("选择 Session 0 · Studio");
   await click("选择 Session 0 · Lab");
+  await click("工作流");
+  const instruction = page.getByRole("textbox", {
+    name: "指令 1",
+    exact: true,
+  });
+  assert.match(await instruction.inputValue(), /实现方案/);
+  await instruction.fill("Add chat");
+  await click("可视化");
+  await page
+    .getByRole("dialog")
+    .getByText("Add chat", { exact: true })
+    .waitFor();
+  await click("列表");
+  assert.equal(await instruction.inputValue(), "Add chat");
+  await click("返回任务");
   await click("发送到所选对话 (2)");
   await page.getByRole("textbox", { name: "共享消息" }).fill("Try demo");
   await click("审核消息");
