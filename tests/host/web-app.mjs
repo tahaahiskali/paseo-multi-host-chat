@@ -52,6 +52,8 @@ async function host(label, origin) {
   const env = {
     HOME: home,
     PATH: process.env.PATH,
+    npm_config_offline: "true",
+    npm_config_update_notifier: "false",
     PASEO_HOME: home,
     PASEO_LISTEN: listen,
     PASEO_WEB_UI_ENABLED: "true",
@@ -361,5 +363,11 @@ try {
   process.exitCode = 1;
 } finally {
   for (const stop of stops.reverse()) await stop().catch(() => {});
-  await rm(temp, { recursive: true, force: true });
+  // Optional provider probes can still be closing files under the isolated home.
+  await rm(temp, {
+    recursive: true,
+    force: true,
+    maxRetries: 8,
+    retryDelay: 150,
+  });
 }
