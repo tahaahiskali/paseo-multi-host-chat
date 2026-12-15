@@ -1,13 +1,17 @@
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 
-const file = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const sdk = file("./sdk.jsx");
-export async function withBoardPage(run) {
+// Keep the React Native alias and React itself in the same source tree.
+export async function buildBoardScript(
+  root = fileURLToPath(new URL("../../", import.meta.url)),
+) {
+  const sdk = resolve(root, "tests/browser/sdk.jsx");
   const built = await build({
-    entryPoints: [file("./view.jsx")],
+    absWorkingDir: root,
+    entryPoints: [resolve(root, "tests/browser/view.jsx")],
     bundle: true,
     write: false,
     jsx: "automatic",
@@ -19,10 +23,15 @@ export async function withBoardPage(run) {
       "@getpaseo/plugin": sdk,
     },
   });
+  return built.outputFiles[0].contents;
+}
+
+export async function withBoardPage(run, root) {
+  const script = await buildBoardScript(root);
   const server = createServer((req, res) => {
     if (req.url === "/app.js") {
       res.writeHead(200, { "Content-Type": "text/javascript" });
-      res.end(built.outputFiles[0].contents);
+      res.end(script);
     } else {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(
