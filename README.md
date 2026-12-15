@@ -16,7 +16,7 @@ The catalog installs the reviewed commit, which can trail a Git release. For a s
 
 ![A six-chat board, Spotlight and a reply comparison](assets/preview.gif)
 
-[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.0/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.1/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
 
 The preview uses the board components with simulated conversations and sample provider data.
 
@@ -72,7 +72,7 @@ Switch between **List** and **Visual** without losing instructions. The numbers 
 
 ![Reviewing a three-chat pipeline using sample sessions](assets/pipeline-en.png)
 
-**Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.
+**Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. A late receipt or an expired reply after sleep stops the chain. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.
 
 - **Group controls** previews the selected running turns or first queued messages. Confirm to request a stop, promote the next message or restore it to an empty Compact draft. The plugin checks each target again just before the command. The actions are independent, with no rollback. Promotion can interrupt a running turn.
 - **Compare → Consensus** groups identical sentences and lines, ignoring case and spacing. This local comparison cannot infer meaning. For analysis of contradictions and evidence use **Draft synthesis request**, then choose a recipient and review the draft. No answer leaves the comparison automatically.
@@ -108,7 +108,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.1
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
