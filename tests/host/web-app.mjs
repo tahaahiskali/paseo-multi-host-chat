@@ -193,7 +193,7 @@ async function exercise() {
   await field("Host").fill(address);
   await field("Port").fill(right.port);
   await click("Connect");
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("dialog").first().waitFor({ state: "hidden" });
   await click("Add chat");
   await click("Select multiple");
   await click("By host");
