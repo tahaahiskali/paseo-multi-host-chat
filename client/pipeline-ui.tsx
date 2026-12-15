@@ -3,7 +3,14 @@ import { Text, View, TextInput } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { Button, surfaceColors, type Theme } from "./controls";
 import { panelKey } from "./layout";
-import { preparePlan, runPlan, type Plan, type StepState } from "./pipeline";
+import {
+  replySources,
+  INVALID_SOURCE,
+  preparePlan,
+  runPlan,
+  type Plan,
+  type StepState,
+} from "./pipeline";
 import type { Target, Dispatch } from "./collaboration";
 
 export function Pipeline({
@@ -31,6 +38,7 @@ export function Pipeline({
   const [steps, configure] = useState(
     selected.map((target, i) => ({
       target,
+      source: i ? panelKey(selected[i - 1]) : null,
       instruction:
         i === 0
           ? "Propose an implementation and explain how to verify it."
@@ -39,7 +47,8 @@ export function Pipeline({
             : "Check the preceding result and propose tests for missing cases.",
     })),
   );
-  const [dependencies, assign] = useState(selected.map((_, i) => i - 1));
+  const dependencies = replySources(steps);
+  const invalid = dependencies.includes(INVALID_SOURCE);
   const [progress, update] = useState<Record<number, string>>({});
   const [error, warn] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -146,9 +155,11 @@ export function Pipeline({
             </Text>
             <View style={{ flex: 1 }} />
             <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-              {dependencies[i] < 0
-                ? "Context only"
-                : "Reply from step " + (dependencies[i] + 1)}
+              {dependencies[i] === INVALID_SOURCE
+                ? "Select a new source"
+                : dependencies[i] < 0
+                  ? "Context only"
+                  : "Reply from step " + (dependencies[i] + 1)}
             </Text>
           </View>
           {plan ? (
@@ -168,7 +179,7 @@ export function Pipeline({
                   )
                 }
               />
-              {i > 0 && (
+              {(i > 0 || dependencies[i] === INVALID_SOURCE) && (
                 <View
                   style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
                 >
@@ -179,7 +190,17 @@ export function Pipeline({
                       label={n < 0 ? "Context only" : "Use reply " + (n + 1)}
                       selected={dependencies[i] === n}
                       action={() =>
-                        assign((prev) => prev.map((v, k) => (k === i ? n : v)))
+                        configure((prev) =>
+                          prev.map((v, k) =>
+                            k === i
+                              ? {
+                                  ...v,
+                                  source:
+                                    n < 0 ? null : panelKey(prev[n].target),
+                                }
+                              : v,
+                          ),
+                        )
                       }
                     />
                   ))}
@@ -207,13 +228,26 @@ export function Pipeline({
           )}
         </View>
       ))}
+      {invalid && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: c.statusDanger }}
+        >
+          A reply source now follows its recipient. Edit the marked step before
+          review.
+        </Text>
+      )}
       {!!error && <Text style={{ color: c.statusDanger }}>{error}</Text>}
       {!plan && (
         <Button
           theme={theme}
           variant="primary"
           label="Review pipeline"
-          disabled={!context.trim()}
+          disabled={
+            !context.trim() ||
+            invalid ||
+            steps.some((s) => !s.instruction.trim())
+          }
           action={() => {
             try {
               warn("");

@@ -1,3 +1,4 @@
+import { panelKey } from "./layout.ts";
 import type { getPaseoClient } from "@getpaseo/plugin/client";
 import { prepareBatch, type Dispatch, type Target } from "./collaboration.ts";
 import { readAnswers } from "./timeline.ts";
@@ -6,6 +7,21 @@ import { MAX_TEXT_LENGTH } from "./drafts.ts";
 export type Stage = { target: Dispatch; instruction: string; depends: number };
 export type Plan = { context: string; stages: Stage[] };
 export type StepState = "Sending" | "Waiting" | "Complete" | "Unconfirmed";
+// Source identity is stable across reorders. Never silently turn a missing
+// or forward reference into a context-only handoff.
+export const INVALID_SOURCE = -2;
+export function replySources(
+  steps: readonly { target: Target; source: string | null }[],
+) {
+  const indices = new Map(
+    steps.map(({ target }, index) => [panelKey(target), index]),
+  );
+  return steps.map(({ source }, i) => {
+    if (source === null) return -1;
+    const from = indices.get(source);
+    return from !== undefined && from < i ? from : INVALID_SOURCE;
+  });
+}
 export function preparePlan(
   targets: Target[],
   context: string,
@@ -56,6 +72,17 @@ export function stageText(plan: Plan, index: number, answers: string[]) {
     throw Error("The handoff exceeds the message limit.");
   return body;
 }
+const REPLY_WINDOW_MS = 30 * 60_000;
+const STATE_CHECK_MS = 12_000;
+const SEND_MS = 15_000;
+
+// Browser timers can be suspended while the machine sleeps. Check wall time
+// as well, before using any result to authorize a new handoff.
+function checkReplyWindow(deadline: number) {
+  if (Date.now() >= deadline)
+    throw Error("Reply timeout. No later stage was sent.");
+}
+
 export async function runPlan(
   plan: Plan,
   connect: typeof getPaseoClient,
@@ -69,20 +96,31 @@ export async function runPlan(
     const body = stageText(plan, i, answers);
     if (signal.aborted) return;
     const ref = connect(target.hostId).agents.ref(target.agentId);
-    const before = await bounded(ref.refresh());
-    if (!before || before.agent.archivedAt || before.agent.status !== "idle")
-      throw Error("The next chat must be online and idle.");
+    const validUntil = Date.now() + STATE_CHECK_MS;
+    const before = await bounded(ref.refresh(), STATE_CHECK_MS);
     if (signal.aborted) return;
+    if (Date.now() >= validUntil) throw Error("Host did not respond in time.");
+    if (
+      !before ||
+      before.agent.archivedAt ||
+      before.agent.activeTurn ||
+      before.agent.status !== "idle"
+    )
+      throw Error("The next chat must be online and idle.");
     report(i, "Sending");
+    if (signal.aborted) return;
+    const receiptDeadline = Date.now() + SEND_MS;
     try {
       await bounded(
         ref.send(body, {
           messageId: target.messageId,
           activeTurnBehavior: "queue",
         }),
-        15000,
+        SEND_MS,
       );
+      if (Date.now() >= receiptDeadline) throw Error("Late receipt");
     } catch {
+      if (signal.aborted) return;
       report(i, "Unconfirmed");
       throw Error(
         "Delivery uncertain. Inspect the chat before starting again.",
@@ -90,8 +128,9 @@ export async function runPlan(
     }
     if (signal.aborted) return;
     report(i, "Waiting");
-    const deadline = Date.now() + 30 * 60000;
+    const deadline = Date.now() + REPLY_WINDOW_MS;
     while (!signal.aborted) {
+      checkReplyWindow(deadline);
       const result = await readAnswers(
         ref.timeline,
         target.messageId,
@@ -99,6 +138,7 @@ export async function runPlan(
         () => !signal.aborted,
       );
       if (signal.aborted) return;
+      checkReplyWindow(deadline);
       const state = (await bounded(ref.refresh()))?.agent;
       if (
         !state ||
@@ -108,6 +148,7 @@ export async function runPlan(
       )
         throw Error("Stage unavailable. Check the original conversation.");
       if (signal.aborted) return;
+      checkReplyWindow(deadline);
       if (state.status === "idle" && state.lastError)
         throw Error("The host reported a failed turn.");
       if (
@@ -123,15 +164,16 @@ export async function runPlan(
           () => !signal.aborted,
         );
         if (signal.aborted) return;
-        if (confirm.answers[0] === result.answers[0]) {
+        checkReplyWindow(deadline);
+        if (confirm.found && confirm.answers[0] === result.answers[0]) {
           answers.push(result.answers[0]);
           report(i, "Complete", result.answers[0]);
           break;
         }
       }
-      if (Date.now() >= deadline)
-        throw Error("Reply timeout. No later stage was sent.");
-      await new Promise((resolve) => setTimeout(resolve, interval));
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(interval, deadline - Date.now())),
+      );
     }
     if (signal.aborted) return;
   }
