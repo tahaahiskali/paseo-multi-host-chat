@@ -68,6 +68,8 @@ In **Tasks**, select the recipient chats and choose **Send to selected**. Write 
 
 Select conversations in **Tasks** in the order they should work. For example, choose an implementation chat, an independent reviewer and a test chat. **Pipeline** lets you reorder them, write separate instructions and select which earlier reply to pass to each later chat. Choose **Context only** to omit earlier replies. The shared context can also be included explicitly in a normal group message.
 
+Switch between **List** and **Visual** without losing instructions. The numbers indicate execution order. Each arrow shows which earlier reply is quoted. Edit a card to select a different reply or use context only. When reordering puts a source after its recipient, correct the marked step before review. Editing a reviewed plan requires reviewing it again.
+
 ![Reviewing a three-chat pipeline using sample sessions](assets/pipeline-en.png)
 
 **Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.

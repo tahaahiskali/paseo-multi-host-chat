@@ -12,6 +12,8 @@ Search connected conversations from the command palette. Save personal layouts a
 
 Use **Tasks → Pipeline** for an ordered handoff. Select the chats, shared context, instructions and earlier replies to include. Starting the reviewed plan authorizes forwarding those replies automatically across the named chats and providers. Keep the window open. Use manual forwarding if each message requires individual approval.
 
+In Visual mode, numbers show the execution order and arrows show which replies will be shared. Moving a step keeps its source chat. Correct any invalid link before review.
+
 ## Setup
 
 Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. The plugin adds four themes to the theme picker.

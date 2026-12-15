@@ -229,9 +229,8 @@ test("different drafts merge but simultaneous changes of the same one conflict",
 });
 
 test("search only includes visible conversation items and stops on cancellation", async () => {
-  const { searchChat, excerpt, responseTimes, pooled } = await import(
-    "../client/discovery.ts"
-  );
+  const { searchChat, excerpt, responseTimes, pooled } =
+    await import("../client/discovery.ts");
   assert.equal(
     excerpt({ item: { type: "reasoning", text: "match" } }, "match"),
     undefined,
@@ -268,9 +267,8 @@ test("search only includes visible conversation items and stops on cancellation"
 });
 
 test("pipelines follow the reviewed dependency and never advance on cancellation or a lost receipt", async () => {
-  const { preparePlan, runPlan, stageText } = await import(
-    "../client/pipeline.ts"
-  );
+  const { preparePlan, runPlan, stageText } =
+    await import("../client/pipeline.ts");
   const plan = preparePlan(
     [...targets, { ...targets[0], agentId: "third" }],
     "context",
@@ -315,4 +313,26 @@ test("matching wording counts distinct sources and quoted Markdown stays fenced"
   assert.equal(report.shared.length, 1);
   assert.deepEqual(report.shared[0].origins, [1, 2]);
   assert.match(markdown(items), /\x60{4}text/);
+});
+
+test("moving a stage keeps the source identity or requires a new choice", async () => {
+  const { replySources, INVALID_SOURCE, preparePlan } =
+    await import("../client/pipeline.ts");
+  const first = { target: targets[0], source: null };
+  const peer = { target: targets[1], source: null };
+  const final = {
+    target: { ...targets[1], agentId: "audit" },
+    source: panelKey(first.target),
+  };
+  assert.deepEqual(replySources([peer, first, final]), [-1, -1, 1]);
+  assert.deepEqual(replySources([final, first, peer]), [
+    INVALID_SOURCE,
+    -1,
+    -1,
+  ]);
+  assert.deepEqual(replySources([peer, final]), [-1, INVALID_SOURCE]);
+  assert.throws(() =>
+    preparePlan(targets, "context", ["a", "b"], [-1, INVALID_SOURCE]),
+  );
+  assert.throws(() => preparePlan(targets, "context", ["a", " "], [-1, 0]));
 });

@@ -1,3 +1,4 @@
+import { panelKey } from "./layout.ts";
 import type { getPaseoClient } from "@getpaseo/plugin/client";
 import { prepareBatch, type Dispatch, type Target } from "./collaboration.ts";
 import { readAnswers } from "./timeline.ts";
@@ -6,6 +7,21 @@ import { MAX_TEXT_LENGTH } from "./drafts.ts";
 export type Stage = { target: Dispatch; instruction: string; depends: number };
 export type Plan = { context: string; stages: Stage[] };
 export type StepState = "Sending" | "Waiting" | "Complete" | "Unconfirmed";
+// Source identity is stable across reorders. Never silently turn a missing
+// or forward reference into a context-only handoff.
+export const INVALID_SOURCE = -2;
+export function replySources(
+  steps: readonly { target: Target; source: string | null }[],
+) {
+  const indices = new Map(
+    steps.map(({ target }, index) => [panelKey(target), index]),
+  );
+  return steps.map(({ source }, i) => {
+    if (source === null) return -1;
+    const from = indices.get(source);
+    return from !== undefined && from < i ? from : INVALID_SOURCE;
+  });
+}
 export function preparePlan(
   targets: Target[],
   context: string,

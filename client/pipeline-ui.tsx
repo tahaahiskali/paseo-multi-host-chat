@@ -4,7 +4,15 @@ import { Text, View, TextInput } from "react-native";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { Button, surfaceColors, type Theme } from "./controls";
 import { panelKey } from "./layout";
-import { preparePlan, runPlan, type Plan, type StepState } from "./pipeline";
+import { ReplyLinks } from "./pipeline-links";
+import {
+  replySources,
+  INVALID_SOURCE,
+  preparePlan,
+  runPlan,
+  type Plan,
+  type StepState,
+} from "./pipeline";
 import type { Target, Dispatch } from "./collaboration";
 
 export function Pipeline({
@@ -33,6 +41,7 @@ export function Pipeline({
   const [steps, configure] = useState(
     selected.map((target, i) => ({
       target,
+      source: i === 0 ? null : panelKey(selected[i - 1]),
       instruction:
         i === 0
           ? "Propose an implementation and explain how to verify it."
@@ -41,7 +50,32 @@ export function Pipeline({
             : "Check the preceding result and propose tests for missing cases.",
     })),
   );
-  const [dependencies, assign] = useState(selected.map((_, i) => i - 1));
+  const dependencies = replySources(steps);
+  const [visual, setVisual] = useState(false);
+  // Web observes size changes, but a row can move without resizing.
+  // Subscribe from mount and derive offsets by identity after every reorder.
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const gap = 10;
+  const positions: Record<number, number> = {};
+  let offset = 0;
+  for (const [i, step] of steps.entries()) {
+    const height = heights[panelKey(step.target)];
+    if (!height) break;
+    positions[i] = offset;
+    offset += height + gap;
+  }
+  const [expanded, expand] = useState<string | null>(null);
+  const invalid = dependencies.includes(INVALID_SOURCE);
+  function move(i: number, delta: number) {
+    configure((prev) => {
+      const next = prev.slice();
+      const to = i + delta;
+      if (!next[to]) return prev;
+      [next[i], next[to]] = [next[to], next[i]];
+      return next;
+    });
+    warn("");
+  }
   const [progress, update] = useState<Record<number, string>>({});
   const [error, warn] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -66,7 +100,7 @@ export function Pipeline({
       await runPlan(plan, getPaseoClient, run.signal, (i, state, answer) => {
         update((prev) => ({
           ...prev,
-          [i]: state + (answer ? " · " + answer.slice(0, 160) : ""),
+          [i]: tr(state) + (answer ? " · " + answer.slice(0, 160) : ""),
         }));
         record(plan, i, state);
       });
@@ -84,6 +118,32 @@ export function Pipeline({
   }
   return (
     <>
+      <View
+        style={{
+          flexDirection: "row",
+          gap: 6,
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
+        <Button
+          theme={theme}
+          label={tr("List")}
+          selected={!visual}
+          action={() => setVisual(false)}
+        />
+        <Button
+          theme={theme}
+          label={tr("Visual")}
+          selected={visual}
+          action={() => setVisual(true)}
+        />
+        {visual && (
+          <Text style={{ ...text, flexShrink: 1 }}>
+            {tr("Numbers show order. Arrows show which reply is shared.")}
+          </Text>
+        )}
+      </View>
       <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
         {tr(
           "Steps run in order. Each chat receives the context below and only the reply you select. Keep this window open.",
@@ -105,115 +165,187 @@ export function Pipeline({
           multiline
         />
       )}
-      {steps.map(({ target, instruction }, i) => (
-        <View
-          key={panelKey(target)}
-          style={{
-            gap: 6,
-            padding: 13,
-            backgroundColor: c.surface2,
-            borderRadius: 8,
-          }}
-        >
+      <View style={{ gap, paddingLeft: visual ? 19 + steps.length * 5 : 0 }}>
+        {visual && (
+          <ReplyLinks
+            theme={theme}
+            sources={dependencies}
+            positions={positions}
+          />
+        )}
+        {steps.map(({ target, instruction }, i) => (
           <View
+            key={panelKey(target)}
+            onLayout={(e) => {
+              const key = panelKey(target);
+              const height = e.nativeEvent.layout.height;
+              setHeights((previous) =>
+                previous[key] === height
+                  ? previous
+                  : { ...previous, [key]: height },
+              );
+            }}
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              flexWrap: "wrap",
+              gap: 6,
+              borderWidth: visual ? 1 : 0,
+              borderColor:
+                dependencies[i] === INVALID_SOURCE
+                  ? c.statusDanger
+                  : expanded === panelKey(target) && !plan
+                    ? c.accent
+                    : c.border,
+              padding: 13,
+              backgroundColor: c.surface2,
+              borderRadius: 8,
             }}
           >
             <View
               style={{
-                borderRadius: 12,
-                height: 24,
-                width: 24,
+                flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: c.accent,
+                gap: 8,
+                flexWrap: "wrap",
               }}
             >
-              <Text
+              <View
                 style={{
-                  fontWeight: "700",
-                  color: c.accentForeground,
-                  fontSize: 12,
+                  borderRadius: 12,
+                  height: 24,
+                  width: 24,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: c.accent,
                 }}
               >
-                {i + 1}
+                <Text
+                  style={{
+                    fontWeight: "700",
+                    color: c.accentForeground,
+                    fontSize: 12,
+                  }}
+                >
+                  {i + 1}
+                </Text>
+              </View>
+              <Text style={{ ...text, fontWeight: "700" }}>{target.title}</Text>
+              <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
+                {target.host} · {target.agentId.slice(0, 8)}
+              </Text>
+              <View style={{ flex: 1 }} />
+              <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
+                {dependencies[i] === INVALID_SOURCE
+                  ? tr("Select a new source")
+                  : dependencies[i] < 0
+                    ? tr("Context only")
+                    : tr("Reply from step") + " " + (dependencies[i] + 1)}
               </Text>
             </View>
-            <Text style={{ ...text, fontWeight: "700" }}>{target.title}</Text>
-            <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-              {target.host} · {target.agentId.slice(0, 8)}
-            </Text>
-            <View style={{ flex: 1 }} />
-            <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
-              {dependencies[i] < 0
-                ? tr("Context only")
-                : tr("Reply from step") + " " + (dependencies[i] + 1)}
-            </Text>
-          </View>
-          {plan ? (
-            <Text style={text}>{instruction}</Text>
-          ) : (
-            <>
-              <TextInput
-                multiline
-                style={input}
-                value={instruction}
-                accessibilityLabel={tr("Instruction") + " " + (i + 1)}
-                onChangeText={(value) =>
-                  configure((prev) =>
-                    prev.map((s, k) =>
-                      i === k ? { ...s, instruction: value } : s,
-                    ),
-                  )
-                }
-              />
-              {i > 0 && (
-                <View
-                  style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
-                >
-                  {Array.from({ length: i + 1 }, (_, n) => n - 1).map((n) => (
-                    <Button
-                      key={n}
-                      theme={theme}
-                      label={
-                        n < 0
-                          ? tr("Context only")
-                          : tr("Use reply") + " " + (n + 1)
-                      }
-                      selected={dependencies[i] === n}
-                      action={() =>
-                        assign((prev) => prev.map((v, k) => (k === i ? n : v)))
-                      }
-                    />
-                  ))}
-                </View>
-              )}
-              {i > 0 && (
+            {visual && !plan && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 <Button
-                  label={tr("Move earlier") + " · " + (i + 1)}
                   theme={theme}
+                  label={
+                    (expanded === panelKey(target) ? tr("Done") : tr("Edit")) +
+                    " · " +
+                    (i + 1)
+                  }
                   action={() =>
-                    configure((prev) => {
-                      const next = prev.slice();
-                      [next[i], next[i - 1]] = [next[i - 1], next[i]];
-                      return next;
-                    })
+                    expand(
+                      expanded === panelKey(target) ? null : panelKey(target),
+                    )
                   }
                 />
-              )}
-            </>
+                {i > 0 && (
+                  <Button
+                    theme={theme}
+                    label={tr("Move earlier") + " · " + (i + 1)}
+                    action={() => move(i, -1)}
+                  />
+                )}
+                {i + 1 < steps.length && (
+                  <Button
+                    theme={theme}
+                    label={tr("Move later") + " · " + (i + 1)}
+                    action={() => move(i, 1)}
+                  />
+                )}
+              </View>
+            )}
+            {plan || (visual && expanded !== panelKey(target)) ? (
+              <Text style={text}>{instruction}</Text>
+            ) : (
+              <>
+                <TextInput
+                  multiline
+                  style={input}
+                  value={instruction}
+                  accessibilityLabel={tr("Instruction") + " " + (i + 1)}
+                  onChangeText={(value) =>
+                    configure((prev) =>
+                      prev.map((s, k) =>
+                        i === k ? { ...s, instruction: value } : s,
+                      ),
+                    )
+                  }
+                />
+                {(i > 0 || dependencies[i] === INVALID_SOURCE) && (
+                  <View
+                    style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+                  >
+                    {Array.from({ length: i + 1 }, (_, n) => n - 1).map((n) => (
+                      <Button
+                        key={n}
+                        theme={theme}
+                        label={
+                          n < 0
+                            ? tr("Context only")
+                            : tr("Use reply") + " " + (n + 1)
+                        }
+                        selected={dependencies[i] === n}
+                        action={() =>
+                          configure((prev) =>
+                            prev.map((v, k) =>
+                              k === i
+                                ? {
+                                    ...v,
+                                    source:
+                                      n < 0 ? null : panelKey(prev[n].target),
+                                  }
+                                : v,
+                            ),
+                          )
+                        }
+                      />
+                    ))}
+                  </View>
+                )}
+                {!visual && i > 0 && (
+                  <Button
+                    label={tr("Move earlier") + " · " + (i + 1)}
+                    theme={theme}
+                    action={() => move(i, -1)}
+                  />
+                )}
+              </>
+            )}
+            {!!progress[i] && (
+              <Text accessibilityLiveRegion="polite" style={text}>
+                {progress[i]}
+              </Text>
+            )}
+          </View>
+        ))}
+      </View>
+      {invalid && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: c.statusDanger }}
+        >
+          {tr(
+            "A reply source now follows its recipient. Edit the marked step before review.",
           )}
-          {!!progress[i] && (
-            <Text accessibilityLiveRegion="polite" style={text}>
-              {progress[i]}
-            </Text>
-          )}
-        </View>
-      ))}
+        </Text>
+      )}
       {!!error && (
         <Text style={{ color: c.statusDanger }}>{tr(error || "")}</Text>
       )}
@@ -222,7 +354,11 @@ export function Pipeline({
           theme={theme}
           variant="primary"
           label={tr("Review pipeline")}
-          disabled={!context.trim()}
+          disabled={
+            !context.trim() ||
+            invalid ||
+            steps.some((s) => !s.instruction.trim())
+          }
           action={() => {
             try {
               warn("");

@@ -735,6 +735,15 @@ export const messages: Record<string, readonly [string, string]> = {
   " on ": [" · ", " · "],
   " of ": [" / ", " / "],
   " chats": [" sohbet", " 个对话"],
+  "Numbers show order. Arrows show which reply is shared.": [
+    "Sayılar sırayı, oklar paylaşılacak yanıtı gösterir.",
+    "数字表示顺序，箭头表示共享的回复。",
+  ],
+  "A reply source now follows its recipient. Edit the marked step before review.":
+    [
+      "Yanıt kaynağı alıcıdan sonra geliyor. İncelemeden önce işaretli adımı düzenle.",
+      "回复来源位于接收方之后。请在审核前编辑标记的步骤。",
+    ],
   Approval: ["Onay", "审批"],
   online: ["çevrimiçi", "在线"],
   offline: ["çevrimdışı", "离线"],

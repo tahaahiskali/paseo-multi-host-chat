@@ -8,6 +8,8 @@ Boş panoda **Demoyu dene** ile kurgusal örnekleri keşfet. Kendi sohbetlerin i
 
 **Görevler** bölümünde hedefleri seç, mesajı ve alıcıları kontrol et, ardından gönderimi onayla. Yönlendirme bazı sağlayıcılarda devam eden işi kesebilir. Sıralı iş akışını başlatmak seçilen yanıtların belirtilen sohbetlere ve sağlayıcılara aktarılmasına izin verir. Pencereyi açık tut. Durdurma sonraki adımları engeller. Gönderilmiş mesajlar sohbetlerde kalır.
 
+Görsel akışta sayılar işlem sırasını, oklar aktarılacak yanıtı gösterir. Adımların sırası değişirse geçersiz bağlantıları incelemeden önce düzelt.
+
 ## Gereksinimler ve veriler
 
 Paseo 0.20.3 veya üzeri ve önceden bağlanmış makineler gerekir. Tarayıcıdan kompakt gönderim için HTTPS veya localhost kullan. Mobil uygulamada Paseo'nun mesaj kutusu kullanılır.
