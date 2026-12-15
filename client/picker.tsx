@@ -140,7 +140,6 @@ export function Picker({
       multi &&
       !a.background &&
       a.parentAgentId === null &&
-      a.status !== "closed" &&
       pending.some(
         ({ panel }) => panel.hostId === a.hostId && panel.agentId === a.id,
       ),

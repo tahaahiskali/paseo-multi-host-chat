@@ -768,7 +768,9 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             { label: "Performance", run: () => setCenter("Performance") },
             { label: "Activity center", run: () => setCenter("Activity") },
             { label: "Board tasks", run: () => setTeam(true) },
-            { label: "Drafts", run: () => setTool("Drafts") },
+            ...(Platform.OS === "web"
+              ? [{ label: "Drafts", run: () => setTool("Drafts") }]
+              : []),
             { label: "Board settings", run: () => setTool("Layout") },
             {
               label: "Edit layout",

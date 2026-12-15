@@ -243,14 +243,16 @@ export function BoardBar({
               disabled={!panels.length && !canResume && !hasHistory}
               action={() => open("tasks")}
             />
-            <Button
-              label="Drafts"
-              icon="NotebookPen"
-              variant="plain"
-              iconOnly={narrow}
-              theme={theme}
-              action={() => open("drafts")}
-            />
+            {Platform.OS === "web" && (
+              <Button
+                label="Drafts"
+                icon="NotebookPen"
+                variant="plain"
+                iconOnly={narrow}
+                theme={theme}
+                action={() => open("drafts")}
+              />
+            )}
             <Button
               label="Command palette"
               hint="Command palette · Ctrl/⌘ Shift K"

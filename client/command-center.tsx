@@ -3,7 +3,7 @@ import { Metrics } from "./metrics";
 import type { Panel } from "./layout";
 import type { UsageStore } from "./usage";
 import { useState, useEffect } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Platform, Text, TextInput, View } from "react-native";
 import {
   getPaseoClient,
   useAgent,
@@ -370,10 +370,12 @@ export function CommandCenter({
                 action={() => run(a)}
               />
             ))}
-            <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-              Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 ·
-              Boards
-            </Text>
+            {Platform.OS === "web" && (
+              <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+                Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 ·
+                Boards
+              </Text>
+            )}
           </>
         )}
       </View>
