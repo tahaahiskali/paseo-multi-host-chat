@@ -257,8 +257,8 @@ export function CardFrame({
                 border: "2px dashed " + colors.accent,
               }}
             >
-              {tr("Swap with card")}
-              {order.indexOf(draggingKey) + 1} {tr("· Drop here")}
+              {tr("Swap with card")} {order.indexOf(draggingKey) + 1}{" "}
+              {tr("· Drop here")}
             </div>
           )}
         {chatBody}

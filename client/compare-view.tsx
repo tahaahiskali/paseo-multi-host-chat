@@ -100,8 +100,7 @@ export function CompareView({
           }}
         >
           <Text style={{ color: c.foreground, fontWeight: "600" }}>
-            {tr("Shared wording ·")}
-            {points.shared.length}
+            {tr("Shared wording ·")} {points.shared.length}
           </Text>
           <Text style={{ color: c.foregroundMuted }}>
             {tr(
@@ -114,8 +113,7 @@ export function CompareView({
             </Text>
           ))}
           <Text style={{ color: c.foreground, fontWeight: "600" }}>
-            {tr("Other points ·")}
-            {points.partial.length}
+            {tr("Other points ·")} {points.partial.length}
           </Text>
           {points.partial.slice(0, 16).map((p, i) => (
             <Text selectable key={i} style={{ color: c.foreground }}>

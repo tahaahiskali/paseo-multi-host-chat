@@ -127,8 +127,8 @@ export function Search(props: Props) {
   return (
     <>
       <Text style={{ color: c.foregroundMuted }}>
-        {tr("Search user and assistant messages in")}
-        {agents.length} {tr("chats on")} {online.size}{" "}
+        {tr("Search user and assistant messages in")} {agents.length}{" "}
+        {tr("chats on")} {online.size}{" "}
         {tr(
           "online hosts. Up to three excerpts per chat. Results stay in this view.",
         )}

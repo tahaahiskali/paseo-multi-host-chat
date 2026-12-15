@@ -370,7 +370,7 @@ export function CommandCenter({
               accessibilityLiveRegion="polite"
               style={{ color: c.foregroundMuted, fontSize: 12 }}
             >
-              {list[idx]?.label ?? tr("No matching commands")}{" "}
+              {tr(list[idx]?.label ?? "No matching commands")}{" "}
               {tr("· ↑ ↓ select · Enter run · Esc close")}
             </Text>
             {list.map((a, i) => (
