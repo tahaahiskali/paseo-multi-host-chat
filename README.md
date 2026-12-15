@@ -1,10 +1,24 @@
+<img src="assets/icon.png" alt="" width="68">
+
 # Multi-Host Chat
 
-Open conversations from several connected Paseo hosts in one desktop window. Organize up to eight named boards, monitor remaining provider usage across hosts, and keep each card bound to its host and session identity when layouts change.
+[![Release](https://img.shields.io/github/v/release/tahaahiskali/paseo-multi-host-chat)](https://github.com/tahaahiskali/paseo-multi-host-chat/releases)
+[![Check plugin](https://github.com/tahaahiskali/paseo-multi-host-chat/actions/workflows/check.yml/badge.svg)](https://github.com/tahaahiskali/paseo-multi-host-chat/actions/workflows/check.yml)
+[Browse on Paseo](https://paseo.sh/plugins/tahaahiskali/multi-host-chat)
 
-![Six sample sessions from two connected hosts in Compact mode](assets/board-active-en.png)
+Keep six conversations from two machines in one window. Group up to ten existing chats by host, compare answers side by side and hand work to the agents you choose.
 
-[Watch the board demo with sample conversations](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.9.0/board-demo-en.mp4).
+```sh
+paseo plugin add tahaahiskali/multi-host-chat
+```
+
+The catalog installs the reviewed commit, which can trail a Git release. For a specific version, see [installation](#installation-and-development).
+
+![A six-chat board, Spotlight and a reply comparison](assets/preview.gif)
+
+[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.9.1/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+
+The preview uses the board components with simulated conversations and sample provider data.
 
 ## Start in a minute
 
@@ -82,7 +96,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.9.0
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.9.1
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
