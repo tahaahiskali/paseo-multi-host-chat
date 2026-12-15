@@ -1,5 +1,6 @@
 import { createContext, useState, useContext, type ReactNode } from "react";
 import { View, Text } from "react-native";
+import { Modal } from "@getpaseo/plugin/client/ui";
 import { defineSettings } from "@getpaseo/plugin";
 import {
   defineTranslations,
@@ -69,6 +70,37 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     </Language.Provider>
   );
 }
+// Compact Paseo sheets render the content in a separate React root. Capture
+// the board preference before the boundary and restore it inside the body.
+export function BoardModal({
+  title,
+  close,
+  busy = false,
+  fit = false,
+  children,
+}: {
+  title: string;
+  close(): void;
+  busy?: boolean;
+  fit?: boolean;
+  children: ReactNode;
+}) {
+  const language = useContext(Language);
+  return (
+    <Modal
+      title={title}
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close();
+      }}
+    >
+      <Modal.Content scrollable={false} style={fit ? undefined : { flex: 1 }}>
+        <Language.Provider value={language}>{children}</Language.Provider>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
 export function useCopy() {
   const { locale } = useContext(Language);
   const index = /^tr($|-)/i.test(locale)

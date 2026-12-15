@@ -1,7 +1,7 @@
-import { useCopy } from "./locales/language";
+import { BoardModal, useCopy } from "./locales/language";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Platform, View, Text } from "react-native";
-import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, type Theme } from "./controls";
 
 type Props = {
@@ -37,25 +37,15 @@ export function TaskDialog({
   const c = surfaceColors(theme);
   if (Platform.OS !== "web") {
     return (
-      <Modal
-        title={title}
-        open
-        onOpenChange={(v) => {
-          if (!v && !busy) close();
-        }}
-      >
-        <Modal.Content scrollable={false} style={{ flex: 1 }}>
-          <ScrollView style={{ flex: 1, minHeight: 180 }}>
-            {children}
-          </ScrollView>
-          <Button
-            theme={theme}
-            label={tr("Close")}
-            disabled={busy}
-            action={close}
-          />
-        </Modal.Content>
-      </Modal>
+      <BoardModal title={title} close={close} busy={busy}>
+        <ScrollView style={{ flex: 1, minHeight: 180 }}>{children}</ScrollView>
+        <Button
+          theme={theme}
+          label={tr("Close")}
+          disabled={busy}
+          action={close}
+        />
+      </BoardModal>
     );
   }
   return (

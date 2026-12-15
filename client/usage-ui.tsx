@@ -1,11 +1,11 @@
-import { useCopy } from "./locales/language";
+import { BoardModal, useCopy } from "./locales/language";
 import { useCallback, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
   useAgents,
   type PluginHostSummary as Host,
 } from "@getpaseo/plugin/client";
-import { Modal, ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { ProviderIcon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { Button, surfaceColors, toneColor, type Theme } from "./controls";
 import { panelKey, type Panel, type UsageScope } from "./layout";
 import {
@@ -430,194 +430,182 @@ export function UsageModal({
   const anyLoading = hostEntries.some((h) => h.state.loading);
 
   return (
-    <Modal
-      title={tr("Provider usage across hosts")}
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <Modal.Content scrollable={false} style={{ flex: 1 }}>
-        <View style={{ gap: 10, flex: 1, minHeight: 280 }}>
+    <BoardModal title={tr("Provider usage across hosts")} close={close}>
+      <View style={{ gap: 10, flex: 1, minHeight: 280 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            <Button
+              label={showUsage ? tr("Card badges: On") : tr("Card badges: Off")}
+              theme={theme}
+              selected={showUsage}
+              action={onToggleShowUsage}
+            />
+            <Button
+              label={
+                usageScope === "board"
+                  ? tr("Toolbar: Board only")
+                  : tr("Toolbar: Enabled")
+              }
+              accessibilityLabel={tr("Toggle toolbar usage scope")}
+              theme={theme}
+              selected={usageScope === "board"}
+              action={onToggleUsageScope}
+            />
+          </View>
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            <Button
+              label={anyLoading ? tr("Refreshing…") : tr("Refresh all")}
+              theme={theme}
+              disabled={anyLoading || !online.length}
+              action={onRefresh}
+            />
+            <Button label={tr("Close")} theme={theme} action={close} />
+          </View>
+        </View>
+        {filterItems.length > 0 && (
           <View
             style={{
               flexDirection: "row",
               alignItems: "center",
-              justifyContent: "space-between",
               gap: 6,
               flexWrap: "wrap",
             }}
           >
-            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-              <Button
-                label={
-                  showUsage ? tr("Card badges: On") : tr("Card badges: Off")
+            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+              {tr("Show in bar:")}
+            </Text>
+            {filterItems.map((item) => (
+              <Pressable
+                key={item.baseId}
+                accessibilityRole="button"
+                accessibilityLabel={`Toggle ${item.name} in toolbar`}
+                accessibilityState={{ selected: item.visibleInToolbar }}
+                onPress={() =>
+                  onToggleProvider(item.baseId, !item.visibleInToolbar)
                 }
-                theme={theme}
-                selected={showUsage}
-                action={onToggleShowUsage}
-              />
-              <Button
-                label={
-                  usageScope === "board"
-                    ? tr("Toolbar: Board only")
-                    : tr("Toolbar: Enabled")
-                }
-                accessibilityLabel={tr("Toggle toolbar usage scope")}
-                theme={theme}
-                selected={usageScope === "board"}
-                action={onToggleUsageScope}
-              />
-            </View>
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              <Button
-                label={anyLoading ? tr("Refreshing…") : tr("Refresh all")}
-                theme={theme}
-                disabled={anyLoading || !online.length}
-                action={onRefresh}
-              />
-              <Button label={tr("Close")} theme={theme} action={close} />
-            </View>
-          </View>
-          {filterItems.length > 0 && (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                flexWrap: "wrap",
-              }}
-            >
-              <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-                {tr("Show in bar:")}
-              </Text>
-              {filterItems.map((item) => (
-                <Pressable
-                  key={item.baseId}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Toggle ${item.name} in toolbar`}
-                  accessibilityState={{ selected: item.visibleInToolbar }}
-                  onPress={() =>
-                    onToggleProvider(item.baseId, !item.visibleInToolbar)
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingHorizontal: 7,
+                  paddingVertical: 3,
+                  borderRadius: 5,
+                  borderWidth: 1,
+                  borderColor: item.visibleInToolbar
+                    ? colors.accent
+                    : colors.border,
+                  backgroundColor: item.visibleInToolbar
+                    ? colors.surface2
+                    : colors.surface0,
+                  opacity: item.visibleInToolbar ? 1 : 0.65,
+                }}
+              >
+                <ProviderBadgeIcon
+                  provider={item.providerId}
+                  hostId={item.hostId}
+                  color={
+                    item.visibleInToolbar
+                      ? colors.foreground
+                      : colors.foregroundMuted
                   }
+                />
+                <Text
                   style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    paddingHorizontal: 7,
-                    paddingVertical: 3,
-                    borderRadius: 5,
-                    borderWidth: 1,
-                    borderColor: item.visibleInToolbar
-                      ? colors.accent
-                      : colors.border,
-                    backgroundColor: item.visibleInToolbar
-                      ? colors.surface2
-                      : colors.surface0,
-                    opacity: item.visibleInToolbar ? 1 : 0.65,
+                    fontSize: 11,
+                    fontWeight: item.visibleInToolbar ? "600" : "400",
+                    color: item.visibleInToolbar
+                      ? colors.foreground
+                      : colors.foregroundMuted,
                   }}
                 >
-                  <ProviderBadgeIcon
-                    provider={item.providerId}
-                    hostId={item.hostId}
-                    color={
-                      item.visibleInToolbar
-                        ? colors.foreground
-                        : colors.foregroundMuted
-                    }
-                  />
-                  <Text
+                  {item.name}
+                </Text>
+              </Pressable>
+            ))}
+            {hasOverrides && (
+              <Button
+                label={tr("Reset auto")}
+                accessibilityLabel={tr("Reset toolbar providers to automatic")}
+                theme={theme}
+                action={onResetProviders}
+              />
+            )}
+          </View>
+        )}
+        <ScrollView style={{ flex: 1, minHeight: 220 }}>
+          <View style={{ gap: 12 }}>
+            {online.map((host) => {
+              const state = store.getHost(host.serverId);
+              return (
+                <View key={host.serverId} style={{ gap: 6 }}>
+                  <View
                     style={{
-                      fontSize: 11,
-                      fontWeight: item.visibleInToolbar ? "600" : "400",
-                      color: item.visibleInToolbar
-                        ? colors.foreground
-                        : colors.foregroundMuted,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
                     }}
                   >
-                    {item.name}
-                  </Text>
-                </Pressable>
-              ))}
-              {hasOverrides && (
-                <Button
-                  label={tr("Reset auto")}
-                  accessibilityLabel={tr(
-                    "Reset toolbar providers to automatic",
-                  )}
-                  theme={theme}
-                  action={onResetProviders}
-                />
-              )}
-            </View>
-          )}
-          <ScrollView style={{ flex: 1, minHeight: 220 }}>
-            <View style={{ gap: 12 }}>
-              {online.map((host) => {
-                const state = store.getHost(host.serverId);
-                return (
-                  <View key={host.serverId} style={{ gap: 6 }}>
-                    <View
+                    <Text
                       style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: colors.foreground,
                       }}
                     >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: "700",
-                          color: colors.foreground,
-                        }}
-                      >
-                        {host.label}
-                      </Text>
-                      <Text
-                        style={{ fontSize: 10, color: colors.foregroundMuted }}
-                      >
-                        {state.loading
-                          ? tr("Updating…")
-                          : state.status === "unsupported"
-                            ? tr("Host does not report usage")
-                            : state.error
-                              ? state.error
-                              : `${state.providers.filter((p) => p.status === "available").length} available`}
-                      </Text>
-                    </View>
-                    {state.providers.map((provider) => (
-                      <ProviderUsageCard
-                        key={`${host.serverId}:${provider.providerId}`}
-                        hostId={host.serverId}
-                        provider={provider}
-                        enabledOnHost={isProviderEnabledOnHost(
-                          state,
-                          provider.baseId,
-                        )}
-                        theme={theme}
-                      />
-                    ))}
-                    {state.status === "ready" && !state.providers.length && (
-                      <Text
-                        style={{ fontSize: 11, color: colors.foregroundMuted }}
-                      >
-                        {tr("No providers reported usage on this host.")}
-                      </Text>
-                    )}
+                      {host.label}
+                    </Text>
+                    <Text
+                      style={{ fontSize: 10, color: colors.foregroundMuted }}
+                    >
+                      {state.loading
+                        ? tr("Updating…")
+                        : state.status === "unsupported"
+                          ? tr("Host does not report usage")
+                          : state.error
+                            ? state.error
+                            : `${state.providers.filter((p) => p.status === "available").length} available`}
+                    </Text>
                   </View>
-                );
-              })}
-              {!online.length && (
-                <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
-                  {tr(
-                    "Connect a Paseo host to inspect remaining provider quota.",
+                  {state.providers.map((provider) => (
+                    <ProviderUsageCard
+                      key={`${host.serverId}:${provider.providerId}`}
+                      hostId={host.serverId}
+                      provider={provider}
+                      enabledOnHost={isProviderEnabledOnHost(
+                        state,
+                        provider.baseId,
+                      )}
+                      theme={theme}
+                    />
+                  ))}
+                  {state.status === "ready" && !state.providers.length && (
+                    <Text
+                      style={{ fontSize: 11, color: colors.foregroundMuted }}
+                    >
+                      {tr("No providers reported usage on this host.")}
+                    </Text>
                   )}
-                </Text>
-              )}
-            </View>
-          </ScrollView>
-        </View>
-      </Modal.Content>
-    </Modal>
+                </View>
+              );
+            })}
+            {!online.length && (
+              <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
+                {tr(
+                  "Connect a Paseo host to inspect remaining provider quota.",
+                )}
+              </Text>
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    </BoardModal>
   );
 }

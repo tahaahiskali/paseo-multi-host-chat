@@ -1,4 +1,4 @@
-import { useCopy } from "./locales/language";
+import { BoardModal, useCopy } from "./locales/language";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import {
@@ -7,7 +7,7 @@ import {
   type AgentRef,
   type PluginHostSummary as Host,
 } from "@getpaseo/plugin/client";
-import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { MAX_PANELS, panelKey, type Panel } from "./layout";
 import { Button, surfaceColors, type Theme } from "./controls";
 
@@ -160,201 +160,192 @@ export function Picker({
     setPending((prev) => prev.filter((x) => panelKey(x.panel) !== key));
   const added = new Set(existing.map(panelKey));
   return (
-    <Modal
+    <BoardModal
       title={
         goal
           ? `${tr("Choose chat")} ${existing.length + 1}${tr(" of ")}${goal}`
           : tr("Select existing chat")
       }
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) close();
-      }}
+      close={close}
+      busy={saving}
     >
-      <Modal.Content scrollable={false} style={{ flex: 1 }}>
-        <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
-            {online.map((h) => (
-              <Button
-                key={h.serverId}
-                label={
-                  multi
-                    ? h.label +
-                      " · " +
-                      pending.filter((x) => x.panel.hostId === h.serverId)
-                        .length
-                    : h.label
-                }
-                theme={theme}
-                selected={selected?.serverId === h.serverId}
-                action={() => {
-                  setHostId(h.serverId);
-                  setLimit(30);
-                }}
-              />
-            ))}
-          </View>
-          {addMany && (
-            <View
-              style={{
-                flexDirection: "row",
-                gap: 6,
-                flexWrap: "wrap",
-                alignItems: "center",
+      <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+          {online.map((h) => (
+            <Button
+              key={h.serverId}
+              label={
+                multi
+                  ? h.label +
+                    " · " +
+                    pending.filter((x) => x.panel.hostId === h.serverId).length
+                  : h.label
+              }
+              theme={theme}
+              selected={selected?.serverId === h.serverId}
+              action={() => {
+                setHostId(h.serverId);
+                setLimit(30);
               }}
-            >
-              <Button
-                theme={theme}
-                label={tr("Select multiple")}
-                selected={multi}
-                disabled={saving || disabled}
-                action={() => {
-                  setMulti(!multi);
-                  setPending([]);
-                  setByHost(false);
-                }}
-              />
-              {multi && (
-                <>
-                  <Button
-                    theme={theme}
-                    label={tr("By host")}
-                    selected={byHost}
-                    disabled={saving}
-                    action={() => setByHost(!byHost)}
-                  />
-                  <Text style={{ color: colors.foregroundMuted }}>
-                    {remaining} {tr("slots left")}
-                  </Text>
-                  <Button
-                    theme={theme}
-                    label={`${tr("Add chats")} (${pending.length})`}
-                    variant="primary"
-                    disabled={
-                      saving ||
-                      disabled ||
-                      !pending.length ||
-                      missing ||
-                      changed ||
-                      remaining < 0
-                    }
-                    action={async () => {
-                      setSaving(true);
-                      try {
-                        await addMany(
-                          pending.map((x) => x.panel),
-                          byHost,
-                        );
-                      } finally {
-                        setSaving(false);
-                      }
-                    }}
-                  />
-                </>
-              )}
-              <Button
-                theme={theme}
-                label={tr("Cancel")}
-                disabled={saving}
-                action={close}
-              />
-            </View>
-          )}
-          {multi && !!pending.length && (
-            <ScrollView horizontal style={{ flexGrow: 0, minHeight: 38 }}>
-              {pending.map(({ label, panel }) => (
+            />
+          ))}
+        </View>
+        {addMany && (
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 6,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <Button
+              theme={theme}
+              label={tr("Select multiple")}
+              selected={multi}
+              disabled={saving || disabled}
+              action={() => {
+                setMulti(!multi);
+                setPending([]);
+                setByHost(false);
+              }}
+            />
+            {multi && (
+              <>
                 <Button
                   theme={theme}
-                  key={panelKey(panel)}
-                  label={"× " + label}
+                  label={tr("By host")}
+                  selected={byHost}
                   disabled={saving}
-                  danger={!available.has(panelKey(panel))}
-                  action={() => remove(panelKey(panel))}
+                  action={() => setByHost(!byHost)}
                 />
-              ))}
-            </ScrollView>
-          )}
-          {multi && (changed || missing) && (
-            <Text style={{ color: colors.statusDanger }}>
-              {changed
-                ? tr("The board changed. Reopen the picker.")
-                : tr("Remove unavailable chats or reconnect.")}
-            </Text>
-          )}
-          {!!error && (
-            <Text style={{ color: colors.statusDanger }}>
-              {tr(error || "")}
-            </Text>
-          )}
-          <TextInput
-            value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setLimit(30);
-            }}
-            placeholder={tr("Search name, model, folder or session ID")}
-            placeholderTextColor={colors.foregroundMuted}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 5,
-              padding: 8,
-              backgroundColor: colors.surface2,
-              color: colors.foreground,
-            }}
-          />
-          <ScrollView style={{ flex: 1, minHeight: 92 }}>
-            {agents.slice(0, limit).map((agent) => (
-              <AgentChoice
-                key={agent.key}
-                agent={agent}
+                <Text style={{ color: colors.foregroundMuted }}>
+                  {remaining} {tr("slots left")}
+                </Text>
+                <Button
+                  theme={theme}
+                  label={`${tr("Add chats")} (${pending.length})`}
+                  variant="primary"
+                  disabled={
+                    saving ||
+                    disabled ||
+                    !pending.length ||
+                    missing ||
+                    changed ||
+                    remaining < 0
+                  }
+                  action={async () => {
+                    setSaving(true);
+                    try {
+                      await addMany(
+                        pending.map((x) => x.panel),
+                        byHost,
+                      );
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                />
+              </>
+            )}
+            <Button
+              theme={theme}
+              label={tr("Cancel")}
+              disabled={saving}
+              action={close}
+            />
+          </View>
+        )}
+        {multi && !!pending.length && (
+          <ScrollView horizontal style={{ flexGrow: 0, minHeight: 38 }}>
+            {pending.map(({ label, panel }) => (
+              <Button
                 theme={theme}
-                duplicate={duplicates.has(agent.key)}
-                selected={added.has(panelKey(toPanel(agent)))}
-                checked={multi && checkedKeys.has(panelKey(toPanel(agent)))}
-                disabled={
-                  disabled ||
-                  saving ||
-                  (multi &&
-                    remaining <= 0 &&
-                    !checkedKeys.has(panelKey(toPanel(agent))))
-                }
-                choose={(title) => {
-                  const panel = toPanel(agent);
-                  if (!multi) return choose(panel);
-                  const key = panelKey(panel);
-                  setPending((prev) =>
-                    prev.some((x) => panelKey(x.panel) === key)
-                      ? prev.filter((x) => panelKey(x.panel) !== key)
-                      : prev.length + existing.length >= MAX_PANELS
-                        ? prev
-                        : [
-                            ...prev,
-                            { panel, label: selected?.label + " · " + title },
-                          ],
-                  );
-                }}
+                key={panelKey(panel)}
+                label={"× " + label}
+                disabled={saving}
+                danger={!available.has(panelKey(panel))}
+                action={() => remove(panelKey(panel))}
               />
             ))}
-            {agents.length > limit && (
-              <Button
-                label={tr("Show more")}
-                theme={theme}
-                action={() => setLimit(limit + 30)}
-              />
-            )}
-            {!agents.length && (
-              <Text
-                style={{ color: theme.colors.foregroundMuted, padding: 12 }}
-              >
-                {selected
-                  ? tr("No matching sessions.")
-                  : tr("Select an online host.")}
-              </Text>
-            )}
           </ScrollView>
-        </View>
-      </Modal.Content>
-    </Modal>
+        )}
+        {multi && (changed || missing) && (
+          <Text style={{ color: colors.statusDanger }}>
+            {changed
+              ? tr("The board changed. Reopen the picker.")
+              : tr("Remove unavailable chats or reconnect.")}
+          </Text>
+        )}
+        {!!error && (
+          <Text style={{ color: colors.statusDanger }}>{tr(error || "")}</Text>
+        )}
+        <TextInput
+          value={query}
+          onChangeText={(text) => {
+            setQuery(text);
+            setLimit(30);
+          }}
+          placeholder={tr("Search name, model, folder or session ID")}
+          placeholderTextColor={colors.foregroundMuted}
+          style={{
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 5,
+            padding: 8,
+            backgroundColor: colors.surface2,
+            color: colors.foreground,
+          }}
+        />
+        <ScrollView style={{ flex: 1, minHeight: 92 }}>
+          {agents.slice(0, limit).map((agent) => (
+            <AgentChoice
+              key={agent.key}
+              agent={agent}
+              theme={theme}
+              duplicate={duplicates.has(agent.key)}
+              selected={added.has(panelKey(toPanel(agent)))}
+              checked={multi && checkedKeys.has(panelKey(toPanel(agent)))}
+              disabled={
+                disabled ||
+                saving ||
+                (multi &&
+                  remaining <= 0 &&
+                  !checkedKeys.has(panelKey(toPanel(agent))))
+              }
+              choose={(title) => {
+                const panel = toPanel(agent);
+                if (!multi) return choose(panel);
+                const key = panelKey(panel);
+                setPending((prev) =>
+                  prev.some((x) => panelKey(x.panel) === key)
+                    ? prev.filter((x) => panelKey(x.panel) !== key)
+                    : prev.length + existing.length >= MAX_PANELS
+                      ? prev
+                      : [
+                          ...prev,
+                          { panel, label: selected?.label + " · " + title },
+                        ],
+                );
+              }}
+            />
+          ))}
+          {agents.length > limit && (
+            <Button
+              label={tr("Show more")}
+              theme={theme}
+              action={() => setLimit(limit + 30)}
+            />
+          )}
+          {!agents.length && (
+            <Text style={{ color: theme.colors.foregroundMuted, padding: 12 }}>
+              {selected
+                ? tr("No matching sessions.")
+                : tr("Select an online host.")}
+            </Text>
+          )}
+        </ScrollView>
+      </View>
+    </BoardModal>
   );
 }

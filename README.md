@@ -128,6 +128,12 @@ The plugin has one client entry. Paseo supplies the React UI, agent connections,
 
 Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser`. This suite drives the real board components in Chromium with two simulated host connections. It covers image paste, mode switches during an in-flight send, target/receipt verification, saved layout reload, named board creation/switching/renaming/deletion, v1-to-v2 settings migration, multi-host usage modal/badge updates with email scrubbing, light/dark themes, disconnect/reconnect, keyboard composition, draft retention, invalid settings recovery, and zero extra transcript renders during typing or usage refreshes.
 
+### Bundled Paseo web app
+
+With the Paseo CLI on your path and a compatible Chromium installed, run `npm run test:app` from this checkout on Linux or macOS. It starts two isolated daemons on loopback and opens the bundled web app in a fresh browser. It accepts the prompt for this plugin only in that temporary profile.
+
+The test adds six sample conversations with matching IDs across hosts, runs a three-step handoff, checks the print document and image delivery, restarts one test host, and switches languages inside a narrow settings sheet. It uses the real Paseo chat component and scripted replies. Browser lifecycle emulation does not exercise physical sleep or a native phone keyboard.
+
 ### Two-host integration and six-stream benchmark
 
 On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. GitHub Actions runs them separately with 0.20.3 and 0.21.1. To exercise both versions locally use `npm run test:hosts -- --matrix`.

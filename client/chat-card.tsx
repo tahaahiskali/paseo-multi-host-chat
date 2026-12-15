@@ -1,4 +1,4 @@
-import { useCopy } from "./locales/language";
+import { BoardModal, useCopy } from "./locales/language";
 import { LastActivity } from "./command-center";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
@@ -7,7 +7,7 @@ import {
   useAgent,
   type AgentRef,
 } from "@getpaseo/plugin/client";
-import { AgentChat, Modal, ProviderIcon } from "@getpaseo/plugin/client/ui";
+import { AgentChat, ProviderIcon } from "@getpaseo/plugin/client/ui";
 import { DEFAULT_FONT_SCALE, MAX_BOARD_NAME, type Board } from "./layout";
 import {
   agentStatusColor,
@@ -313,73 +313,65 @@ export function NewBoardModal({
   const [duplicate, setDuplicate] = useState(false);
   const colors = surfaceColors(theme);
   return (
-    <Modal
-      title={tr("New board")}
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <Modal.Content scrollable={false}>
-        <View style={{ gap: 10 }}>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            onSubmitEditing={() => {
-              if (!disabled && name.trim()) onCreate(name, duplicate);
-            }}
-            maxLength={MAX_BOARD_NAME}
-            placeholder={tr("Board name (e.g. Lab + Edge)")}
-            placeholderTextColor={colors.foregroundMuted}
-            accessibilityLabel={tr("New board name")}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 5,
-              padding: 8,
-              backgroundColor: colors.surface2,
-              color: colors.foreground,
-            }}
+    <BoardModal title={tr("New board")} close={close} fit>
+      <View style={{ gap: 10 }}>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          onSubmitEditing={() => {
+            if (!disabled && name.trim()) onCreate(name, duplicate);
+          }}
+          maxLength={MAX_BOARD_NAME}
+          placeholder={tr("Board name (e.g. Lab + Edge)")}
+          placeholderTextColor={colors.foregroundMuted}
+          accessibilityLabel={tr("New board name")}
+          style={{
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 5,
+            padding: 8,
+            backgroundColor: colors.surface2,
+            color: colors.foreground,
+          }}
+        />
+        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+          <Button
+            label={tr("Start empty")}
+            theme={theme}
+            selected={!duplicate}
+            disabled={disabled}
+            action={() => setDuplicate(false)}
           />
-          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-            <Button
-              label={tr("Start empty")}
-              theme={theme}
-              selected={!duplicate}
-              disabled={disabled}
-              action={() => setDuplicate(false)}
-            />
-            <Button
-              label={`${tr("Duplicate")} "${currentName}"`}
-              theme={theme}
-              selected={duplicate}
-              disabled={disabled}
-              action={() => setDuplicate(true)}
-            />
-          </View>
-          {!!error && (
-            <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
-              {tr(error || "")}
-            </Text>
-          )}
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "flex-end",
-              gap: 6,
-            }}
-          >
-            <Button label={tr("Cancel")} theme={theme} action={close} />
-            <Button
-              label={tr("Create board")}
-              theme={theme}
-              selected
-              disabled={disabled || !name.trim()}
-              action={() => onCreate(name, duplicate)}
-            />
-          </View>
+          <Button
+            label={`${tr("Duplicate")} "${currentName}"`}
+            theme={theme}
+            selected={duplicate}
+            disabled={disabled}
+            action={() => setDuplicate(true)}
+          />
         </View>
-      </Modal.Content>
-    </Modal>
+        {!!error && (
+          <Text style={{ color: colors.statusDanger, fontSize: 11 }}>
+            {tr(error || "")}
+          </Text>
+        )}
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "flex-end",
+            gap: 6,
+          }}
+        >
+          <Button label={tr("Cancel")} theme={theme} action={close} />
+          <Button
+            label={tr("Create board")}
+            theme={theme}
+            selected
+            disabled={disabled || !name.trim()}
+            action={() => onCreate(name, duplicate)}
+          />
+        </View>
+      </View>
+    </BoardModal>
   );
 }

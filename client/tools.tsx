@@ -1,11 +1,11 @@
-import { LanguagePicker, useCopy } from "./locales/language";
+import { BoardModal, LanguagePicker, useCopy } from "./locales/language";
 import { Preferences } from "./preferences";
 import { Recovery } from "./recovery";
 import { Profiles, type Profile } from "./command-center";
 import type { Journal } from "./journal";
 import { useState, useSyncExternalStore } from "react";
 import { View, Text, TextInput, Platform } from "react-native";
-import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import {
   useAgent,
   type AgentRef,
@@ -99,289 +99,285 @@ export function BoardTools({
     }
   }
   return (
-    <Modal
+    <BoardModal
       title={tool === "Drafts" ? tr("Draft manager") : tr("Board settings")}
-      open
-      onOpenChange={(v) => {
-        if (!v && !busy) close();
-      }}
+      close={close}
+      busy={busy}
     >
-      <Modal.Content scrollable={false} style={{ flex: 1 }}>
-        <ScrollView style={{ flex: 1, minHeight: 180 }}>
-          <View style={{ gap: 12, padding: 10 }}>
-            {tool === "Drafts" ? (
-              <>
-                {!drafts.length && (
-                  <Text style={text}>
-                    {tr("No compact drafts on this device.")}
-                  </Text>
-                )}
-                {drafts.map(({ key, draft, panel }) => {
-                  const boards = workspace.boards.filter((b) =>
-                    b.panels?.some((p) => panelKey(p) === key),
-                  );
-                  const host = hosts.find((h) => h.serverId === panel.hostId);
-                  const ref = refs.get(key);
-                  const count =
-                    draft.images.length + (draft.attachments?.length ?? 0);
-                  return (
-                    <View
-                      key={key}
-                      style={{
-                        gap: 5,
-                        padding: 10,
-                        borderRadius: 8,
-                        backgroundColor: colors.surface1,
-                      }}
-                    >
-                      <View style={row}>
-                        {ref ? (
-                          <DraftName agent={ref} theme={theme} />
-                        ) : (
-                          <Text style={text}>{panel.agentId}</Text>
-                        )}
-                        <Text style={text}>
-                          {host?.label ?? panel.hostId} ·{" "}
-                          {boards.map((b) => b.name).join(", ") || tr("Hidden")}
-                        </Text>
-                      </View>
-                      <Text selectable style={text}>
-                        {draft.text}
-                      </Text>
-                      {!!count && (
-                        <Text style={text}>
-                          {tr("Attachments ·")} {count}
-                        </Text>
-                      )}
-                      {!!draft.error && (
-                        <Text style={{ color: colors.statusDanger }}>
-                          {tr(draft.error || "")}
-                        </Text>
-                      )}
-                      <View style={row}>
-                        <Button
-                          theme={theme}
-                          label={tr("Open draft")}
-                          disabled={busy || !!draft.busy}
-                          action={async () => {
-                            if (await restore(panel)) close();
-                            else
-                              setIssue(
-                                "Make space on a board or reconnect the host and retry.",
-                              );
-                          }}
-                        />
-                        <Button
-                          theme={theme}
-                          danger
-                          label={
-                            confirm === key
-                              ? tr("Confirm discard")
-                              : tr("Discard")
-                          }
-                          disabled={!!draft.busy || busy}
-                          action={() => {
-                            if (confirm === key) {
-                              store.discard(key);
-                              setConfirm("");
-                            } else setConfirm(key);
-                          }}
-                        />
-                      </View>
-                    </View>
-                  );
-                })}
-              </>
-            ) : (
-              <>
-                <LanguagePicker theme={theme} />
-                <View style={row}>
-                  <Button
-                    theme={theme}
-                    label={tr("Auto-hide toolbar")}
-                    selected={workspace.hideToolbar}
-                    disabled={busy}
-                    action={() =>
-                      saveChange({
-                        ...workspace,
-                        hideToolbar: !workspace.hideToolbar,
-                      })
-                    }
-                  />
-                  <Button
-                    theme={theme}
-                    label={tr("Minimal view")}
-                    disabled={busy}
-                    selected={workspace.minimal}
-                    action={() =>
-                      saveChange({ ...workspace, minimal: !workspace.minimal })
-                    }
-                  />
-                  <Button
-                    theme={theme}
-                    label={tr("Auto-hide compact input")}
-                    selected={workspace.autoHide}
-                    disabled={busy}
-                    action={() =>
-                      saveChange({
-                        ...workspace,
-                        autoHide: !workspace.autoHide,
-                      })
-                    }
-                  />
-                </View>
-                {Platform.OS === "web" && (
-                  <Recovery journal={journal} theme={theme} />
-                )}
-                <Preferences
-                  workspace={workspace}
-                  theme={theme}
-                  busy={busy}
-                  save={saveChange}
-                />
-                <Profiles apply={applyProfile} theme={theme} busy={busy} />
+      <ScrollView style={{ flex: 1, minHeight: 180 }}>
+        <View style={{ gap: 12, padding: 10 }}>
+          {tool === "Drafts" ? (
+            <>
+              {!drafts.length && (
                 <Text style={text}>
-                  {tr(
-                    "Grid templates · keep current chats and choose any empty slots",
-                  )}
+                  {tr("No compact drafts on this device.")}
                 </Text>
-                <View style={row}>
-                  {[2, 3, 4, 6, 8].map((n) => (
-                    <Button
-                      key={n}
-                      theme={theme}
-                      label={n + tr(" chats")}
-                      disabled={
-                        busy ||
-                        (workspace.boards.find(
-                          (b) => b.id === workspace.activeBoardId,
-                        )?.panels?.length ?? 0) > n
-                      }
-                      action={() => onTemplate(n)}
-                    />
-                  ))}
-                </View>
-                <Text style={text}>
-                  {tr(
-                    "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.",
-                  )}
-                </Text>
-                <Text style={text}>
-                  {tr(
-                    "Layout files contain board names, host and session identifiers, sizes and preferences. Import replaces this device’s layouts. Local recovery is separate from layout transfer.",
-                  )}
-                </Text>
-                <View style={row}>
-                  <Button
-                    theme={theme}
-                    label={tr("Export layout")}
-                    action={() => {
-                      if (Platform.OS !== "web") {
-                        setShowExport(true);
-                        return;
-                      }
-                      const url = URL.createObjectURL(
-                        new Blob([exportLayout(workspace)], {
-                          type: "application/json",
-                        }),
-                      );
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = "chat-boards.json";
-                      link.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+              )}
+              {drafts.map(({ key, draft, panel }) => {
+                const boards = workspace.boards.filter((b) =>
+                  b.panels?.some((p) => panelKey(p) === key),
+                );
+                const host = hosts.find((h) => h.serverId === panel.hostId);
+                const ref = refs.get(key);
+                const count =
+                  draft.images.length + (draft.attachments?.length ?? 0);
+                return (
+                  <View
+                    key={key}
+                    style={{
+                      gap: 5,
+                      padding: 10,
+                      borderRadius: 8,
+                      backgroundColor: colors.surface1,
                     }}
-                  />
-                  {Platform.OS === "web" && (
-                    <label
-                      style={{
-                        fontSize: 13,
-                        color: colors.foreground,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {tr("Choose layout file")}
-                      <input
-                        style={{ display: "none" }}
-                        type="file"
-                        accept=".json,application/json"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          setIncoming(null);
-                          try {
-                            if (file.size > 524288) throw Error();
-                            const s = await file.text();
-                            setRaw(s);
-                            validate(s);
-                          } catch {
+                  >
+                    <View style={row}>
+                      {ref ? (
+                        <DraftName agent={ref} theme={theme} />
+                      ) : (
+                        <Text style={text}>{panel.agentId}</Text>
+                      )}
+                      <Text style={text}>
+                        {host?.label ?? panel.hostId} ·{" "}
+                        {boards.map((b) => b.name).join(", ") || tr("Hidden")}
+                      </Text>
+                    </View>
+                    <Text selectable style={text}>
+                      {draft.text}
+                    </Text>
+                    {!!count && (
+                      <Text style={text}>
+                        {tr("Attachments ·")} {count}
+                      </Text>
+                    )}
+                    {!!draft.error && (
+                      <Text style={{ color: colors.statusDanger }}>
+                        {tr(draft.error || "")}
+                      </Text>
+                    )}
+                    <View style={row}>
+                      <Button
+                        theme={theme}
+                        label={tr("Open draft")}
+                        disabled={busy || !!draft.busy}
+                        action={async () => {
+                          if (await restore(panel)) close();
+                          else
                             setIssue(
-                              "Cannot load the layout file. Maximum size is 512 KiB.",
+                              "Make space on a board or reconnect the host and retry.",
                             );
-                          }
                         }}
                       />
-                    </label>
-                  )}
-                </View>
-                {showExport && (
-                  <Text selectable style={text}>
-                    {exportLayout(workspace)}
-                  </Text>
+                      <Button
+                        theme={theme}
+                        danger
+                        label={
+                          confirm === key
+                            ? tr("Confirm discard")
+                            : tr("Discard")
+                        }
+                        disabled={!!draft.busy || busy}
+                        action={() => {
+                          if (confirm === key) {
+                            store.discard(key);
+                            setConfirm("");
+                          } else setConfirm(key);
+                        }}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              <LanguagePicker theme={theme} />
+              <View style={row}>
+                <Button
+                  theme={theme}
+                  label={tr("Auto-hide toolbar")}
+                  selected={workspace.hideToolbar}
+                  disabled={busy}
+                  action={() =>
+                    saveChange({
+                      ...workspace,
+                      hideToolbar: !workspace.hideToolbar,
+                    })
+                  }
+                />
+                <Button
+                  theme={theme}
+                  label={tr("Minimal view")}
+                  disabled={busy}
+                  selected={workspace.minimal}
+                  action={() =>
+                    saveChange({ ...workspace, minimal: !workspace.minimal })
+                  }
+                />
+                <Button
+                  theme={theme}
+                  label={tr("Auto-hide compact input")}
+                  selected={workspace.autoHide}
+                  disabled={busy}
+                  action={() =>
+                    saveChange({
+                      ...workspace,
+                      autoHide: !workspace.autoHide,
+                    })
+                  }
+                />
+              </View>
+              {Platform.OS === "web" && (
+                <Recovery journal={journal} theme={theme} />
+              )}
+              <Preferences
+                workspace={workspace}
+                theme={theme}
+                busy={busy}
+                save={saveChange}
+              />
+              <Profiles apply={applyProfile} theme={theme} busy={busy} />
+              <Text style={text}>
+                {tr(
+                  "Grid templates · keep current chats and choose any empty slots",
                 )}
-                <TextInput
-                  multiline
-                  accessibilityLabel={tr("Layout JSON")}
-                  placeholder={tr("Paste a layout here")}
-                  placeholderTextColor={colors.foregroundMuted}
-                  style={{
-                    ...text,
-                    padding: 8,
-                    height: 70,
-                    borderColor: colors.border,
-                    borderWidth: 1,
-                  }}
-                  value={raw}
-                  onChangeText={(value) => {
-                    setRaw(value);
-                    setIncoming(null);
-                    setIssue("");
+              </Text>
+              <View style={row}>
+                {[2, 3, 4, 6, 8].map((n) => (
+                  <Button
+                    key={n}
+                    theme={theme}
+                    label={n + tr(" chats")}
+                    disabled={
+                      busy ||
+                      (workspace.boards.find(
+                        (b) => b.id === workspace.activeBoardId,
+                      )?.panels?.length ?? 0) > n
+                    }
+                    action={() => onTemplate(n)}
+                  />
+                ))}
+              </View>
+              <Text style={text}>
+                {tr(
+                  "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.",
+                )}
+              </Text>
+              <Text style={text}>
+                {tr(
+                  "Layout files contain board names, host and session identifiers, sizes and preferences. Import replaces this device’s layouts. Local recovery is separate from layout transfer.",
+                )}
+              </Text>
+              <View style={row}>
+                <Button
+                  theme={theme}
+                  label={tr("Export layout")}
+                  action={() => {
+                    if (Platform.OS !== "web") {
+                      setShowExport(true);
+                      return;
+                    }
+                    const url = URL.createObjectURL(
+                      new Blob([exportLayout(workspace)], {
+                        type: "application/json",
+                      }),
+                    );
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = "chat-boards.json";
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
                   }}
                 />
-                {incoming ? (
-                  <>
-                    <Text style={text}>
-                      {incoming.boards.map((b) => b.name).join(", ")} ·{" "}
-                      {incoming.boards.length} {tr("boards")}
-                    </Text>
-                    <Button
-                      label={tr("Replace layouts")}
-                      theme={theme}
-                      danger
-                      disabled={busy}
-                      action={() => saveChange(incoming)}
+                {Platform.OS === "web" && (
+                  <label
+                    style={{
+                      fontSize: 13,
+                      color: colors.foreground,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {tr("Choose layout file")}
+                    <input
+                      style={{ display: "none" }}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        setIncoming(null);
+                        try {
+                          if (file.size > 524288) throw Error();
+                          const s = await file.text();
+                          setRaw(s);
+                          validate(s);
+                        } catch {
+                          setIssue(
+                            "Cannot load the layout file. Maximum size is 512 KiB.",
+                          );
+                        }
+                      }}
                     />
-                  </>
-                ) : (
-                  <Button
-                    theme={theme}
-                    label={tr("Preview import")}
-                    action={() => validate(raw)}
-                    disabled={!raw.trim()}
-                  />
+                  </label>
                 )}
-              </>
-            )}
-            {!!issue && (
-              <Text style={{ color: colors.statusDanger }}>
-                {tr(issue || "")}
-              </Text>
-            )}
-            <Button theme={theme} label={tr("Close")} action={close} />
-          </View>
-        </ScrollView>
-      </Modal.Content>
-    </Modal>
+              </View>
+              {showExport && (
+                <Text selectable style={text}>
+                  {exportLayout(workspace)}
+                </Text>
+              )}
+              <TextInput
+                multiline
+                accessibilityLabel={tr("Layout JSON")}
+                placeholder={tr("Paste a layout here")}
+                placeholderTextColor={colors.foregroundMuted}
+                style={{
+                  ...text,
+                  padding: 8,
+                  height: 70,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                }}
+                value={raw}
+                onChangeText={(value) => {
+                  setRaw(value);
+                  setIncoming(null);
+                  setIssue("");
+                }}
+              />
+              {incoming ? (
+                <>
+                  <Text style={text}>
+                    {incoming.boards.map((b) => b.name).join(", ")} ·{" "}
+                    {incoming.boards.length} {tr("boards")}
+                  </Text>
+                  <Button
+                    label={tr("Replace layouts")}
+                    theme={theme}
+                    danger
+                    disabled={busy}
+                    action={() => saveChange(incoming)}
+                  />
+                </>
+              ) : (
+                <Button
+                  theme={theme}
+                  label={tr("Preview import")}
+                  action={() => validate(raw)}
+                  disabled={!raw.trim()}
+                />
+              )}
+            </>
+          )}
+          {!!issue && (
+            <Text style={{ color: colors.statusDanger }}>
+              {tr(issue || "")}
+            </Text>
+          )}
+          <Button theme={theme} label={tr("Close")} action={close} />
+        </View>
+      </ScrollView>
+    </BoardModal>
   );
 }
