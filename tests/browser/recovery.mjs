@@ -162,7 +162,7 @@ await withBoardPage(async (page, url) => {
   await click("Board settings");
   await click("Erase local recovery");
   await click("Confirm erase");
-  await page.waitForTimeout(300);
+  await button("Enable local recovery").waitFor();
   await click("Auto-hide toolbar");
   await page.mouse.move(900, 800);
   await click("Show toolbar");

@@ -16,7 +16,7 @@ In Visual mode, numbers show the execution order and arrows show which replies w
 
 ## Setup
 
-Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. The plugin adds four themes to the theme picker.
+Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. On a phone, use Previous and Next to move between chats and pull the sheet handle up to see more controls. The plugin adds four themes to the theme picker.
 
 ## Data and limits
 

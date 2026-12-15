@@ -41,6 +41,11 @@ await withBoardPage(async (page, url) => {
   await search.fill("Session 0");
   await click("Select Session 0");
   await search.clear();
+  // A reconnected daemon can expose a readable conversation as closed.
+  // It must remain selectable just as it is in the single-chat picker.
+  await page.evaluate(() =>
+    window.fixture.setAgentStatus("lab", "chat-1", "closed"),
+  );
   await click("Select Session 1");
   await click("Select Session 2");
   const add = button("Add chats (6)");

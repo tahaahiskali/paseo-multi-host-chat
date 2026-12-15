@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check": "npm run typecheck && npm test",
-    "test:browser": "node tests/browser/check.mjs && node tests/browser/recovery.mjs && node tests/browser/workflows.mjs && node tests/browser/onboarding.mjs && node tests/browser/languages.mjs && node tests/browser/pipeline-order.mjs && node tests/browser/pipeline.mjs",
+    "test:browser": "node tests/browser/check.mjs && node tests/browser/recovery.mjs && node tests/browser/recovery-busy.mjs && node tests/browser/workflows.mjs && node tests/browser/onboarding.mjs && node tests/browser/languages.mjs && node tests/browser/pipeline-order.mjs && node tests/browser/pipeline.mjs",
     "test:hosts": "node tests/host/versions.mjs",
     "bench:soak": "node tests/bench/soak.mjs",
     "bench:streams": "node --experimental-strip-types tests/bench/streams.mjs",

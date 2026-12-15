@@ -4,7 +4,7 @@ import { Metrics } from "./metrics";
 import type { Panel } from "./layout";
 import type { UsageStore } from "./usage";
 import { useState, useEffect } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Platform, Text, TextInput, View } from "react-native";
 import {
   getPaseoClient,
   useAgent,
@@ -377,7 +377,8 @@ export function CommandCenter({
               style={{ color: c.foregroundMuted, fontSize: 12 }}
             >
               {tr(list[idx]?.label ?? "No matching commands")}{" "}
-              {tr("· ↑ ↓ select · Enter run · Esc close")}
+              {Platform.OS === "web" &&
+                tr("· ↑ ↓ select · Enter run · Esc close")}
             </Text>
             {list.map((a, i) => (
               <Button
@@ -388,11 +389,13 @@ export function CommandCenter({
                 action={() => run(a)}
               />
             ))}
-            <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-              {tr(
-                "Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 · Boards",
-              )}
-            </Text>
+            {Platform.OS === "web" && (
+              <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+                {tr(
+                  "Ctrl/⌘ Shift K · Commands Alt 1–9, 0 · Chats Alt Shift 1–8 · Boards",
+                )}
+              </Text>
+            )}
           </>
         )}
       </View>

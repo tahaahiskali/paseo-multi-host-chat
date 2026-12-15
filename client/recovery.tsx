@@ -1,5 +1,5 @@
 import { useCopy } from "./locales/language";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
 import type { Journal } from "./journal";
@@ -12,6 +12,11 @@ export function Recovery({
   theme: Theme;
 }) {
   const tr = useCopy();
+  const working = useSyncExternalStore(
+    journal.subscribe,
+    journal.isWorking,
+    journal.isWorking,
+  );
   const [password, set] = useState("");
   const [confirm, ask] = useState(false);
   const c = surfaceColors(theme);
@@ -64,7 +69,7 @@ export function Recovery({
           <Button
             theme={theme}
             label={unlock ? tr("Unlock") : tr("Enable local recovery")}
-            disabled={journal.working || password.length < (unlock ? 1 : 10)}
+            disabled={working || password.length < (unlock ? 1 : 10)}
             action={() => {
               void journal.write(unlock ? "unlock" : "enable", password);
               set("");
@@ -83,7 +88,7 @@ export function Recovery({
         <Button
           theme={theme}
           label={tr("Use memory only")}
-          disabled={journal.working}
+          disabled={working}
           action={() => journal.skip()}
         />
       )}
@@ -91,9 +96,10 @@ export function Recovery({
         <Button
           theme={theme}
           label={confirm ? tr("Confirm erase") : tr("Erase local recovery")}
-          disabled={journal.working}
+          disabled={working}
           danger
           action={() => {
+            if (journal.isWorking()) return;
             if (confirm) {
               void journal.write("erase");
               ask(false);

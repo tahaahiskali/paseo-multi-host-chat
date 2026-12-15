@@ -214,18 +214,20 @@ export function BoardTools({
                     saveChange({ ...workspace, minimal: !workspace.minimal })
                   }
                 />
-                <Button
-                  theme={theme}
-                  label={tr("Auto-hide compact input")}
-                  selected={workspace.autoHide}
-                  disabled={busy}
-                  action={() =>
-                    saveChange({
-                      ...workspace,
-                      autoHide: !workspace.autoHide,
-                    })
-                  }
-                />
+                {Platform.OS === "web" && (
+                  <Button
+                    theme={theme}
+                    label={tr("Auto-hide compact input")}
+                    selected={workspace.autoHide}
+                    disabled={busy}
+                    action={() =>
+                      saveChange({
+                        ...workspace,
+                        autoHide: !workspace.autoHide,
+                      })
+                    }
+                  />
+                )}
               </View>
               {Platform.OS === "web" && (
                 <Recovery journal={journal} theme={theme} />
@@ -258,11 +260,13 @@ export function BoardTools({
                   />
                 ))}
               </View>
-              <Text style={text}>
-                {tr(
-                  "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.",
-                )}
-              </Text>
+              {Platform.OS === "web" && (
+                <Text style={text}>
+                  {tr(
+                    "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.",
+                  )}
+                </Text>
+              )}
               <Text style={text}>
                 {tr(
                   "Layout files contain board names, host and session identifiers, sizes and preferences. Import replaces this device’s layouts. Local recovery is separate from layout transfer.",

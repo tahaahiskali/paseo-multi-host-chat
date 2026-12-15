@@ -16,7 +16,7 @@ The catalog installs the reviewed commit, which can trail a Git release. For a s
 
 ![A six-chat board, Spotlight and a reply comparison](assets/preview.gif)
 
-[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.1/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.2/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
 
 The preview uses the board components with simulated conversations and sample provider data.
 
@@ -25,6 +25,8 @@ The preview uses the board components with simulated conversations and sample pr
 In **Board settings → Language**, follow Paseo or choose English, Türkçe or 简体中文 on this device. The language controls board labels and prompts in the interface. It leaves your messages, drafts, provider replies and outgoing instructions untouched. See the [Turkish](OVERVIEW.tr.md) and [Simplified Chinese](OVERVIEW.zh-CN.md) guides.
 
 ## Start in a minute
+
+Open **Multi-Host Chat** in the sidebar. If Paseo shows **Blocked on this device**, review the source under **Settings → Plugins → Multi-Host Chat** and select **Allow on this device** only if you trust it. This permission belongs to the viewing device.
 
 Select **Try demo** on an empty board to explore six fictional conversations. Switch layouts, expand a sample or compare two replies. The demo never sends messages or writes to the board.
 
@@ -52,6 +54,12 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existin
 - **Attention** filters by Paseo’s attention and error flags. Board counts include sessions requiring attention. The running timer uses the host’s reported start time when available. Offline cards show the last observed connection time during this visit.
 - **Settings** contains templates for 2, 3, 4, 6 and 8 conversations, minimal view, auto-hide and layout transfer. Templates keep existing chats and prompt for remaining slots. Export saves board names, session and host identifiers, sizes and preferences to JSON. Preview the import before replacing this device’s layouts. Only the same host and session identifiers can reconnect.
 - In desktop browsers, **Alt+1…9** and **Alt+0** select chats, and **Alt+Shift+1…8** switches boards.
+
+### On a phone
+
+Use **Previous** and **Next** to switch between conversations. Each card uses Paseo’s native composer. Expand a bottom sheet by dragging its handle up to see more recipients or settings. Compact input and its draft manager are available on desktop and web.
+
+<img src="assets/mobile-en.png" width="285" alt="Paseo native composer on an Android emulator with sample conversations">
 
 ## Working with several agents
 
@@ -108,7 +116,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.1
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.2
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.

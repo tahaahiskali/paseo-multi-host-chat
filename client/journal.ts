@@ -86,7 +86,8 @@ export class Journal {
   private keys?: Keys;
   private sealed?: Sealed;
   private changed = false;
-  working = false;
+  private working = false;
+  isWorking = () => this.working;
   skipped = false;
   get locked() {
     return !!this.sealed && !this.skipped;
@@ -111,9 +112,14 @@ export class Journal {
     };
   };
   snapshot = () => this.state;
+  // Busy-only updates leave the session snapshot unchanged. Only controls
+  // observing the write state need to render during a background save.
+  private notify() {
+    this.listeners.forEach((fn) => fn());
+  }
   private patch(change: Partial<Session>, persist = true) {
     this.state = { ...this.state, ...change };
-    this.listeners.forEach((fn) => fn());
+    this.notify();
     if (persist) this.schedule();
   }
   start = () => {
@@ -222,6 +228,7 @@ export class Journal {
     this.working = true;
     this.changed = false;
     if (action !== "save") this.patch({}, false);
+    else this.notify();
     this.chain = this.chain
       .then(async () => {
         if (action === "unlock") {
@@ -282,6 +289,7 @@ export class Journal {
       .finally(() => {
         this.working = false;
         if (action !== "save" || this.issue) this.patch({}, false);
+        else this.notify();
         if (this.changed) {
           if (this.live) this.schedule();
           else if (this.enabled && !this.issue) void this.write("save");
