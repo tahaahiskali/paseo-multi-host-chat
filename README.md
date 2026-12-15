@@ -139,3 +139,9 @@ The sidebar entry opens `client/board.tsx`, and `index.client.tsx` registers the
 The development overrides pin patched dependency families used by the tooling. The running Paseo application supplies its own library versions.
 
 [GitHub Actions](.github/workflows/check.yml) runs the checks on Ubuntu for pushes and pull requests.
+
+### Upgrade rehearsal
+
+From a candidate checkout, run `node tests/browser/upgrade.mjs <trusted-v0.9.0-source>` with development dependencies installed in both directories. The test loads the old and new browser bundles on one isolated origin and checks six sample sessions, encrypted draft recovery and reconnection without sending a message.
+
+Before promoting a candidate, verify sleep and wake in the desktop client, attachment handling, print preview and the native composer on a physical phone. A narrow Chromium viewport only tests the web layout.
