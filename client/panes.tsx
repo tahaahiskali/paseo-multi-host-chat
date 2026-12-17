@@ -115,7 +115,7 @@ function Split({
               style={{
                 flex: "0 0 6px",
                 background: "transparent",
-                touchAction: "none",
+                touchAction: editable ? "none" : "auto",
                 cursor: editable
                   ? vertical
                     ? "row-resize"

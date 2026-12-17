@@ -71,6 +71,7 @@ export function CardFrame({
   const isDragging = canReorder && draggingKey === key;
   const highlighted =
     isSelected || (canReorder && dragOverKey === key && !isDragging);
+  const edgeColor = highlighted || selected ? colors.accent : colors.border;
   function select() {
     if (!canReorder) return;
     if (!selectedMoveKey) setSelectedMoveKey(key);
@@ -117,7 +118,9 @@ export function CardFrame({
           minHeight: 0,
           position: "relative",
           boxSizing: "border-box",
-          border: `1px solid ${highlighted || selected ? colors.accent : colors.border}`,
+          borderTop: `1px solid ${edgeColor}`,
+          borderRight: `1px solid ${edgeColor}`,
+          borderBottom: `1px solid ${edgeColor}`,
           borderLeft: `3px solid ${hostTint}`,
           boxShadow: selected
             ? `0 0 0 1px ${colors.accent}`
