@@ -929,7 +929,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
           spotlight={editing || focus ? "" : spot}
           minimum={minRowHeight}
           card={card}
-          editable={!busy && !focus && !attention}
+          editable={editing && !busy && !focus && !attention}
           narrow={narrow}
           accent={colors.accent}
           save={(sizes) => void saveBoard({ sizes })}
