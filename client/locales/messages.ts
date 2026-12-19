@@ -353,10 +353,10 @@ export const messages: Record<string, readonly [string, string]> = {
   Now: ["Şimdi", "立即"],
   Offline: ["Çevrimdışı", "离线"],
   Older: ["Daha eski", "较早"],
-  "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. Drag dividers to resize, or focus one and use arrow keys.":
+  "On desktop, use Alt+1–9 or Alt+0 to select a chat. Alt+Shift+1–8 switches boards. In Edit layout, drag a divider or focus it and use the arrow keys. Done locks the sizes.":
     [
-      "Masaüstünde Alt+1–9 veya Alt+0 ile sohbet, Alt+Shift+1–8 ile pano seç. Ayırıcıları sürükle veya odaklayıp ok tuşlarını kullan.",
-      "桌面端用 Alt+1–9 或 Alt+0 选择对话，Alt+Shift+1–8 切换看板。拖动分隔线或聚焦后按方向键调整大小。",
+      "Masaüstünde Alt+1–9 veya Alt+0 ile sohbet, Alt+Shift+1–8 ile pano seç. Düzeni değiştir modunda ayırıcıyı sürükle veya odaklayıp ok tuşlarını kullan. Bitti boyutları kilitler.",
+      "桌面端用 Alt+1–9 或 Alt+0 选择对话，Alt+Shift+1–8 切换看板。在编辑布局中拖动分隔线或聚焦后按方向键调整大小，点击完成锁定尺寸。",
     ],
   "One lead chat and two reviewers": [
     "Bir ana sohbet ve iki inceleme",

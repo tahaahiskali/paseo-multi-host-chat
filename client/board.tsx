@@ -294,6 +294,13 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
     if (!editing || focus) clearDragState();
   }, [editing, focus]);
 
+  function editLayout(enabled: boolean) {
+    setSpot("");
+    setExpanded("");
+    setAttention(false);
+    setEditing(enabled);
+  }
+
   async function handleSwapPanels(fromKey: string, toKey: string) {
     clearDragState();
     if (!fromKey || !toKey || fromKey === toKey) return;
@@ -705,9 +712,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
               setEditing(false);
               break;
             case "edit":
-              setEditing(!editing);
-              setSpot("");
-              setAttention(false);
+              editLayout(!editing);
               break;
             case "create":
               setIssue("");
@@ -785,11 +790,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
             { label: "Board settings", run: () => setTool("Layout") },
             {
               label: "Edit layout",
-              run: () => {
-                setSpot("");
-                setExpanded("");
-                setEditing(true);
-              },
+              run: () => editLayout(true),
             },
             ...(panels.length < MAX_PANELS
               ? [{ label: "Add chat", run: () => setPicker({ kind: "add" }) }]
