@@ -16,7 +16,7 @@ The catalog installs the reviewed commit, which can trail a Git release. For a s
 
 ![A six-chat board, Spotlight and a reply comparison](assets/preview.gif)
 
-[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.2/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v0.10.3/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
 
 The preview uses the board components with simulated conversations and sample provider data.
 
@@ -44,7 +44,7 @@ Open the command palette with **Ctrl/Cmd + Shift + K**. Choose **Global search**
 
 Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. A colored stripe identifies each host. Card headers show elapsed run time or last activity and relay Paseo’s unread and approval flags. **+** creates or copies a board.
 
-- **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. Drag the dividers to resize panels or focus a divider and use arrow keys. **Equal sizes** resets the saved proportions.
+- **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. While editing on desktop or web, drag a divider or focus it and use the arrow keys. **Done** locks the sizes. The host stripe stays visible when a card is selected. **Equal sizes** resets the saved proportions.
 - **By host** puts each machine in a separate column. For a six-chat setup, add three conversations from each of two connected hosts, then choose **Edit layout → By host**. Column dividers and row heights are adjustable. Switch back to Grid to arrange cards freely.
 - **Spotlight** makes a chat the main pane and keeps its neighbors in a scrollable stack. **Expand** uses the whole board. Narrow windows show one chat with Previous and Next controls.
 - **Attention** filters by Paseo’s attention and error flags. Board counts include sessions requiring attention. The running timer uses the host’s reported start time when available. Offline cards show the last observed connection time during this visit.
@@ -112,7 +112,7 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 Requires Paseo 0.20.3 or later on the client and host. Install the release from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.2
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.3
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.

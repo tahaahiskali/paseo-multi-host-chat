@@ -130,6 +130,10 @@ function Split({
               }}
               onPointerDown={(e) => {
                 if (editable) drag(e, i - 1);
+                // A mouse drag starting in the gutter can otherwise drop a
+                // page selection into a neighboring composer. Keep touch scrolling.
+                else if (e.pointerType === "mouse" && e.button === 0)
+                  e.preventDefault();
               }}
               onKeyDown={(e) => {
                 if (!editable) return;

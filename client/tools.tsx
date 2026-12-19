@@ -255,8 +255,8 @@ export function BoardTools({
                 {Platform.OS === "web" && (
                   <Text style={text}>
                     On desktop, use Alt+1–9 or Alt+0 to select a chat.
-                    Alt+Shift+1–8 switches boards. Drag dividers to resize, or
-                    focus one and use arrow keys.
+                    Alt+Shift+1–8 switches boards. In Edit layout, drag a divider or
+                    focus it and use the arrow keys. Done locks the sizes.
                   </Text>
                 )}
                 <Text style={text}>

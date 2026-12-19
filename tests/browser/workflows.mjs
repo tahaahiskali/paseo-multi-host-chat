@@ -16,6 +16,66 @@ await withBoardPage(async (page, url) => {
     await box("Find a board command").fill(name);
     await page.keyboard.press("Enter");
   };
+  // Both entry points must leave Attention before enabling the dividers.
+  await click("Attention");
+  await palette("Edit layout");
+  await click("By host");
+  const column = page
+    .getByRole("separator", { name: "Resize columns" })
+    .first();
+  const row = page.getByRole("separator", { name: "Resize rows" }).first();
+  const dragDivider = async (divider, dx, dy) => {
+    const rect = await divider.boundingBox();
+    assert.ok(rect);
+    const x = rect.x + rect.width / 2,
+      y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  for (const divider of [column, row]) {
+    assert.equal(await divider.getAttribute("tabindex"), "0");
+    assert.equal(
+      await divider.evaluate((el) => getComputedStyle(el).touchAction),
+      "none",
+    );
+  }
+  const activeCard = page.locator('[data-testid="mhc-card"]').first();
+  const before = await activeCard.boundingBox();
+  await dragDivider(column, 64, 0);
+  await dragDivider(row, 0, 42);
+  const after = await activeCard.boundingBox();
+  assert.ok(
+    after.width > before.width + 20 && after.height > before.height + 10,
+  );
+  await click("Done");
+  for (const divider of [column, row]) {
+    assert.equal(await divider.getAttribute("tabindex"), "-1");
+    assert.equal(
+      await divider.evaluate((el) => getComputedStyle(el).touchAction),
+      "auto",
+    );
+  }
+  assert.equal(await page.locator("[data-chat]").count(), 4);
+  const fixed = await activeCard.boundingBox();
+  await dragDivider(column, -55, 0);
+  await dragDivider(row, 0, -35);
+  const still = await activeCard.boundingBox();
+  assert.ok(
+    Math.abs(still.width - fixed.width) < 1 &&
+      Math.abs(still.height - fixed.height) < 1,
+  );
+  assert.deepEqual(
+    await page
+      .locator("[data-compact-input]")
+      .evaluateAll((fields) => fields.map((field) => field.value)),
+    ["", "", "", ""],
+    "Dragging a disabled divider must not drop selected page text into a composer",
+  );
+  await click("Edit layout");
+  await click("Grid");
+  await click("Done");
   await click("Board settings");
   await box("Layout name").fill("Writing");
   await click("Save layout");
