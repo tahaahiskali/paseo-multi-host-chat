@@ -48,6 +48,7 @@ await withBoardPage(async (page, url) => {
   await page.getByRole("textbox", { name: "共享消息" }).fill("Try demo");
   await click("审核消息");
   await page.getByText("Try demo", { exact: true }).waitFor();
+  await page.getByText(/2 位收件人/).waitFor();
   await button("确认发送").waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
   await click("放弃");

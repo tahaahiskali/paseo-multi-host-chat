@@ -682,6 +682,8 @@ export const messages: Record<string, readonly [string, string]> = {
   Sending: ["Gönderiliyor", "发送中"],
   Waiting: ["Bekliyor", "等待中"],
   Complete: ["Tamamlandı", "已完成"],
+  recipient: ["alıcı", "位收件人"],
+  recipients: ["alıcı", "位收件人"],
   "Remove offline recipient": ["Çevrimdışı alıcıyı kaldır", "移除离线收件人"],
   "Queued messages for": ["Sıradaki mesajlar", "排队的消息"],
   "Remove restored attachment": ["Geri alınan eki kaldır", "移除已恢复附件"],

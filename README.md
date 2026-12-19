@@ -16,7 +16,7 @@ The command installs the reviewed catalog commit. This branch previews **v1.2.0-
 
 ![A six-chat board, Spotlight, reply comparison and a visual pipeline](assets/preview.gif)
 
-[Watch the 20-second demo](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/download/v1.2.0-rc.2/board-demo-en.mp4) · [Full board screenshot](assets/board-active-en.png)
+32-second walkthroughs · [English](assets/board-demo-en.mp4) · [Türkçe](assets/board-demo-tr.mp4) · [Full board screenshot](assets/board-active-en.png)
 
 The preview uses the board components with simulated conversations and sample provider data.
 

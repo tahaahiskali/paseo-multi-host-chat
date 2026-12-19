@@ -448,7 +448,7 @@ export function Team({
             <Text style={text}>
               {batch.behavior === "queue" ? tr("Queue") : tr("Steer")} ·{" "}
               {batch.targets.length}{" "}
-              {batch.targets.length === 1 ? "recipient" : "recipients"}
+              {batch.targets.length === 1 ? tr("recipient") : tr("recipients")}
             </Text>
             {picture && Platform.OS === "web" && (
               <img
