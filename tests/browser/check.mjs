@@ -931,7 +931,33 @@ await withBoardPage(async (page, url) => {
   await click("Unpin");
   const bar = page.getByRole("separator", { name: "Resize columns" }).first();
   const firstCard = page.locator('[data-testid="mhc-card"]').first();
+  const secondCard = page.locator('[data-testid="mhc-card"]').nth(1);
+  const readLeftBorder = (card) =>
+    card.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { width: style.borderLeftWidth, color: style.borderLeftColor };
+    });
+  const initialLeftBorder = await readLeftBorder(firstCard);
+  assert.equal(initialLeftBorder.width, "3px");
+  await firstCard.click();
+  assert.deepEqual(await readLeftBorder(firstCard), initialLeftBorder);
+  await secondCard.click();
+  assert.deepEqual(await readLeftBorder(firstCard), initialLeftBorder);
+
   const beforeWidth = (await firstCard.boundingBox()).width;
+  assert.equal(await bar.getAttribute("tabindex"), "-1");
+  assert.equal(await bar.getAttribute("title"), null);
+  assert.equal(
+    await bar.evaluate((el) => getComputedStyle(el).cursor),
+    "default",
+  );
+  await bar.dispatchEvent("keydown", { key: "ArrowRight" });
+  assert.ok(
+    Math.abs((await firstCard.boundingBox()).width - beforeWidth) < 1,
+    "Divider must stay inert outside Edit layout mode",
+  );
+  await click("Edit layout");
+  assert.equal(await bar.getAttribute("tabindex"), "0");
   await bar.press("ArrowRight");
   await page.waitForFunction(
     (before) =>
@@ -939,6 +965,7 @@ await withBoardPage(async (page, url) => {
         .width > before,
     beforeWidth,
   );
+  await click("Done");
   await page.keyboard.press("Alt+Digit2");
   await page.waitForFunction(() =>
     document.activeElement?.getAttribute("aria-label")?.endsWith("on Lab"),
