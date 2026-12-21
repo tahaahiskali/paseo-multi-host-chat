@@ -70,6 +70,7 @@ function AgentChoice({
         numberOfLines={1}
         style={{ color: colors.foregroundMuted, fontSize: 10 }}
       >
+        {a.parentAgentId ? tr("Child chat") + " · " : ""}
         {a.provider} · {tr(a.status)} · {a.cwd}
       </Text>
     </Pressable>
@@ -120,7 +121,6 @@ export function Picker({
     where: (a) =>
       a.hostId === selected?.serverId &&
       !a.background &&
-      a.parentAgentId === null &&
       (!q ||
         [a.title, a.model, a.provider, a.cwd, a.id].some((v) =>
           v?.toLowerCase().includes(q),
@@ -130,10 +130,7 @@ export function Picker({
   const colors = surfaceColors(theme);
   const byTitle = useAgents({
     hosts: selected ? [selected.serverId] : [],
-    where: (a) =>
-      a.hostId === selected?.serverId &&
-      !a.background &&
-      a.parentAgentId === null,
+    where: (a) => a.hostId === selected?.serverId && !a.background,
     groupBy: (a) => a.title ?? a.provider,
   });
   const duplicates = new Set(
@@ -146,7 +143,6 @@ export function Picker({
     where: (a) =>
       multi &&
       !a.background &&
-      a.parentAgentId === null &&
       pending.some(
         ({ panel }) => panel.hostId === a.hostId && panel.agentId === a.id,
       ),

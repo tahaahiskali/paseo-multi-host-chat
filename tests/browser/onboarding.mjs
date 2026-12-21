@@ -124,3 +124,44 @@ await withBoardPage(async (page, url) => {
     "Demo isolation, multi-host selection, cancel, failed writes and stale boards passed.",
   );
 });
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(4500);
+  await page.goto(url);
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => {
+    const base = { hostId: "studio", provider: "codex", status: "idle" };
+    window.fixture.setCustomAgents([
+      { ...base, id: "root", title: "Planning" },
+      { ...base, id: "child-a", title: "Draft", parentAgentId: "root" },
+      { ...base, id: "child-b", title: "Review", parentAgentId: "root" },
+      {
+        ...base,
+        id: "hidden",
+        title: "Helper",
+        parentAgentId: "root",
+        background: true,
+      },
+    ]);
+    window.fixture.resetPanels(1);
+  });
+  await page.getByRole("button", { name: "Add chat", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  assert.equal(
+    await dialog.getByRole("checkbox", { name: "Select Helper" }).count(),
+    0,
+  );
+  const query = dialog.getByPlaceholder(
+    "Search name, model, folder or session ID",
+  );
+  for (const name of ["Draft", "Review"]) {
+    await query.fill(name);
+    await dialog
+      .getByRole("checkbox", { name: "Select " + name, exact: true })
+      .click();
+  }
+  await dialog.getByRole("button", { name: "Add chats (2)" }).click();
+  for (const id of ["root", "child-a", "child-b"])
+    await page.locator('[data-chat="studio/' + id + '"]').waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+});

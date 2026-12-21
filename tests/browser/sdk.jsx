@@ -178,8 +178,8 @@ window.fixture = {
         provider: item.provider,
         cwd: "/bench",
         status: item.status ?? "running",
-        background: false,
-        parentAgentId: null,
+        background: item.background ?? false,
+        parentAgentId: item.parentAgentId ?? null,
         lastActivityAt: String(Date.now()),
       });
     }

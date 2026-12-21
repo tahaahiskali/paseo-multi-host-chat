@@ -672,6 +672,7 @@ export const messages: Record<string, readonly [string, string]> = {
   "Queue to": ["Sıraya al", "加入队列"],
   Stop: ["Durdur", "停止"],
   "Attach image to": ["Görsel ekle", "添加图片到"],
+  "Child chat": ["Alt sohbet", "子对话"],
   "Choose chat": ["Sohbet seç", "选择对话"],
   Duplicate: ["Kopyala", "复制"],
   "Discard hidden drafts": ["Gizli taslakları sil", "丢弃隐藏草稿"],
