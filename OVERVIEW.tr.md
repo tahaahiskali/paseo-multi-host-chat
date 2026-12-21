@@ -2,7 +2,7 @@
 
 İki makinedeki altı sohbeti tek pencereden takip et. Uygulama ve inceleme sohbetlerini yan yana koy, yanıtları karşılaştır. Her sohbet kendi makinesinde kalır.
 
-Boş panoda **Demoyu dene** ile kurgusal örnekleri keşfet. Kendi sohbetlerin için **Sohbet ekle → Çoklu seçim** yolunu izle. Makineler arasında geçiş yaparak sohbetleri işaretle ve tek seferde ekle. **Makineye göre** görünümü her makine için ayrı sütun oluşturur. Sekiz panonun her birine on sohbet ekleyebilirsin. Masaüstü ve web'de kartları **Düzeni değiştir** modunda boyutlandır, **Bitti** ile boyutları kilitle. Renkli şerit, kart seçiliyken de makineyi ayırt eder.
+Boş panoda **Demoyu dene** ile kurgusal örnekleri keşfet. Kendi sohbetlerin için **Sohbet ekle** düğmesine bas. Makineler arasında geçiş yaparak sohbetleri işaretle ve tek seferde ekle. **Makineye göre** görünümü her makine için ayrı sütun oluşturur. Sekiz panonun her birine on sohbet ekleyebilirsin. Masaüstü ve web'de kartları **Düzeni değiştir** modunda boyutlandır, **Bitti** ile boyutları kilitle. Renkli şerit, kart seçiliyken de makineyi ayırt eder.
 
 Telefonda Önceki ve Sonraki ile sohbet değiştir. Daha fazla seçenek için alt panelin tutamacını yukarı sürükle.
 

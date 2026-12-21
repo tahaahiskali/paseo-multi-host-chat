@@ -14,14 +14,20 @@ await withBoardPage(async (page, url) => {
       .first()
       .click({ timeout: 6000 });
   await click("Add chat");
-  await click("Studio");
-  await click("Select Session 0");
+  await click("Studio · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await click("Add chat");
-  await click("Lab");
+  await click("Lab · 0");
   await page.evaluate(() => {
     window.fixture.failSave = true;
   });
-  await click("Select Session 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await page
     .getByRole("dialog")
     .getByText(
@@ -31,7 +37,7 @@ await withBoardPage(async (page, url) => {
   await page.evaluate(() => {
     window.fixture.failSave = false;
   });
-  await click("Select Session 0");
+  await click("Add chat (1)");
   const field = page.getByRole("textbox", {
     name: "Compact message: Session 0 on Lab",
     exact: true,
@@ -170,8 +176,11 @@ await withBoardPage(async (page, url) => {
     .waitFor();
   // Re-adding Lab recovers the draft cleanly.
   await click("Add chat");
-  await click("Lab");
-  await click("Select Session 0");
+  await click("Lab · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await field.waitFor();
   assert.equal(await field.inputValue(), "Keep this draft on Lab");
   await field.fill("");
@@ -205,8 +214,11 @@ await withBoardPage(async (page, url) => {
     () => document.querySelectorAll("[data-chat]").length === 1,
   );
   await click("Add chat");
-  await click("Lab");
-  await click("Select Session 0");
+  await click("Lab · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await field.waitFor();
   await page.evaluate(() => {
     window.fixture.failSave = false;
@@ -267,8 +279,11 @@ await withBoardPage(async (page, url) => {
     .getByText("Choose Add chat to open an existing conversation.")
     .waitFor();
   await click("Add chat");
-  await click("Lab");
-  await click("Select Session 0");
+  await click("Lab · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await field.waitFor();
   assert.equal(await field.inputValue(), "Retained after a layout reset");
   await page.evaluate(() => window.fixture.resetPanels(0));
@@ -929,7 +944,7 @@ await withBoardPage(async (page, url) => {
   await click("Spotlight");
   assert.equal(await page.locator("[data-chat]").count(), 3);
   await click("Unpin");
-  const bar = page.getByRole("separator", { name: "Resize columns" }).first();
+  const bar = page.locator('[data-split="columns"]').first();
   const firstCard = page.locator('[data-testid="mhc-card"]').first();
   const secondCard = page.locator('[data-testid="mhc-card"]').nth(1);
   const readLeftBorder = (card) =>
@@ -937,15 +952,34 @@ await withBoardPage(async (page, url) => {
       const style = getComputedStyle(el);
       return { width: style.borderLeftWidth, color: style.borderLeftColor };
     });
+  const frame = (card) =>
+    card.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [
+        style.borderTopColor,
+        style.borderRightColor,
+        style.boxShadow,
+        style.outline,
+      ];
+    });
+  const header = firstCard.locator('[data-testid="mhc-drag-handle"]');
+  assert.match(
+    await header.getAttribute("title"),
+    /^Left stripe: (Studio|Lab) · Dot: chat status$/,
+  );
+  assert.equal(await header.getAttribute("draggable"), "false");
   const initialLeftBorder = await readLeftBorder(firstCard);
   assert.equal(initialLeftBorder.width, "3px");
   await firstCard.click();
   assert.deepEqual(await readLeftBorder(firstCard), initialLeftBorder);
+  const activeFrame = await frame(firstCard);
   await secondCard.click();
+  assert.deepEqual(await frame(firstCard), activeFrame);
   assert.deepEqual(await readLeftBorder(firstCard), initialLeftBorder);
 
   const beforeWidth = (await firstCard.boundingBox()).width;
-  assert.equal(await bar.getAttribute("tabindex"), "-1");
+  assert.equal(await bar.getAttribute("tabindex"), null);
+  assert.equal(await bar.getAttribute("role"), null);
   assert.equal(await bar.getAttribute("title"), null);
   assert.equal(
     await bar.evaluate((el) => getComputedStyle(el).cursor),
@@ -1115,8 +1149,11 @@ await withBoardPage(async (page, url) => {
     window.fixture.resetPanels(1);
   });
   await click("Add chat");
-  await click("Studio");
-  await click("Select Duplicate · beta-002");
+  await click("Studio · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Duplicate · beta-002", exact: true })
+    .click();
+  await click("Add chat (1)");
   await page
     .locator('[data-chat="studio/beta-002"]')
     .waitFor({ timeout: 4000 });

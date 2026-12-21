@@ -363,7 +363,7 @@ export function BoardBar({
               label={tr("Add chat")}
               icon="MessageSquarePlus"
               iconOnly={narrow}
-              variant="primary"
+              variant="plain"
               theme={theme}
               disabled={busy || panels.length >= MAX_PANELS}
               action={() => {

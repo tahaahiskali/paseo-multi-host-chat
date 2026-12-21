@@ -192,6 +192,10 @@ window.fixture = {
   setUsageRemaining(pct) {
     studioCodexRemaining = pct;
   },
+  addHost(serverId, label) {
+    hosts = [...hosts, { serverId, label, status: "online" }];
+    listeners.forEach((fn) => fn());
+  },
   setHostOnline(id, online) {
     hosts = hosts.map((host) =>
       host.serverId === id

@@ -29,7 +29,7 @@ function AgentChoice({
   theme: Theme;
   duplicate: boolean;
   selected: boolean;
-  checked: boolean;
+  checked?: boolean;
   disabled: boolean;
   choose(title: string): void;
 }) {
@@ -41,9 +41,10 @@ function AgentChoice({
     (a.title ?? a.provider) + (duplicate ? " · " + agent.id.slice(0, 8) : "");
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={checked === undefined ? "button" : "checkbox"}
+      aria-checked={checked}
       accessibilityLabel={`${tr("Select")} ${title}`}
-      accessibilityState={{ selected: checked }}
+      accessibilityState={checked === undefined ? undefined : { checked }}
       disabled={selected || disabled}
       onPress={() => choose(title)}
       style={{
@@ -61,7 +62,7 @@ function AgentChoice({
           fontWeight: "600",
         }}
       >
-        {checked ? "✓ " : ""}
+        {checked === undefined || selected ? "" : checked ? "☑  " : "☐  "}
         {title}
         {selected ? " " + tr("· Added") : ""}
       </Text>
@@ -79,6 +80,7 @@ export function Picker({
   revision,
   addMany,
   goal,
+  grouped,
   hosts,
   theme,
   existing,
@@ -90,6 +92,7 @@ export function Picker({
   revision: string | number;
   addMany?(items: Panel[], byHost: boolean): Promise<void>;
   goal?: number;
+  grouped: boolean;
   hosts: readonly Host[];
   theme: Theme;
   existing: readonly Panel[];
@@ -99,9 +102,10 @@ export function Picker({
   error: string;
 }) {
   const tr = useCopy();
-  const [multi, setMulti] = useState(false);
+  const multi = !!addMany;
   const [pending, setPending] = useState<{ panel: Panel; label: string }[]>([]);
-  const [byHost, setByHost] = useState(false);
+  const [byHost, setByHost] = useState(grouped);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [initialRevision] = useState(revision);
   const [saving, setSaving] = useState(false);
   const changed = initialRevision !== revision;
@@ -154,22 +158,31 @@ export function Picker({
       !available.has(panelKey(panel)),
   );
   const checkedKeys = new Set(pending.map((x) => panelKey(x.panel)));
-  const remaining = MAX_PANELS - existing.length - pending.length;
-  const remove = (key: string) =>
+  const capacity = goal || MAX_PANELS;
+  const remaining = capacity - existing.length - pending.length;
+  const remove = (key: string) => {
+    setConfirmClose(false);
     setPending((prev) => prev.filter((x) => panelKey(x.panel) !== key));
+  };
   const added = new Set(existing.map(panelKey));
   return (
     <BoardModal
       title={
         goal
-          ? `${tr("Choose chat")} ${existing.length + 1}${tr(" of ")}${goal}`
-          : tr("Select existing chat")
+          ? `${tr("Add chats")} · ${existing.length + pending.length}${tr(" of ")}${goal}`
+          : multi
+            ? tr("Add chats")
+            : tr("Select existing chat")
       }
-      close={close}
+      close={() => (pending.length ? setConfirmClose(true) : close())}
       busy={saving}
     >
       <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+        <ScrollView
+          horizontal
+          style={{ flexGrow: 0, minHeight: 39 }}
+          contentContainerStyle={{ gap: 5, alignItems: "center" }}
+        >
           {online.map((h) => (
             <Button
               key={h.serverId}
@@ -188,71 +201,28 @@ export function Picker({
               }}
             />
           ))}
-        </View>
-        {addMany && (
+        </ScrollView>
+        {multi && (
           <View
             style={{
               flexDirection: "row",
+              alignItems: "center",
               gap: 6,
               flexWrap: "wrap",
-              alignItems: "center",
             }}
           >
-            <Button
-              theme={theme}
-              label={tr("Select multiple")}
-              selected={multi}
-              disabled={saving || disabled}
-              action={() => {
-                setMulti(!multi);
-                setPending([]);
-                setByHost(false);
-              }}
-            />
-            {multi && (
-              <>
-                <Button
-                  theme={theme}
-                  label={tr("By host")}
-                  selected={byHost}
-                  disabled={saving}
-                  action={() => setByHost(!byHost)}
-                />
-                <Text style={{ color: colors.foregroundMuted }}>
-                  {remaining} {tr("slots left")}
-                </Text>
-                <Button
-                  theme={theme}
-                  label={`${tr("Add chats")} (${pending.length})`}
-                  variant="primary"
-                  disabled={
-                    saving ||
-                    disabled ||
-                    !pending.length ||
-                    missing ||
-                    changed ||
-                    remaining < 0
-                  }
-                  action={async () => {
-                    setSaving(true);
-                    try {
-                      await addMany(
-                        pending.map((x) => x.panel),
-                        byHost,
-                      );
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                />
-              </>
+            {(hosts.length > 1 || grouped) && (
+              <Button
+                theme={theme}
+                label={tr("By host")}
+                selected={byHost}
+                disabled={saving}
+                action={() => setByHost(!byHost)}
+              />
             )}
-            <Button
-              theme={theme}
-              label={tr("Cancel")}
-              disabled={saving}
-              action={close}
-            />
+            <Text style={{ color: colors.foregroundMuted }}>
+              {remaining} {tr("slots left")}
+            </Text>
           </View>
         )}
         {multi && !!pending.length && (
@@ -304,7 +274,9 @@ export function Picker({
               theme={theme}
               duplicate={duplicates.has(agent.key)}
               selected={added.has(panelKey(toPanel(agent)))}
-              checked={multi && checkedKeys.has(panelKey(toPanel(agent)))}
+              checked={
+                multi ? checkedKeys.has(panelKey(toPanel(agent))) : undefined
+              }
               disabled={
                 disabled ||
                 saving ||
@@ -315,11 +287,12 @@ export function Picker({
               choose={(title) => {
                 const panel = toPanel(agent);
                 if (!multi) return choose(panel);
+                setConfirmClose(false);
                 const key = panelKey(panel);
                 setPending((prev) =>
                   prev.some((x) => panelKey(x.panel) === key)
                     ? prev.filter((x) => panelKey(x.panel) !== key)
-                    : prev.length + existing.length >= MAX_PANELS
+                    : prev.length + existing.length >= capacity
                       ? prev
                       : [
                           ...prev,
@@ -344,6 +317,67 @@ export function Picker({
             </Text>
           )}
         </ScrollView>
+        {addMany && (
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 6,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            {confirmClose && pending.length ? (
+              <>
+                <Button
+                  theme={theme}
+                  label={tr("Keep editing")}
+                  action={() => setConfirmClose(false)}
+                />
+                <Button
+                  theme={theme}
+                  label={tr("Discard selection")}
+                  danger
+                  action={close}
+                />
+              </>
+            ) : (
+              <>
+                <Button
+                  theme={theme}
+                  label={`${tr(pending.length === 1 ? "Add chat" : "Add chats")} (${pending.length})`}
+                  variant="primary"
+                  disabled={
+                    saving ||
+                    disabled ||
+                    !pending.length ||
+                    missing ||
+                    changed ||
+                    remaining < 0
+                  }
+                  action={async () => {
+                    setSaving(true);
+                    try {
+                      await addMany(
+                        pending.map((x) => x.panel),
+                        byHost,
+                      );
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                />
+                <Button
+                  theme={theme}
+                  label={tr("Cancel")}
+                  disabled={saving}
+                  action={() =>
+                    pending.length ? setConfirmClose(true) : close()
+                  }
+                />
+              </>
+            )}
+          </View>
+        )}
       </View>
     </BoardModal>
   );

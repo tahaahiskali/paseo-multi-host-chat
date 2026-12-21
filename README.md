@@ -30,7 +30,7 @@ Open **Multi-Host Chat** in the sidebar. If Paseo shows **Blocked on this device
 
 Select **Try demo** on an empty board to explore six fictional conversations. Switch layouts, expand a sample or compare two replies. The demo never sends messages or writes to the board.
 
-For your own board, choose **Add chat → Select multiple**. Pick three chats on each of two connected hosts, turn on **By host** and add all six at once. Search and host switches keep the selection. Remove an entry with × or cancel to leave the board unchanged.
+For your own board, choose **Add chat**. Pick three chats on each of two connected hosts, turn on **By host** and add all six at once. Search and host switches keep the selection. Remove an entry with × or cancel to leave the board unchanged.
 
 ### More ways to start
 
@@ -46,7 +46,7 @@ Open the command palette with **Ctrl/Cmd + Shift + K**. Choose **Global search**
 
 ## Using the board
 
-Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. A colored stripe identifies each host. Card headers show elapsed run time or last activity and relay Paseo’s unread and approval flags. **+** creates or copies a board.
+Open **Multi-Host Chat** in the sidebar. **Add chat** opens a picker for existing sessions. Choose a connected host, then search by name, model, provider, working directory or session ID. Matching chat titles on one host show their short identifiers. The left stripe identifies the host. The dot beside the provider icon shows chat status. Hover over a card header to see the distinction. Card headers show elapsed run time or last activity and relay Paseo’s unread and approval flags. **+** creates or copies a board.
 
 - **Edit layout** lets you rename a board, swap cards by drag or by two clicks, and select Auto or fixed columns. Tall left and Tall right give one card the full height. While editing on desktop or web, drag a divider or focus it and use the arrow keys. **Done** locks the sizes. The host stripe stays visible when a card is selected. **Equal sizes** resets the saved proportions.
 - **By host** puts each machine in a separate column. For a six-chat setup, add three conversations from each of two connected hosts, then choose **Edit layout → By host**. Column dividers and row heights are adjustable. Switch back to Grid to arrange cards freely.

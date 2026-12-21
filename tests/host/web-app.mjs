@@ -197,12 +197,23 @@ async function exercise() {
   await click("Connect");
   await page.getByRole("dialog").first().waitFor({ state: "hidden" });
   await click("Add chat");
-  await click("Select multiple");
   await click("By host");
   const dialog = page.getByRole("dialog");
-  for (const title of names) await click("Select " + title);
+  for (const title of names)
+    await page
+      .getByRole("checkbox", { name: "Select " + title, exact: true })
+      .click();
   await dialog.getByRole("button", { name: / · 0$/ }).click();
-  for (const title of names) await click("Select " + title);
+  for (const title of names)
+    await page
+      .getByRole("checkbox", { name: "Select " + title, exact: true })
+      .click();
+  await page.keyboard.press("Escape");
+  await click("Keep editing");
+  assert.equal(
+    await dialog.getByRole("checkbox", { checked: true }).count(),
+    3,
+  );
   await click("Add chats (6)");
   await inputs.nth(5).waitFor();
   assert.equal(await inputs.count(), 6);

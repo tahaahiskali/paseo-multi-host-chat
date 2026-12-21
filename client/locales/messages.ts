@@ -176,6 +176,7 @@ export const messages: Record<string, readonly [string, string]> = {
   Design: ["Tasarım", "设计"],
   Development: ["Geliştirme", "开发"],
   Discard: ["Vazgeç", "放弃"],
+  "Discard selection": ["Seçimi sil", "放弃选择"],
   "Discard draft": ["Taslağı sil", "丢弃草稿"],
   Dismiss: ["Gizle", "忽略"],
   Done: ["Bitti", "完成"],
@@ -190,6 +191,10 @@ export const messages: Record<string, readonly [string, string]> = {
   "Drag a card header or click two cards to swap.": [
     "Başlığı sürükle veya iki karta tıklayarak yerlerini değiştir.",
     "拖动卡片标题或点击两张卡片交换位置。",
+  ],
+  "Left stripe: {host} · Dot: chat status": [
+    "Sol şerit: {host} · Nokta: sohbet durumu",
+    "左侧色条：{host} · 圆点：对话状态",
   ],
   "Drag onto another card or click two cards to swap": [
     "Başka karta sürükle veya iki karta tıkla",
@@ -497,7 +502,6 @@ export const messages: Record<string, readonly [string, string]> = {
   "Select an action": ["İşlem seç", "选择操作"],
   "Select an online host.": ["Çevrimiçi bir makine seç.", "请选择在线主机。"],
   "Select existing chat": ["Mevcut sohbeti seç", "选择已有对话"],
-  "Select multiple": ["Çoklu seçim", "多选"],
   Selected: ["Seçildi", "已选择"],
   "Selected card to move": ["Taşınacak kart seçildi", "已选择要移动的卡片"],
   "Selection unavailable.": ["Seçim kullanılamıyor.", "选择不可用。"],

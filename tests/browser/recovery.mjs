@@ -12,8 +12,11 @@ await withBoardPage(async (page, url) => {
   const field = box("Compact message: Session 0 on Studio");
   await page.goto(url);
   await click("Research");
-  await click("Studio");
-  await click("Select Session 0");
+  await click("Studio · 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await click("Add chat (1)");
   await page.evaluate(() => window.fixture.resetPanels(6));
   await page.reload();
   await field.waitFor();

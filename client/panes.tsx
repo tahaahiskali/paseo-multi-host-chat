@@ -104,18 +104,26 @@ function Split({
         <Fragment key={part.id}>
           {i > 0 && (
             <div
-              role="separator"
-              aria-label={vertical ? tr("Resize rows") : tr("Resize columns")}
-              aria-orientation={vertical ? "horizontal" : "vertical"}
-              aria-valuenow={Math.round(
-                (100 * weights[i - 1]) / (weights[i - 1] + weights[i]),
-              )}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              title={
-                editable ? tr("Drag or use arrow keys to resize") : undefined
-              }
-              tabIndex={editable ? 0 : -1}
+              key={editable ? "resize" : "gap"}
+              data-split={vertical ? "rows" : "columns"}
+              {...(editable
+                ? {
+                    role: "separator",
+                    "aria-label": vertical
+                      ? tr("Resize rows")
+                      : tr("Resize columns"),
+                    "aria-orientation": vertical
+                      ? ("horizontal" as const)
+                      : ("vertical" as const),
+                    "aria-valuenow": Math.round(
+                      (100 * weights[i - 1]) / (weights[i - 1] + weights[i]),
+                    ),
+                    "aria-valuemin": 0,
+                    "aria-valuemax": 100,
+                    title: tr("Drag or use arrow keys to resize"),
+                    tabIndex: 0,
+                  }
+                : { "aria-hidden": true })}
               style={{
                 flex: "0 0 6px",
                 background: "transparent",

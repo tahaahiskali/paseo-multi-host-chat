@@ -33,6 +33,7 @@ type Props = {
   theme: Theme;
   selected: boolean;
   hostTint: string;
+  hostLabel: string;
   editing: boolean;
   canReorder: boolean;
   move: ReturnType<typeof useCardMove>;
@@ -48,6 +49,7 @@ export function CardFrame({
   theme,
   selected,
   hostTint,
+  hostLabel,
   editing,
   canReorder,
   move,
@@ -73,7 +75,7 @@ export function CardFrame({
   const isDragging = canReorder && draggingKey === key;
   const highlighted =
     isSelected || (canReorder && dragOverKey === key && !isDragging);
-  const edgeColor = highlighted || selected ? colors.accent : colors.border;
+  const edgeColor = highlighted ? colors.accent : colors.border;
   function select() {
     if (!canReorder) return;
     if (!selectedMoveKey) setSelectedMoveKey(key);
@@ -124,9 +126,7 @@ export function CardFrame({
           borderRight: `1px solid ${edgeColor}`,
           borderBottom: `1px solid ${edgeColor}`,
           borderLeft: `3px solid ${hostTint}`,
-          boxShadow: selected
-            ? `0 0 0 1px ${colors.accent}`
-            : "0 1px 2px #00000009",
+          boxShadow: "0 1px 2px #00000009",
           outline: highlighted
             ? `2px solid ${colors.accent}`
             : isSwapTarget
@@ -150,7 +150,8 @@ export function CardFrame({
             paddingVertical: 4,
             borderBottomWidth: 1,
             borderColor: highlighted ? colors.accent : colors.border,
-            backgroundColor: colors.surface1,
+            backgroundColor:
+              selected && !editing ? colors.surface2 : colors.surface1,
           }}
         >
           <div
@@ -170,7 +171,9 @@ export function CardFrame({
             title={
               canReorder
                 ? tr("Drag onto another card or click two cards to swap")
-                : undefined
+                : tr("Left stripe: {host} · Dot: chat status", {
+                    host: hostLabel,
+                  })
             }
             onDragStart={(event: DragEvent<HTMLDivElement>) => {
               if (!canReorder) return;
@@ -294,7 +297,8 @@ export function CardFrame({
           paddingVertical: 4,
           borderBottomWidth: 1,
           borderColor: highlighted ? colors.accent : colors.border,
-          backgroundColor: colors.surface1,
+          backgroundColor:
+            selected && !editing ? colors.surface2 : colors.surface1,
         }}
       >
         {identityNode}

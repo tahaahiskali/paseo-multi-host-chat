@@ -53,7 +53,7 @@ import { CardFrame, useCardMove } from "./card-frame";
 import { Team } from "./team";
 import { Panes } from "./panes";
 import { BoardTools, type BoardTool } from "./tools";
-const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#309b87", "#c85b8a"];
+const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#76869c", "#c85b8a"];
 
 export function MultiHostScreen(props: PluginScreenProps) {
   return (
@@ -66,6 +66,16 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   const tr = useCopy();
   const colors = surfaceColors(theme);
   const hosts = distinguishHosts(useHosts());
+  // Keep existing stripes when another server joins or leaves this screen.
+  const assignedColors = useRef(new Map<string, string>());
+  const hostColors = new Map(assignedColors.current);
+  for (const id of hosts.map((h) => h.serverId).sort()) {
+    if (!hostColors.has(id))
+      hostColors.set(id, HOST_COLORS[hostColors.size % HOST_COLORS.length]);
+  }
+  useEffect(() => {
+    assignedColors.current = hostColors;
+  }, [hostColors]);
   const [store] = useState(() => new DraftStore());
   const {
     settings,
@@ -350,12 +360,8 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
           ? picker.key
           : undefined;
       if (await saveBoard({ panels: next }, detaching)) {
-        if (picker.kind === "add" && next.length < template)
-          setPicker({ kind: "add" });
-        else {
-          setPicker(null);
-          setTemplate(0);
-        }
+        setPicker(null);
+        setTemplate(0);
       }
     } catch (err) {
       setIssue(err instanceof Error ? err.message : "Selection unavailable.");
@@ -454,12 +460,6 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
 
   const hostColumns =
     board.arrangement === "hosts" && !narrow && !spot && !focus;
-  const hostColors = new Map(
-    hosts
-      .map((h) => h.serverId)
-      .sort()
-      .map((id, i) => [id, HOST_COLORS[i % HOST_COLORS.length]]),
-  );
   function card(panel: Panel) {
     const key = panelKey(panel);
     const index = panels.findIndex((p) => panelKey(p) === key);
@@ -656,8 +656,9 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         key={key}
         panelId={key}
         theme={theme}
-        selected={selected}
+        selected={selected && !narrow}
         hostTint={hostTint}
+        hostLabel={host?.label ?? tr("Unknown host")}
         editing={editing && !focus}
         canReorder={canReorder}
         move={move}
@@ -1036,7 +1037,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
         <Picker
           revision={settings.status === "ready" ? settings.revision : ""}
           addMany={
-            picker.kind === "add" && !template
+            picker.kind === "add"
               ? async (items, byHost) => {
                   try {
                     const next = items.reduce<Panel[]>(
@@ -1046,10 +1047,16 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
                     if (
                       await saveBoard({
                         panels: next,
-                        ...(byHost ? { arrangement: "hosts" as const } : {}),
+                        ...(byHost
+                          ? { arrangement: "hosts" as const }
+                          : board.arrangement === "hosts"
+                            ? { arrangement: "grid" as const }
+                            : {}),
                       })
-                    )
+                    ) {
                       setPicker(null);
+                      setTemplate(0);
+                    }
                   } catch (err) {
                     setIssue(
                       err instanceof Error
@@ -1060,6 +1067,7 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
                 }
               : undefined
           }
+          grouped={board.arrangement === "hosts"}
           goal={template}
           hosts={hosts}
           theme={theme}

@@ -20,10 +20,8 @@ await withBoardPage(async (page, url) => {
   await click("Attention");
   await palette("Edit layout");
   await click("By host");
-  const column = page
-    .getByRole("separator", { name: "Resize columns" })
-    .first();
-  const row = page.getByRole("separator", { name: "Resize rows" }).first();
+  const column = page.locator('[data-split="columns"]').first();
+  const row = page.locator('[data-split="rows"]').first();
   const dragDivider = async (divider, dx, dy) => {
     const rect = await divider.boundingBox();
     assert.ok(rect);
@@ -36,6 +34,7 @@ await withBoardPage(async (page, url) => {
   };
   for (const divider of [column, row]) {
     assert.equal(await divider.getAttribute("tabindex"), "0");
+    assert.equal(await divider.getAttribute("role"), "separator");
     assert.equal(
       await divider.evaluate((el) => getComputedStyle(el).touchAction),
       "none",
@@ -51,7 +50,8 @@ await withBoardPage(async (page, url) => {
   );
   await click("Done");
   for (const divider of [column, row]) {
-    assert.equal(await divider.getAttribute("tabindex"), "-1");
+    assert.equal(await divider.getAttribute("tabindex"), null);
+    assert.equal(await divider.getAttribute("role"), null);
     assert.equal(
       await divider.evaluate((el) => getComputedStyle(el).touchAction),
       "auto",

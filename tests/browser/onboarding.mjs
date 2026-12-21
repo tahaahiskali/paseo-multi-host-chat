@@ -22,32 +22,54 @@ await withBoardPage(async (page, url) => {
   assert.equal(await settings(), null);
   await click("Try demo");
   await click("Choose my chats");
-  await click("Select multiple");
-  await click("Select Session 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
   await click("Cancel");
+  await click("Keep editing");
+  assert.ok(
+    await page
+      .getByRole("checkbox", { name: "Select Session 0", exact: true })
+      .isChecked(),
+  );
+  await click("Cancel");
+  await click("Discard selection");
   assert.equal(await settings(), null);
   await click("Add chat");
-  await click("Select multiple");
   await click("By host");
-  await click("Select Session 0");
-  await click("Select Session 1");
-  await click("Select Session 2");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Select Session 1", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Select Session 2", exact: true })
+    .click();
   await click("× Studio · Session 1");
-  await click("Select Session 1");
+  await page
+    .getByRole("checkbox", { name: "Select Session 1", exact: true })
+    .click();
   await click("Lab · 0");
   const search = page.getByPlaceholder(
     "Search name, model, folder or session ID",
   );
   await search.fill("Session 0");
-  await click("Select Session 0");
+  await page
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
   await search.clear();
   // A reconnected daemon can expose a readable conversation as closed.
   // It must remain selectable just as it is in the single-chat picker.
   await page.evaluate(() =>
     window.fixture.setAgentStatus("lab", "chat-1", "closed"),
   );
-  await click("Select Session 1");
-  await click("Select Session 2");
+  await page
+    .getByRole("checkbox", { name: "Select Session 1", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Select Session 2", exact: true })
+    .click();
   const add = button("Add chats (6)");
   await page.evaluate(() => window.fixture.setHostOnline("studio", false));
   await page.getByText("Remove unavailable chats or reconnect.").waitFor();
@@ -78,12 +100,25 @@ await withBoardPage(async (page, url) => {
     () => document.querySelectorAll("[data-chat]").length === 6,
   );
   assert.equal(await settings(), saved);
+  const stripes = () =>
+    page
+      .locator('[data-testid="mhc-card"]')
+      .evaluateAll((cards) =>
+        cards.map((card) => getComputedStyle(card).borderLeftColor),
+      );
+  const beforeJoin = await stripes();
+  assert.equal(new Set(beforeJoin).size, 2);
+  await page.evaluate(() => window.fixture.addHost("archive", "Archive"));
   await click("Add chat");
-  await click("Select multiple");
-  await click("Select Session 3");
+  await button("Archive · 0").waitFor();
+  assert.deepEqual(await stripes(), beforeJoin);
+  assert.equal(await button("By host").getAttribute("aria-pressed"), "true");
+  await page
+    .getByRole("checkbox", { name: "Select Session 3", exact: true })
+    .click();
   await page.evaluate(() => window.fixture.resetPanels(2));
   await page.getByText("The board changed. Reopen the picker.").waitFor();
-  assert.ok(await button("Add chats (1)").isDisabled());
+  assert.ok(await button("Add chat (1)").isDisabled());
   assert.deepEqual(errors, []);
   console.log(
     "Demo isolation, multi-host selection, cancel, failed writes and stale boards passed.",

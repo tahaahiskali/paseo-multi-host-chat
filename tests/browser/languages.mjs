@@ -15,10 +15,13 @@ await withBoardPage(async (page, url) => {
   await click("Örnek yanıtları karşılaştır");
   await click("Kapat");
   await click("Sohbet ekle");
-  await click("Çoklu seçim");
-  await click("Seç Session 0");
+  await page
+    .getByRole("checkbox", { name: "Seç Session 0", exact: true })
+    .click();
   await click("Lab · 0");
-  await click("Seç Session 0");
+  await page
+    .getByRole("checkbox", { name: "Seç Session 0", exact: true })
+    .click();
   await click("Sohbetleri ekle (2)");
   const field = page.locator("textarea").first();
   await field.fill("Add chat");
