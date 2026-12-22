@@ -13,6 +13,7 @@ export type RecordItem = {
   title: string;
   targets: Dispatch[];
   statuses: Record<string, Outcome>;
+  pipelineSteps?: number;
 };
 export type Template = { name: string; prompt: string };
 export type Session = {
@@ -341,6 +342,7 @@ export class Journal {
       id,
       title: "Pipeline · " + plan.context.slice(0, 82),
       targets,
+      pipelineSteps: plan.stages.length,
       when: old?.when ?? Date.now(),
       statuses: { ...old?.statuses, [panelKey(targets[step])]: outcome },
     };
