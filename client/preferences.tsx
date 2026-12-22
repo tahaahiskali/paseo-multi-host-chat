@@ -138,8 +138,12 @@ export function AttentionNotice({
       }}
     >
       <Text accessibilityLiveRegion="assertive" style={{ color: c.foreground }}>
-        {count} {count === 1 ? "chat needs" : "chats need"}{" "}
-        {tr("approval or error review")}
+        {tr(
+          count === 1
+            ? "{count} chat needs approval or error review"
+            : "{count} chats need approval or error review",
+          { count },
+        )}
       </Text>
       <Button label={tr("Inspect")} action={show} theme={theme} />
       <Button

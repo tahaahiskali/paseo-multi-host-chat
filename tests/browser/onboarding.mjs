@@ -165,3 +165,81 @@ await withBoardPage(async (page, url) => {
     await page.locator('[data-chat="studio/' + id + '"]').waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
 });
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const button = (name) =>
+    page.getByRole("button", { name, exact: true }).first();
+  // Desktop modal dismiss protects pending selections.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(url);
+  await button("Add chat").click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  await page.evaluate(() => window.fixture.dismissModal());
+  await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  assert.ok(
+    await dialog
+      .getByRole("checkbox", { name: "Select Session 0", exact: true })
+      .isChecked(),
+  );
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Discard selection", exact: true })
+    .click();
+  await dialog.waitFor({ state: "detached" });
+
+  // Compact/mobile bottom sheets physically dismiss on swipe/backdrop/Back,
+  // so external dismiss must never be vetoed (otherwise the sheet deadlocks).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url + "?narrow");
+  await button("Add chat").click();
+  await dialog
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .click();
+  // Explicit Cancel inside the sheet still asks before discarding.
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  assert.ok(
+    await dialog
+      .getByRole("checkbox", { name: "Select Session 0", exact: true })
+      .isChecked(),
+  );
+  // External sheet dismissal must close immediately and allow reopening.
+  await page.evaluate(() => window.fixture.dismissModal());
+  await dialog.waitFor({ state: "detached" });
+  await button("Add chat").click();
+  await dialog.waitFor({ state: "visible" });
+  await page.evaluate(() => window.fixture.dismissModal());
+  await dialog.waitFor({ state: "detached" });
+
+  // Picker recovers automatically when hosts connect after opening or when
+  // the currently selected host goes offline while another remains online.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(url);
+  await page.evaluate(() => {
+    window.fixture.setHostOnline("studio", false);
+    window.fixture.setHostOnline("lab", false);
+  });
+  await button("Add chat").click();
+  await dialog.getByText("No online hosts.", { exact: true }).waitFor();
+  await page.evaluate(() => window.fixture.setHostOnline("lab", true));
+  await dialog
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .waitFor();
+  await page.evaluate(() => window.fixture.setHostOnline("studio", true));
+  await dialog.getByRole("button", { name: "Studio · 0", exact: true }).click();
+  await page.evaluate(() => window.fixture.setHostOnline("studio", false));
+  await dialog
+    .getByRole("checkbox", { name: "Select Session 0", exact: true })
+    .waitFor();
+  assert.equal(
+    await dialog.getByRole("button", { name: "Lab · 0", exact: true }).getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.deepEqual(errors, []);
+});

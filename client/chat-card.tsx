@@ -1,4 +1,6 @@
 import { BoardModal, useCopy } from "./locales/language";
+import { formatElapsed } from "./locales/format";
+import { observeTurnStart } from "./turn-timer";
 import { LastActivity } from "./command-center";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
@@ -49,7 +51,7 @@ export const LiveChat = memo(
     theme,
   }: LiveProps) {
     const tr = useCopy();
-    const title = useAgent(agent, (a) => a.title) ?? "Chat";
+    const title = useAgent(agent, (a) => a.title) ?? tr("Chat");
     const compact = mode === "compact" && !expanded && Platform.OS === "web";
     const nativeInput =
       expanded ||
@@ -133,29 +135,28 @@ export function CardDiscardDraftButton({
 }
 
 export function Elapsed({ agent, theme }: { agent: AgentRef; theme: Theme }) {
+  const tr = useCopy();
   const [start, setStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
+  useEffect(
+    () =>
+      observeTurnStart(
+        () => getPaseoClient(agent.hostId).agents.ref(agent.id),
+        setStart,
+      ),
+    [agent.hostId, agent.id],
+  );
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      const ref = getPaseoClient(agent.hostId).agents.ref(agent.id);
-      const snapshot = (await ref.refresh())?.agent;
-      const stamp = snapshot?.activeTurn?.startedAt;
-      if (active && stamp && Number.isFinite(Date.parse(stamp)))
-        setStart(Date.parse(stamp));
-    };
-    void load().catch(() => {});
+    if (start === null) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [agent.hostId, agent.id]);
-  if (!start) return null;
+    return () => clearInterval(timer);
+  }, [start]);
+  if (start === null) return null;
   const secs = Math.max(0, Math.floor((now - start) / 1000));
   return (
     <Text style={{ fontSize: 11, color: theme.colors.foregroundMuted }}>
-      {Math.floor(secs / 60)}m {secs % 60}s
+      {formatElapsed(secs, tr)}
     </Text>
   );
 }

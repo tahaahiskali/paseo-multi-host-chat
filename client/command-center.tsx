@@ -1,4 +1,5 @@
 import { useCopy } from "./locales/language";
+import { formatLastActivity } from "./locales/format";
 import { Search } from "./search";
 import { Metrics } from "./metrics";
 import type { Panel } from "./layout";
@@ -98,14 +99,7 @@ export function LastActivity({ at, theme }: { at?: string; theme: Theme }) {
   }, []);
   if (!at || !at.includes("T") || !Number.isFinite(Date.parse(at))) return null;
   const seconds = Math.max(0, (now - Date.parse(at)) / 1000);
-  const value =
-    seconds < 60
-      ? tr("now")
-      : seconds < 3600
-        ? Math.floor(seconds / 60) + "m"
-        : seconds < 86400
-          ? Math.floor(seconds / 3600) + "h"
-          : Math.floor(seconds / 86400) + "d";
+  const value = formatLastActivity(seconds, tr);
   return (
     <Text
       accessibilityLabel={

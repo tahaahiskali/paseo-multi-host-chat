@@ -1,5 +1,7 @@
 import { bounded } from "./deadline.ts";
+import { translator, type CopyFn } from "./locales/copy.ts";
 export type UsageTone = "ok" | "warning" | "danger" | "default";
+const defaultCopy = translator("en");
 
 export interface RawUsageWindow {
   id: string;
@@ -249,18 +251,25 @@ export function normalizeProviderUsage(
 export function formatResetCountdown(
   resetsAt: string | null | undefined,
   nowMs = Date.now(),
+  tr: CopyFn = defaultCopy,
 ): string | null {
   if (!resetsAt) return null;
   const target = Date.parse(resetsAt);
   if (!Number.isFinite(target) || target <= nowMs) return null;
   const totalMinutes = Math.floor((target - nowMs) / 60_000);
-  if (totalMinutes < 1) return "<1m";
+  if (totalMinutes < 1) return tr("<1m");
   const days = Math.floor(totalMinutes / (60 * 24));
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
   const minutes = totalMinutes % 60;
-  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
-  return `${minutes}m`;
+  if (days > 0)
+    return hours > 0
+      ? tr("{days}d {hours}h", { days, hours })
+      : tr("{count}d", { count: days });
+  if (hours > 0)
+    return minutes > 0
+      ? tr("{hours}h {minutes}m", { hours, minutes })
+      : tr("{count}h", { count: hours });
+  return tr("{count}m", { count: minutes });
 }
 
 export function formatBalance(balance: NormalizedBalance): string {

@@ -338,6 +338,7 @@ export const messages: Record<string, readonly [string, string]> = {
   "No matching commands": ["Eşleşen komut yok", "没有匹配的命令"],
   "No matching reply yet.": ["Henüz eşleşen yanıt yok.", "暂无匹配的回复。"],
   "No matching sessions.": ["Eşleşen oturum yok.", "没有匹配的会话。"],
+  "No online hosts.": ["Çevrimiçi makine yok.", "没有在线主机。"],
   "No providers reported usage on this host.": [
     "Bu makinede kullanım bilgisi yok.",
     "此主机没有用量数据。",
@@ -500,7 +501,6 @@ export const messages: Record<string, readonly [string, string]> = {
   ],
   Select: ["Seç", "选择"],
   "Select an action": ["İşlem seç", "选择操作"],
-  "Select an online host.": ["Çevrimiçi bir makine seç.", "请选择在线主机。"],
   "Select existing chat": ["Mevcut sohbeti seç", "选择已有对话"],
   Selected: ["Seçildi", "已选择"],
   "Selected card to move": ["Taşınacak kart seçildi", "已选择要移动的卡片"],
@@ -634,7 +634,14 @@ export const messages: Record<string, readonly [string, string]> = {
     "İlk şablon için ortak mesaj yaz.",
     "编写共享消息来保存第一个模板。",
   ],
-  "approval or error review": ["onay veya hata incelemesi", "批准或错误检查"],
+  "{count} chat needs approval or error review": [
+    "{count} sohbet onay veya hata incelemesi bekliyor",
+    "{count} 个对话需要批准或错误检查",
+  ],
+  "{count} chats need approval or error review": [
+    "{count} sohbet onay veya hata incelemesi bekliyor",
+    "{count} 个对话需要批准或错误检查",
+  ],
   boards: ["pano", "个看板"],
   "chats on": ["sohbet ·", "个对话 ·"],
   "online hosts. Up to three excerpts per chat. Results stay in this view.": [
@@ -995,7 +1002,34 @@ export const messages: Record<string, readonly [string, string]> = {
     "无法读取消息队列。",
   ],
   "Could not update the board.": ["Pano güncellenemedi.", "无法更新看板。"],
+  "Could not update the board: {error}": [
+    "Pano güncellenemedi: {error}",
+    "无法更新看板：{error}",
+  ],
   "Could not save the layout.": ["Düzen kaydedilemedi.", "无法保存布局。"],
+  "Could not save the layout: {error}": [
+    "Düzen kaydedilemedi: {error}",
+    "无法保存布局：{error}",
+  ],
+  "Usage check unavailable.": [
+    "Kullanım kontrolü kullanılamıyor.",
+    "用量检查不可用。",
+  ],
+  "Reply comparison": ["Yanıt karşılaştırması", "回复对比"],
+  "Reply comparison print preview": [
+    "Yanıt karşılaştırması yazdırma önizlemesi",
+    "回复对比打印预览",
+  ],
+  "{minutes}m {seconds}s": ["{minutes} dk {seconds} sn", "{minutes}分{seconds}秒"],
+  "<1m": ["<1 dk", "<1分钟"],
+  "{count}m": ["{count} dk", "{count}分钟"],
+  "{count}h": ["{count} sa", "{count}小时"],
+  "{count}d": ["{count} g", "{count}天"],
+  "{hours}h {minutes}m": [
+    "{hours} sa {minutes} dk",
+    "{hours}小时{minutes}分钟",
+  ],
+  "{days}d {hours}h": ["{days} g {hours} sa", "{days}天{hours}小时"],
   "Stop requested": ["Durdurma istendi", "已请求停止"],
   Promoted: ["Öne alındı", "已提前发送"],
   "Restored to Compact": ["Kompakt taslağa geri alındı", "已恢复到紧凑草稿"],

@@ -30,8 +30,17 @@ test("curated Paseo themes have unique ids, both appearances, and WCAG-AA text c
   assert.ok(BOARD_THEMES.some((t) => t.appearance === "light"));
 
   for (const theme of BOARD_THEMES) {
-    const { background, raised, foreground, mutedForeground, border, control, ring } =
-      theme.colors;
+    const {
+      background,
+      raised,
+      foreground,
+      mutedForeground,
+      border,
+      control,
+      accent,
+      ring,
+    } = theme.colors;
+    assert.ok(accent, `${theme.id} must define an accent color`);
     for (const color of [
       background,
       raised,
@@ -39,6 +48,7 @@ test("curated Paseo themes have unique ids, both appearances, and WCAG-AA text c
       mutedForeground,
       border,
       control,
+      accent,
       ring,
     ]) {
       assert.match(color, /^#[0-9a-f]{6}$/i);
@@ -54,6 +64,28 @@ test("curated Paseo themes have unique ids, both appearances, and WCAG-AA text c
     assert.ok(
       contrastRatio(mutedForeground, raised) >= 4.5,
       `${theme.id} mutedForeground on raised contrast too low`,
+    );
+    const accentForeground =
+      theme.appearance === "light" ? "#ffffff" : background;
+    assert.ok(
+      contrastRatio(accent, accentForeground) >= 4.5,
+      `${theme.id} accent vs accentForeground contrast too low`,
+    );
+    assert.ok(
+      contrastRatio(accent, background) >= 4.5,
+      `${theme.id} accent on background contrast too low`,
+    );
+    assert.ok(
+      contrastRatio(accent, raised) >= 4.5,
+      `${theme.id} accent on raised contrast too low`,
+    );
+    assert.ok(
+      contrastRatio(accent, control) >= 4.5,
+      `${theme.id} accent on control contrast too low`,
+    );
+    assert.ok(
+      contrastRatio(ring, background) >= 3,
+      `${theme.id} ring on background contrast too low`,
     );
   }
 });

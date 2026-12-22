@@ -308,7 +308,11 @@ function ProviderUsageCard({
           {provider.windows.map((window) => {
             const pct = window.remainingPct;
             const fillColor = toneColor(theme, window.tone);
-            const countdown = formatResetCountdown(window.resetsAt);
+            const countdown = formatResetCountdown(
+              window.resetsAt,
+              Date.now(),
+              tr,
+            );
             return (
               <View key={window.id} style={{ gap: 3 }}>
                 <View
@@ -383,7 +387,9 @@ function ProviderUsageCard({
         </>
       ) : (
         <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-          {provider.error ?? tr("Usage data is unavailable on this host.")}
+          {provider.error
+            ? tr(provider.error)
+            : tr("Usage data is unavailable on this host.")}
         </Text>
       )}
     </View>
@@ -580,7 +586,7 @@ export function UsageModal({
                         : state.status === "unsupported"
                           ? tr("Host does not report usage")
                           : state.error
-                            ? state.error
+                            ? tr(state.error)
                             : tr("{count} available", {
                                 count: state.providers.filter(
                                   (p) => p.status === "available",

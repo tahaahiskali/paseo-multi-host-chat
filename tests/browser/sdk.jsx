@@ -54,7 +54,7 @@ const lightTheme = {
   colors: {
     foreground: "#111827",
     foregroundMuted: "#4b5b70",
-    accent: "#0284c7",
+    accent: "#0369a1",
     accentForeground: "#ffffff",
     surface0: "#f4f6f9",
     surface1: "#ffffff",
@@ -73,6 +73,8 @@ const streamListeners = new Map();
 const queueItems = new Map();
 const queueListeners = new Map();
 const agentListeners = new Set();
+const agentUpdateListeners = new Map();
+const agentActiveTurns = new Map();
 const timelinePrompts = new Map([
   ["studio/chat-0", ["Earlier daemon prompt 1", "Earlier daemon prompt 2"]],
 ]);
@@ -125,7 +127,11 @@ function replace(next, nextVersion = 2) {
   listeners.forEach((fn) => fn());
 }
 
+let dismissActiveModal = null;
 window.fixture = {
+  dismissModal() {
+    dismissActiveModal?.(false);
+  },
   calls: [],
   replies: {},
   queueActions: [],
@@ -135,10 +141,47 @@ window.fixture = {
   liveStreams: false,
   hold: false,
   failSave: false,
+  throwSave: null,
   failSend: false,
   holdSave: false,
+  activeTurnStartedAt: null,
   setTimelinePrompts(hostId, agentId, prompts) {
     timelinePrompts.set(hostId + "/" + agentId, [...prompts]);
+  },
+  setAgentActivity(hostId, agentId, lastActivityAt) {
+    for (const a of agents) {
+      if (a.hostId === hostId && a.id === agentId)
+        a.lastActivityAt = lastActivityAt;
+    }
+    agentListeners.forEach((fn) => fn());
+  },
+  pushAgentUpdate(hostId, agentId, update) {
+    const key = hostId + "/" + agentId;
+    if (update.kind === "remove") {
+      agentActiveTurns.delete(key);
+      agentUpdateListeners.get(key)?.forEach((fn) => fn(update));
+      return;
+    }
+    const a = agents.find((item) => item.hostId === hostId && item.id === agentId);
+    if (a && "status" in update) a.status = update.status;
+    if ("activeTurn" in update) agentActiveTurns.set(key, update.activeTurn);
+    const snapshot = {
+      ...a,
+      activeTurn: agentActiveTurns.has(key)
+        ? agentActiveTurns.get(key)
+        : a?.status === "running"
+          ? {
+              turnId: window.fixture.activeTurn ?? "turn-1",
+              ...(window.fixture.activeTurnStartedAt
+                ? { startedAt: window.fixture.activeTurnStartedAt }
+                : {}),
+            }
+          : null,
+    };
+    agentListeners.forEach((fn) => fn());
+    agentUpdateListeners
+      .get(key)
+      ?.forEach((fn) => fn({ kind: "upsert", agent: snapshot }));
   },
   flag(hostId, id, reason) {
     const agent = agents.find((a) => a.hostId === hostId && a.id === id);
@@ -284,7 +327,7 @@ export function useAgent(ref, select = (x) => x) {
     },
     () => {
       const a = agents.find((item) => item.ref.key === ref.key);
-      return a ? a.status : null;
+      return a ? a.status + "|" + a.lastActivityAt : null;
     },
   );
   const a = agents.find((a) => a.ref.key === ref.key);
@@ -326,6 +369,7 @@ export function useSettings(definition) {
         await new Promise((resolve) => {
           window.fixture.releaseSave = resolve;
         });
+      if (window.fixture.throwSave) throw new Error(window.fixture.throwSave);
       if (window.fixture.failSave || rev !== String(revision)) return false;
       replace(next);
       return true;
@@ -479,11 +523,26 @@ export const getPaseoClient = (hostId) => ({
           return {
             agent: {
               ...a,
-              activeTurn:
-                a?.status === "running"
-                  ? { turnId: window.fixture.activeTurn ?? "turn-1" }
+              activeTurn: agentActiveTurns.has(qKey)
+                ? agentActiveTurns.get(qKey)
+                : a?.status === "running"
+                  ? {
+                      turnId: window.fixture.activeTurn ?? "turn-1",
+                      ...(window.fixture.activeTurnStartedAt
+                        ? { startedAt: window.fixture.activeTurnStartedAt }
+                        : {}),
+                    }
                   : null,
             },
+          };
+        },
+        subscribe(listener) {
+          const set = agentUpdateListeners.get(qKey) ?? new Set();
+          set.add(listener);
+          agentUpdateListeners.set(qKey, set);
+          return () => {
+            set.delete(listener);
+            if (set.size === 0) agentUpdateListeners.delete(qKey);
           };
         },
         async reload() {
@@ -612,7 +671,15 @@ export function AgentChat({ agentId, hostId }) {
     </div>
   );
 }
-export function Modal({ open, children, title }) {
+export function Modal({ open, onOpenChange, children, title }) {
+  React.useEffect(() => {
+    if (!open) return;
+    dismissActiveModal = onOpenChange ?? null;
+    return () => {
+      if (dismissActiveModal === (onOpenChange ?? null))
+        dismissActiveModal = null;
+    };
+  }, [open, onOpenChange]);
   return open ? (
     <div role="dialog" aria-label={title}>
       {children}

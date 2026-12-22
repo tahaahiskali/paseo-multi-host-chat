@@ -1,6 +1,14 @@
 import { BoardModal, useCopy } from "./locales/language";
+import { usesBottomSheet } from "./locales/sheet";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import {
   useAgent,
   useAgents,
@@ -103,6 +111,8 @@ export function Picker({
   error: string;
 }) {
   const tr = useCopy();
+  const { width } = useWindowDimensions();
+  const sheet = usesBottomSheet(Platform.OS, width);
   const multi = !!addMany;
   const [pending, setPending] = useState<{ panel: Panel; label: string }[]>([]);
   const [byHost, setByHost] = useState(grouped);
@@ -114,7 +124,7 @@ export function Picker({
   const [hostId, setHostId] = useState(online[0]?.serverId ?? "");
   const [limit, setLimit] = useState(30);
   const [query, setQuery] = useState("");
-  const selected = online.find((h) => h.serverId === hostId);
+  const selected = online.find((h) => h.serverId === hostId) ?? online[0];
   const q = query.trim().toLowerCase();
   const agents = useAgents({
     hosts: selected ? [selected.serverId] : [],
@@ -170,34 +180,37 @@ export function Picker({
             ? tr("Add chats")
             : tr("Select existing chat")
       }
-      close={() => (pending.length ? setConfirmClose(true) : close())}
+      close={sheet ? close : () => (pending.length ? setConfirmClose(true) : close())}
       busy={saving}
     >
       <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
-        <ScrollView
-          horizontal
-          style={{ flexGrow: 0, minHeight: 39 }}
-          contentContainerStyle={{ gap: 5, alignItems: "center" }}
-        >
-          {online.map((h) => (
-            <Button
-              key={h.serverId}
-              label={
-                multi
-                  ? h.label +
-                    " · " +
-                    pending.filter((x) => x.panel.hostId === h.serverId).length
-                  : h.label
-              }
-              theme={theme}
-              selected={selected?.serverId === h.serverId}
-              action={() => {
-                setHostId(h.serverId);
-                setLimit(30);
-              }}
-            />
-          ))}
-        </ScrollView>
+        {online.length > 0 && (
+          <ScrollView
+            horizontal
+            style={{ flexGrow: 0, minHeight: 39 }}
+            contentContainerStyle={{ gap: 5, alignItems: "center" }}
+          >
+            {online.map((h) => (
+              <Button
+                key={h.serverId}
+                label={
+                  multi
+                    ? h.label +
+                      " · " +
+                      pending.filter((x) => x.panel.hostId === h.serverId)
+                        .length
+                    : h.label
+                }
+                theme={theme}
+                selected={selected?.serverId === h.serverId}
+                action={() => {
+                  setHostId(h.serverId);
+                  setLimit(30);
+                }}
+              />
+            ))}
+          </ScrollView>
+        )}
         {multi && (
           <View
             style={{
@@ -309,7 +322,7 @@ export function Picker({
             <Text style={{ color: theme.colors.foregroundMuted, padding: 12 }}>
               {selected
                 ? tr("No matching sessions.")
-                : tr("Select an online host.")}
+                : tr("No online hosts.")}
             </Text>
           )}
         </ScrollView>
