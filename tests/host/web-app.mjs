@@ -29,6 +29,7 @@ async function host(label, origin) {
   const home = path.join(temp, label);
   const work = path.join(home, "sample");
   await mkdir(work, { recursive: true });
+  await writeFile(path.join(work, "page.html"), "<h1>Sample page</h1>");
   const socket = createServer();
   socket.listen(0, address);
   await once(socket, "listening");
@@ -104,14 +105,19 @@ async function host(label, origin) {
     throw Error("Daemon did not become ready");
   }
   const stop = await start();
-  const credential = (
-    await readFile(path.join(home, "local-credential"), "utf8")
-  ).trim();
+  // Paseo 0.22 replaced this file with private IPC. Password-free loopback
+  // connections no longer need it.
+  const credential = await readFile(path.join(home, "local-credential"), "utf8")
+    .then((value) => value.trim())
+    .catch((error) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
   const connection = createHostClient(listen, {
     clientId: randomUUID(),
     clientType: "cli",
     appVersion: version,
-    localCredential: () => credential,
+    ...(credential ? { localCredential: () => credential } : {}),
     connectTimeoutMs: 10000,
     reconnect: { enabled: false },
   });
@@ -133,7 +139,7 @@ async function host(label, origin) {
       cwd: work,
       config: {
         provider: "mock/five-minute-stream",
-        options: { mockAssistantResponse: label + " checked " + title + "." },
+        options: { mockAssistantResponse: label + " checked " + title + ". See [page.html](page.html)." },
       },
       title,
     });
@@ -250,7 +256,7 @@ async function exercise() {
     "Studio checked Accessibility.",
   ];
   for (const reply of replies)
-    await dialog.getByText(reply, { exact: true }).first().waitFor();
+    await dialog.getByText(reply).first().waitFor();
 
   stage = "rendering the print preview";
   // Let Chromium print normally. Capture the real iframe content before cleanup.
@@ -340,6 +346,28 @@ async function exercise() {
     await inputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
     ["First draft", "", "", "Second draft", "", ""],
   );
+  stage = "returning from a file opened in a chat";
+  for (const [index, method] of [
+    [0, "button"],
+    [4, "shortcut"],
+  ]) {
+    const card = page.locator("[data-panel-key]").nth(index);
+    // Forwarded prompts quote the link as plain text. The reply comes last.
+    await card.getByText("page.html", { exact: true }).last().click();
+    await inputs.first().waitFor({ state: "detached" });
+    const back = button("Back to board");
+    if (method === "button") await back.click();
+    else {
+      // Paseo limits header buttons to the plugin's own host.
+      assert.equal(await back.count(), 0);
+      await page.keyboard.press("Control+Shift+H");
+    }
+    await inputs.nth(5).waitFor();
+    assert.deepEqual(
+      await inputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
+      ["First draft", "", "", "Second draft", "", ""],
+    );
+  }
   stage = "changing language inside a compact bottom sheet";
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Next").waitFor();
@@ -368,7 +396,8 @@ async function exercise() {
 try {
   await exercise();
   console.log("Bundled Paseo web app passed on " + version + ".");
-} catch {
+} catch (error) {
+  if (process.env.MHC_DEBUG) console.error(error);
   // Browser errors can contain host labels, paths and generated session IDs.
   console.error("Paseo web app failed while " + stage + ".");
   process.exitCode = 1;

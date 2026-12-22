@@ -6,7 +6,8 @@ import { useWorkspace, useHostStatus } from "./board-state";
 import { LayoutEditor } from "./layout-editor";
 import { CommandCenter, Profiles, type Profile } from "./command-center";
 import { BoardBar } from "./toolbar";
-import { Journal } from "./journal";
+import { openSession, runSession } from "./session";
+import { rememberBoard, syncReturnButtons } from "./return";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Text, View } from "react-native";
 import {
@@ -44,7 +45,6 @@ import {
   CardDiscardDraftButton,
   NewBoardModal,
 } from "./chat-card";
-import { DraftStore } from "./drafts";
 import { PromptHistoryStore } from "./history";
 import { Picker } from "./picker";
 import { UsageModal } from "./usage-ui";
@@ -62,7 +62,7 @@ export function MultiHostScreen(props: PluginScreenProps) {
     </LanguageProvider>
   );
 }
-function BoardScreen({ theme, layout, host }: PluginScreenProps) {
+function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
   const tr = useCopy();
   const colors = surfaceColors(theme);
   const hosts = distinguishHosts(useHosts());
@@ -76,7 +76,8 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   useEffect(() => {
     assignedColors.current = hostColors;
   }, [hostColors]);
-  const [store] = useState(() => new DraftStore());
+  const sessionKey = host?.id ?? "standalone";
+  const [{ store, journal }] = useState(() => openSession(sessionKey));
   const {
     settings,
     workspace,
@@ -98,10 +99,23 @@ function BoardScreen({ theme, layout, host }: PluginScreenProps) {
   const panels = board.panels ?? [];
   const keys = new Set(panels.map(panelKey));
   const workspaceKeys = allPanelKeys(workspace);
-  const [journal] = useState(
-    () => new Journal(host?.id ?? "standalone", store),
+  useEffect(
+    () => runSession(sessionKey, store, journal),
+    [sessionKey, store, journal],
   );
-  useEffect(journal.start, [journal]);
+  useEffect(() => {
+    rememberBoard(() => openScreen({ screenId: "board" }));
+  }, [openScreen]);
+  const workspaceIds = useAgents({
+    groupBy: (a) => a.workspaceId ?? "",
+    where: (a) =>
+      a.hostId === host?.id &&
+      keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
+  })
+    .map((group) => group.key)
+    .sort()
+    .join("\n");
+  useEffect(() => syncReturnButtons(workspaceIds.split("\n")), [workspaceIds]);
   const { tasks: savedTasks, history: taskHistory } = useSyncExternalStore(
     journal.subscribe,
     journal.snapshot,

@@ -15,7 +15,7 @@ export type RecordItem = {
   statuses: Record<string, Outcome>;
 };
 export type Template = { name: string; prompt: string };
-type Session = {
+export type Session = {
   history: RecordItem[];
   templates: Template[];
   tasks: Map<string, TeamDraft>;
@@ -101,9 +101,14 @@ export class Journal {
   enabled = false;
   issue = "";
   ready = false;
-  constructor(key: string, drafts: DraftStore) {
+  constructor(key: string, drafts: DraftStore, state?: Session) {
     this.key = key;
     this.drafts = drafts;
+    if (state)
+      this.state = {
+        ...state,
+        tasks: new Map([...state.tasks].map(([k, t]) => [k, unfinished(t)])),
+      };
   }
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -178,21 +183,44 @@ export class Journal {
       });
     };
   };
+  // Work kept in memory since the board last closed is newer than the saved
+  // copy. Keep it, and leave it out of the baseline so the next save adds it.
   private load(saved: Backup) {
+    const memory = this.state;
+    const newer = new Set(this.drafts.snapshot().map(([key]) => key));
     this.drafts.restore(saved.drafts);
-    this.state = {
+    const loaded: Session = {
       tasks: new Map([...saved.tasks].map(([k, t]) => [k, unfinished(t)])),
       history: saved.history,
       templates: saved.templates,
     };
+    const ids = new Set(memory.history.map((item) => item.id));
+    const names = new Set(memory.templates.map((item) => item.name));
+    this.state = {
+      tasks: new Map([...loaded.tasks, ...memory.tasks]),
+      history: [
+        ...memory.history,
+        ...loaded.history.filter((item) => !ids.has(item.id)),
+      ].slice(0, 50),
+      templates: [
+        ...memory.templates,
+        ...loaded.templates.filter((item) => !names.has(item.name)),
+      ].slice(0, 20),
+    };
     this.enabled = true;
     this.persisted = saved;
     this.baseline = {
-      ...this.state,
-      drafts: this.drafts.snapshot(),
+      ...loaded,
+      drafts: [
+        ...this.drafts.snapshot().filter(([key]) => !newer.has(key)),
+        ...saved.drafts.filter(([key]) => newer.has(key)),
+      ],
       revision: saved.revision,
     };
     this.revision = saved.revision;
+    return (
+      newer.size + memory.tasks.size + ids.size + names.size > 0
+    );
   }
   skip() {
     if (this.working) return;
@@ -236,10 +264,10 @@ export class Journal {
           if (!saved) return;
           const keys = await derive(password, saved.salt);
           const data = await unseal(saved, this.key, keys);
-          this.load(data);
+          const kept = this.load(data);
           this.keys = keys;
           this.sealed = undefined;
-          this.changed = false;
+          this.changed = kept;
         } else if (action === "erase") {
           await transact(db, this.key, this.revision, undefined);
           this.enabled = false;
