@@ -161,3 +161,36 @@ test("interruptAgent prefers native cancel when present and falls back to reload
     /unavailable/,
   );
 });
+
+test("a late group withdrawal restores text and attachments after the UI timeout", async (t) => {
+  const { execute } = await import("../client/broadcast.ts");
+  const { DraftStore } = await import("../client/drafts.ts");
+  const { panelKey } = await import("../client/layout.ts");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = new DraftStore();
+  const target = { hostId: "studio", agentId: "a" };
+  const key = panelKey(target);
+  const item = { id: "original", text: "Keep me", state: "queued", attachments: [{ name: "note" }] };
+  const started = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const queue = {
+    list: async () => ({ items: [item] }),
+    withdraw: (id) => {
+      assert.equal(id, item.id);
+      started.resolve();
+      return response.promise;
+    },
+  };
+  const connect = () => ({ agents: { ref: () => ({ queue }) } });
+  const intent = { target, id: item.id, action: "Restore next" };
+  const work = execute(connect, intent, store);
+  await started.promise;
+  t.mock.timers.tick(12001);
+  await assert.rejects(work, /did not respond/);
+  assert.equal(store.get(key).busy, "withdrawing");
+  response.resolve({ withdrawn: true, item });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(store.get(key).busy, undefined);
+  assert.equal(store.get(key).text, item.text);
+  assert.deepEqual(store.get(key).attachments, item.attachments);
+});

@@ -58,12 +58,14 @@ export async function execute(
     if (!r.promoted) throw Error("Message already changed");
     return "Promoted";
   }
-  await store.restoreQueued(panelKey(target), async () => {
-    const r = await bounded(
-      withdrawQueuedMessage(connect, hostId, agentId, id),
-    );
-    if (!r.withdrawn) throw Error("Message already changed");
-    return { text: r.text, attachments: r.attachments };
-  });
+  // Bound the UI wait, not the withdrawal. Once the daemon removes the
+  // message, its late reply may be the only copy of the text and files.
+  await bounded(
+    store.restoreQueued(panelKey(target), async () => {
+      const r = await withdrawQueuedMessage(connect, hostId, agentId, id);
+      if (!r.withdrawn) throw Error("Message already changed");
+      return { text: r.text, attachments: r.attachments };
+    }),
+  );
   return "Restored to Compact";
 }
