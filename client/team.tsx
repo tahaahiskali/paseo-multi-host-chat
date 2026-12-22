@@ -600,7 +600,7 @@ export function Team({
             {lastPlan && lastTarget && lastStatus &&
               (lastPlan.targets.length !== lastPlan.pipelineSteps || lastStatus !== "Delivered") && (
                 <Text style={muted} accessibilityLiveRegion="polite">
-                  {tr("Last pipeline step")} · {lastPlan.targets.length}/{lastPlan.pipelineSteps} ·{" "}
+                  {tr("Pipeline")} {tr("· Last observed")} · {lastPlan.targets.length}/{lastPlan.pipelineSteps} ·{" "}
                   {lastTarget.title} · {lastTarget.host} · {tr(lastStatus)}
                 </Text>
               )}

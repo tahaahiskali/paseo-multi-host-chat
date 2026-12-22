@@ -69,7 +69,7 @@ await withBoardPage(async (page, url) => {
   });
   await click("Board tasks");
   await button("Pipeline").waitFor();
-  await page.getByText(/Last pipeline step.*1.*3.*Unconfirmed/).waitFor();
+  await page.getByText(/Pipeline.*Last observed.*1.*3.*Unconfirmed/).waitFor();
   assert.equal(await button("Start pipeline").count(), 0);
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 1);
   await page.reload();
