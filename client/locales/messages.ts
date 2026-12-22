@@ -796,10 +796,6 @@ export const messages: Record<string, readonly [string, string]> = {
     "Mesaj göndermek için HTTPS veya localhost kullan.",
     "请使用 HTTPS 或 localhost 发送消息。",
   ],
-  "Print is unavailable in this client. Use Markdown.": [
-    "Bu istemcide yazdırma kullanılamıyor. Markdown kullan.",
-    "此客户端无法打印，请使用 Markdown。",
-  ],
   "Host did not respond in time.": [
     "Makine zamanında yanıt vermedi.",
     "主机未及时响应。",

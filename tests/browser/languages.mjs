@@ -89,6 +89,29 @@ await withBoardPage(async (page, url) => {
   await click("列表");
   assert.equal(await instruction.inputValue(), "Add chat");
   await click("返回任务");
+  // The exported file follows the interface language, not only its button.
+  await page.evaluate(() => {
+    window.fixture.replies["studio/chat-0"] = ["Common. Unique A."];
+    window.fixture.replies["lab/chat-0"] = ["Common. Unique B."];
+  });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "对比", exact: true })
+    .click();
+  // Read the blob in the page. A sandboxed browser may hide its downloads.
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      URL.createObjectURL = create;
+      window.exported = blob.text();
+      return create(blob);
+    };
+  });
+  await click("导出 Markdown");
+  const exported = await page.evaluate(() => window.exported);
+  assert.match(exported, /^# 回复对比\n/);
+  assert.match(exported, /Unique A/);
+  await click("返回任务");
   await click("发送到所选对话 (2)");
   await page.getByRole("textbox", { name: "共享消息" }).fill("Try demo");
   await click("审核消息");

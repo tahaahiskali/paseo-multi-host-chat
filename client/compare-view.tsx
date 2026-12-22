@@ -47,7 +47,7 @@ export function CompareView({
   const save = (format: "md" | "print") => {
     try {
       warn("");
-      exportComparison(items, format);
+      exportComparison(items, format, tr);
     } catch {
       warn("Export unavailable. Try a desktop browser.");
     }

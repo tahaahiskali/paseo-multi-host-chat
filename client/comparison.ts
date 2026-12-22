@@ -54,7 +54,7 @@ export function markdown(items: Answer[], tr: CopyFn = defaultCopy) {
 export function exportComparison(
   items: Answer[],
   format: "md" | "print",
-  tr: CopyFn = defaultCopy,
+  tr: CopyFn,
 ) {
   if (format === "md") {
     const url = URL.createObjectURL(
@@ -96,6 +96,6 @@ export function exportComparison(
     setTimeout(() => frame.remove(), 120000);
   } catch {
     frame.remove();
-    throw Error(tr("Print is unavailable in this client. Use Markdown."));
+    throw Error("Print is unavailable in this client. Use Markdown.");
   }
 }
