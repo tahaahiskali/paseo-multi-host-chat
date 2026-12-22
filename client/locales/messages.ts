@@ -338,6 +338,7 @@ export const messages: Record<string, readonly [string, string]> = {
   "No matching commands": ["Eşleşen komut yok", "没有匹配的命令"],
   "No matching reply yet.": ["Henüz eşleşen yanıt yok.", "暂无匹配的回复。"],
   "No matching sessions.": ["Eşleşen oturum yok.", "没有匹配的会话。"],
+  "No online hosts.": ["Çevrimiçi makine yok.", "没有在线主机。"],
   "No providers reported usage on this host.": [
     "Bu makinede kullanım bilgisi yok.",
     "此主机没有用量数据。",
@@ -500,7 +501,6 @@ export const messages: Record<string, readonly [string, string]> = {
   ],
   Select: ["Seç", "选择"],
   "Select an action": ["İşlem seç", "选择操作"],
-  "Select an online host.": ["Çevrimiçi bir makine seç.", "请选择在线主机。"],
   "Select existing chat": ["Mevcut sohbeti seç", "选择已有对话"],
   Selected: ["Seçildi", "已选择"],
   "Selected card to move": ["Taşınacak kart seçildi", "已选择要移动的卡片"],
