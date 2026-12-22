@@ -244,6 +244,13 @@ export function Team({
       ["Unconfirmed", "Offline"].includes(statuses[panelKey(t)]),
     ) ?? [];
   const attempted = Object.keys(statuses).length > 0;
+  const lastPlan = journal.snapshot().history.find(
+    (item) => item.board === boardId && item.pipelineSteps !== undefined,
+  );
+  const lastTarget = lastPlan?.targets.at(-1);
+  const lastStatus = lastPlan && lastTarget
+    ? lastPlan.statuses[panelKey(lastTarget)]
+    : undefined;
   const onlineKey = JSON.stringify([...online]);
   const hasWork = attempted
     ? pending.length > 0
@@ -590,6 +597,13 @@ export function Team({
           />
         ) : (
           <>
+            {lastPlan && lastTarget && lastStatus &&
+              (lastPlan.targets.length !== lastPlan.pipelineSteps || lastStatus !== "Delivered") && (
+                <Text style={muted} accessibilityLiveRegion="polite">
+                  {tr("Last pipeline step")} · {lastPlan.targets.length}/{lastPlan.pipelineSteps} ·{" "}
+                  {lastTarget.title} · {lastTarget.host} · {tr(lastStatus)}
+                </Text>
+              )}
             <View style={row}>
               <Button
                 theme={theme}
