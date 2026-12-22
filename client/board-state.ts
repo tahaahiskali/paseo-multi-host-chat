@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { defineSettings } from "@getpaseo/plugin";
 import {
   useSettings,
   getPaseoClient,
   type PluginHostSummary,
 } from "@getpaseo/plugin/client";
+import { useCopy } from "./locales/language";
+import { formatBoardIssue } from "./locales/format";
 import {
   migrateWorkspace,
   workspaceSchema,
@@ -24,10 +26,32 @@ const settingsDefinition = defineSettings({
 });
 const initial = workspaceSchema.parse({});
 
+type IssueState =
+  | { kind: "raw"; text: string }
+  | {
+      kind: "detail";
+      key:
+        | "Could not save the layout: {error}"
+        | "Could not update the board: {error}";
+      detail: string;
+    };
+
 export function useWorkspace(store: DraftStore) {
+  const tr = useCopy();
   const settings = useSettings(settingsDefinition);
   const workspace = settings.status === "ready" ? settings.values : initial;
-  const [issue, setIssue] = useState("");
+  const [issueState, setIssueState] = useState<IssueState>({
+    kind: "raw",
+    text: "",
+  });
+  const setIssue = useCallback(
+    (text: string) => setIssueState({ kind: "raw", text }),
+    [],
+  );
+  const issue =
+    issueState.kind === "detail"
+      ? formatBoardIssue(issueState.key, issueState.detail, tr)
+      : issueState.text;
   const saving = useRef(false);
   const busy = settings.status !== "ready" || settings.saving;
   async function saveWorkspace(next: Workspace, detachingKey?: string) {
@@ -51,11 +75,15 @@ export function useWorkspace(store: DraftStore) {
         "The layout changed or could not be saved. Check the board and retry.",
       );
     } catch (err) {
-      setIssue(
-        err instanceof Error && err.message
-          ? `Could not save the layout: ${err.message}`
-          : "Could not save the layout.",
-      );
+      if (err instanceof Error && err.message) {
+        setIssueState({
+          kind: "detail",
+          key: "Could not save the layout: {error}",
+          detail: err.message,
+        });
+      } else {
+        setIssue("Could not save the layout.");
+      }
     } finally {
       saving.current = false;
     }
@@ -66,11 +94,15 @@ export function useWorkspace(store: DraftStore) {
     try {
       return saveWorkspace(updateActiveBoard(workspace, change), detachingKey);
     } catch (err) {
-      setIssue(
-        err instanceof Error && err.message
-          ? `Could not update the board: ${err.message}`
-          : "Could not update the board.",
-      );
+      if (err instanceof Error && err.message) {
+        setIssueState({
+          kind: "detail",
+          key: "Could not update the board: {error}",
+          detail: err.message,
+        });
+      } else {
+        setIssue("Could not update the board.");
+      }
       return Promise.resolve(false);
     }
   }

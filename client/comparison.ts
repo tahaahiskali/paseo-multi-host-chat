@@ -1,5 +1,7 @@
 import type { Target } from "./collaboration.ts";
+import { translator, type CopyFn } from "./locales/copy.ts";
 export type Answer = { target: Target; value: string };
+const defaultCopy = translator("en");
 
 export function commonPoints(items: Answer[]) {
   const groups = new Map<string, { line: string; origins: number[] }>();
@@ -28,10 +30,10 @@ export function answerLabel({ target: t }: Answer) {
     .join(" · ")
     .replace(/[\r\n]+/g, " ");
 }
-export function markdown(items: Answer[]) {
+export function markdown(items: Answer[], tr: CopyFn = defaultCopy) {
   return (
     [
-      "# Reply comparison",
+      "# " + tr("Reply comparison"),
       ...items.map((item, i) => {
         const heading = answerLabel(item).replace(/[\\*_[\]<>#`!|]/g, "\\$&");
         let width = 3;
@@ -49,10 +51,14 @@ export function markdown(items: Answer[]) {
     ].join("\n\n") + "\n"
   );
 }
-export function exportComparison(items: Answer[], format: "md" | "print") {
+export function exportComparison(
+  items: Answer[],
+  format: "md" | "print",
+  tr: CopyFn = defaultCopy,
+) {
   if (format === "md") {
     const url = URL.createObjectURL(
-      new Blob([markdown(items)], { type: "text/markdown;charset=utf-8" }),
+      new Blob([markdown(items, tr)], { type: "text/markdown;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
@@ -62,7 +68,7 @@ export function exportComparison(items: Answer[], format: "md" | "print") {
     return;
   }
   const frame = document.createElement("iframe");
-  frame.title = "Reply comparison print preview";
+  frame.title = tr("Reply comparison print preview");
   frame.style.cssText =
     "position:fixed;left:-200vw;top:0;width:800px;height:1000px;border:0";
   document.body.appendChild(frame);
@@ -70,7 +76,7 @@ export function exportComparison(items: Answer[], format: "md" | "print") {
     const doc = frame.contentDocument,
       win = frame.contentWindow;
     if (!doc || !win) throw Error();
-    doc.title = "Reply comparison";
+    doc.title = tr("Reply comparison");
     doc.body.style.cssText =
       "font:14px/1.55 system-ui;color:#14283d;margin:30px;overflow-wrap:anywhere";
     function append(tag: string, text: string) {
@@ -90,6 +96,6 @@ export function exportComparison(items: Answer[], format: "md" | "print") {
     setTimeout(() => frame.remove(), 120000);
   } catch {
     frame.remove();
-    throw Error("Print is unavailable in this client. Use Markdown.");
+    throw Error(tr("Print is unavailable in this client. Use Markdown."));
   }
 }

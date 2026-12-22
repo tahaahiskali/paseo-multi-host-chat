@@ -22,12 +22,54 @@ await withBoardPage(async (page, url) => {
   await page
     .getByRole("checkbox", { name: "Seç Session 0", exact: true })
     .click();
+  await page.evaluate(() => {
+    window.fixture.activeTurnStartedAt = new Date(
+      Date.now() - 65_000,
+    ).toISOString();
+    window.fixture.setAgentStatus("lab", "chat-0", "idle");
+    window.fixture.setAgentActivity(
+      "lab",
+      "chat-0",
+      new Date(Date.now() - 5 * 60_000).toISOString(),
+    );
+  });
   await click("Sohbetleri ekle (2)");
+  // Verify localized attention notice, elapsed/last-activity units, and thrown save errors in Turkish.
+  await page.getByText(/^1 dk \d+ sn$/).waitFor();
+  await page.getByText("5 dk", { exact: true }).waitFor();
+  await click("Pano ayarları");
+  await click("Hataları ve onayları bildir");
+  await page.evaluate(() => window.fixture.flag("lab", "chat-0", "permission"));
+  await page
+    .getByText("1 sohbet onay veya hata incelemesi bekliyor", { exact: true })
+    .waitFor();
+  assert.equal(await page.getByText(/chat needs/).count(), 0);
+  await page.evaluate(() => {
+    window.fixture.throwSave = "disk full";
+  });
+  await click("Tam");
+  await page
+    .getByText("Düzen kaydedilemedi: disk full", { exact: true })
+    .waitFor();
+  await page.evaluate(() => {
+    window.fixture.throwSave = null;
+  });
   const field = page.locator("textarea").first();
   await field.fill("Add chat");
   await click("Pano ayarları");
   await click("简体中文");
   await click("关闭");
+  // Switching language updates visible localized banners and duration units without losing drafts.
+  await page
+    .getByText("1 个对话需要批准或错误检查", { exact: true })
+    .waitFor();
+  await page
+    .getByText("无法保存布局：disk full", { exact: true })
+    .waitFor();
+  await page.getByText("5分钟", { exact: true }).waitFor();
+  await page.getByText(/^1分\d+秒$/).waitFor();
+  await page.evaluate(() => window.fixture.flag("lab", "chat-0", null));
+  await click("紧凑");
   assert.equal(await field.inputValue(), "Add chat");
   await click("看板任务");
   await click("选择 Session 0 · Studio");

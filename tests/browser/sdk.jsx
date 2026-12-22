@@ -139,10 +139,19 @@ window.fixture = {
   liveStreams: false,
   hold: false,
   failSave: false,
+  throwSave: null,
   failSend: false,
   holdSave: false,
+  activeTurnStartedAt: null,
   setTimelinePrompts(hostId, agentId, prompts) {
     timelinePrompts.set(hostId + "/" + agentId, [...prompts]);
+  },
+  setAgentActivity(hostId, agentId, lastActivityAt) {
+    for (const a of agents) {
+      if (a.hostId === hostId && a.id === agentId)
+        a.lastActivityAt = lastActivityAt;
+    }
+    agentListeners.forEach((fn) => fn());
   },
   flag(hostId, id, reason) {
     const agent = agents.find((a) => a.hostId === hostId && a.id === id);
@@ -288,7 +297,7 @@ export function useAgent(ref, select = (x) => x) {
     },
     () => {
       const a = agents.find((item) => item.ref.key === ref.key);
-      return a ? a.status : null;
+      return a ? a.status + "|" + a.lastActivityAt : null;
     },
   );
   const a = agents.find((a) => a.ref.key === ref.key);
@@ -330,6 +339,7 @@ export function useSettings(definition) {
         await new Promise((resolve) => {
           window.fixture.releaseSave = resolve;
         });
+      if (window.fixture.throwSave) throw new Error(window.fixture.throwSave);
       if (window.fixture.failSave || rev !== String(revision)) return false;
       replace(next);
       return true;
@@ -485,7 +495,12 @@ export const getPaseoClient = (hostId) => ({
               ...a,
               activeTurn:
                 a?.status === "running"
-                  ? { turnId: window.fixture.activeTurn ?? "turn-1" }
+                  ? {
+                      turnId: window.fixture.activeTurn ?? "turn-1",
+                      ...(window.fixture.activeTurnStartedAt
+                        ? { startedAt: window.fixture.activeTurnStartedAt }
+                        : {}),
+                    }
                   : null,
             },
           };
