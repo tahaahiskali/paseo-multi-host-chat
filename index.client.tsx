@@ -63,7 +63,7 @@ export default function contribute(client: PluginClientContext) {
     action: "return-to-board",
     combo: "Mod+Shift+H",
   });
-  installReturnButtons((workspaceId) =>
+  const buttons = installReturnButtons((workspaceId) =>
     client.addHeaderButton({
       id: "return-to-board",
       workspaceId,
@@ -76,7 +76,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
   return () => {
-    installReturnButtons();
+    buttons();
     keys();
     action();
     forgetBoard();

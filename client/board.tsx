@@ -13,6 +13,7 @@ import { Platform, Text, View } from "react-native";
 import {
   useAgents,
   useHosts,
+  useWorkspaces,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import { AgentChat, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -106,13 +107,8 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
   useEffect(() => {
     rememberBoard(() => openScreen({ screenId: "board" }));
   }, [openScreen]);
-  const workspaceIds = useAgents({
-    groupBy: (a) => a.workspaceId ?? "",
-    where: (a) =>
-      a.hostId === host?.id &&
-      keys.has(panelKey({ hostId: a.hostId, agentId: a.id })),
-  })
-    .map((group) => group.key)
+  const workspaceIds = useWorkspaces()
+    .map((ref) => ref.id)
     .sort()
     .join("\n");
   useEffect(() => syncReturnButtons(workspaceIds.split("\n")), [workspaceIds]);

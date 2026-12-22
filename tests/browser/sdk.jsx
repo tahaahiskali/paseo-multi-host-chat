@@ -319,6 +319,12 @@ export const useAgents = (query = {}) => {
   }
   return matched.map((a) => a.ref);
 };
+const workspaces = hosts.map((host) => ({
+  kind: "workspace",
+  hostId: host.serverId,
+  id: "workspace-" + host.serverId,
+}));
+export const useWorkspaces = () => workspaces;
 export function useAgent(ref, select = (x) => x) {
   useSyncExternalStore(
     (fn) => {

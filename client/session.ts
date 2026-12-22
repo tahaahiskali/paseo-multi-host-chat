@@ -1,30 +1,47 @@
 import { DraftStore } from "./drafts.ts";
 import { Journal, type Session } from "./journal.ts";
 
-type Kept = { store: DraftStore; state?: Session };
+type Live = { journal: Journal; boards: number; stop: () => void };
+type Kept = { store: DraftStore; state?: Session; live?: Live };
 // Opening a file or another chat unmounts the board. Unsent work belongs to
 // the plugin installation, so it stays here until the plugin itself stops.
 const kept = new Map<string, Kept>();
 
+// Paseo can keep a covered board mounted and open another one above it. Both
+// use one journal, or they would overwrite each other's saved copy.
 export function openSession(hostId: string) {
   let entry = kept.get(hostId);
   if (!entry) kept.set(hostId, (entry = { store: new DraftStore() }));
   return {
     store: entry.store,
-    journal: new Journal(hostId, entry.store, entry.state),
+    journal:
+      entry.live?.journal ?? new Journal(hostId, entry.store, entry.state),
   };
 }
 
 export function runSession(hostId: string, store: DraftStore, journal: Journal) {
   const entry = kept.get(hostId) ?? { store };
   kept.set(hostId, entry);
-  const stop = journal.start();
-  const unsubscribe = journal.subscribe(() => {
-    if (journal.protected) store.unlockWithdrawals();
-  });
+  if (entry.live?.journal !== journal) {
+    const stop = journal.start();
+    const unsubscribe = journal.subscribe(() => {
+      if (journal.protected) store.unlockWithdrawals();
+    });
+    entry.live = {
+      journal,
+      boards: 0,
+      stop: () => {
+        unsubscribe();
+        stop();
+      },
+    };
+  }
+  const live = entry.live;
+  live.boards++;
   return () => {
-    unsubscribe();
-    stop();
+    if (--live.boards) return;
+    live.stop();
+    if (entry.live === live) entry.live = undefined;
     // A protected board locks again when it closes. Its encrypted copy holds
     // the drafts, so do not leave readable ones behind.
     if (journal.protected && !journal.issue) {

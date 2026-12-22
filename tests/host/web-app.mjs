@@ -390,6 +390,22 @@ async function exercise() {
   );
   await page.reload();
   await button("看板设置").waitFor({ timeout: 30000 });
+
+  stage = "returning from a chat outside the open board";
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await click("看板设置");
+  await click("English");
+  await click("Close");
+  await inputs.nth(5).waitFor();
+  await click("New board");
+  await field("New board name").fill("Empty");
+  await click("Create board");
+  await inputs.first().waitFor({ state: "detached" });
+  await page.getByText("sample", { exact: true }).nth(1).click();
+  await click("Back to board");
+  await button("Edit layout").waitFor();
+  await page.keyboard.press("Alt+Shift+Digit1");
+  await inputs.nth(5).waitFor();
   assert.equal(errors.length, 0);
 }
 

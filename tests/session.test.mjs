@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { clearSessions, openSession, runSession } from "../client/session.ts";
 import {
   forgetBoard,
+  installReturnButtons,
   rememberBoard,
-  ReturnButtons,
   returnToBoard,
+  syncReturnButtons,
 } from "../client/return.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -69,28 +70,38 @@ test("a protected board leaves no readable drafts behind", () => {
   clearSessions();
 });
 
-test("returning opens the last board across plugin installations", () => {
-  const seen = [];
-  returnToBoard(() => seen.push("fallback"));
-  rememberBoard(() => seen.push("studio"));
-  returnToBoard(() => seen.push("fallback"));
-  forgetBoard();
-  returnToBoard(() => seen.push("fallback"));
-  assert.deepEqual(seen, ["fallback", "studio", "fallback"]);
-});
-
-test("return buttons follow the workspaces on the board", () => {
+const fakeHost = () => {
   const live = new Set();
-  const buttons = new ReturnButtons((id) => {
+  const add = (id) => {
     assert.ok(!live.has(id));
     live.add(id);
     return { remove: () => live.delete(id) };
-  });
-  buttons.sync(["a", "b", ""]);
-  buttons.sync(["b", "c"]);
-  assert.deepEqual([...live].sort(), ["b", "c"]);
-  buttons.sync([]);
-  assert.equal(live.size, 0);
+  };
+  return { live, add };
+};
+
+test("every installation leads back to the last opened board", () => {
+  const seen = [];
+  const studio = fakeHost();
+  const lab = fakeHost();
+  const stopStudio = installReturnButtons(studio.add);
+  returnToBoard(() => seen.push("fallback"));
+  rememberBoard(() => seen.push("studio"));
+  syncReturnButtons(["a", "b", ""]);
+  // A host that connects later still offers the way back.
+  const stopLab = installReturnButtons(lab.add);
+  assert.deepEqual([...studio.live].sort(), ["a", "b"]);
+  assert.deepEqual([...lab.live].sort(), ["a", "b"]);
+  syncReturnButtons(["b", "c"]);
+  assert.deepEqual([...lab.live].sort(), ["b", "c"]);
+  returnToBoard(() => seen.push("fallback"));
+  // Stopping the board's own plugin leaves nothing to return to.
+  stopStudio();
+  forgetBoard();
+  assert.equal(studio.live.size + lab.live.size, 0);
+  returnToBoard(() => seen.push("fallback"));
+  stopLab();
+  assert.deepEqual(seen, ["fallback", "studio", "fallback"]);
 });
 
 test("late group receipts survive remounts without resending", async () => {
@@ -174,4 +185,21 @@ test("only an ongoing withdrawal crosses a protected close and waits for unlock"
     assert.equal(openSession("studio").store.get(chat).text, "");
     clearSessions();
   }
+});
+
+test("a covered board and its copy share one journal until both close", () => {
+  const first = openSession("studio");
+  const stopFirst = runSession("studio", first.store, first.journal);
+  const copy = openSession("studio");
+  assert.equal(copy.journal, first.journal);
+  assert.equal(copy.store, first.store);
+  const stopCopy = runSession("studio", copy.store, copy.journal);
+  stopFirst();
+  copy.journal.template("Review", "Check this");
+  assert.equal(openSession("studio").journal, copy.journal);
+  stopCopy();
+  const next = openSession("studio");
+  assert.notEqual(next.journal, copy.journal);
+  assert.equal(next.journal.snapshot().templates[0].name, "Review");
+  clearSessions();
 });
