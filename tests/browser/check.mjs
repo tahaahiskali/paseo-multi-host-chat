@@ -2,6 +2,34 @@ import assert from "node:assert/strict";
 import { withBoardPage } from "./board-page.mjs";
 
 await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(5000);
+  await page.goto(url);
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => window.fixture.resetPanels(1));
+  const input = page.locator("[data-compact-input]").first();
+  await input.focus();
+  for (const role of ["prevented", "menu", "dialog", "listbox"]) {
+    await input.evaluate((field, role) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape", bubbles: true, cancelable: true,
+      });
+      const overlay = document.createElement("div");
+      if (role === "prevented") event.preventDefault();
+      else {
+        overlay.setAttribute("role", role);
+        overlay.textContent = "Options";
+        document.body.append(overlay);
+      }
+      field.dispatchEvent(event);
+      overlay.remove();
+    }, role);
+    assert.equal(await page.evaluate(() => window.fixture.interrupts.length), 0, role);
+  }
+  await input.press("Escape");
+  assert.equal(await page.evaluate(() => window.fixture.interrupts.length), 1);
+});
+
+await withBoardPage(async (page, url) => {
   const errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);

@@ -21,6 +21,20 @@ type Handlers = {
 const handlers = new Map<Element, Handlers>();
 const onKey = (event: KeyboardEvent) => {
   if (!(event.target instanceof Element)) return;
+  if (event.key === "Escape") {
+    if (event.defaultPrevented) return;
+    // A menu can be portaled outside the card while focus stays in its field.
+    const overlays = document.querySelectorAll(
+      'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]',
+    );
+    for (const overlay of Array.from(overlays)) {
+      if (
+        !overlay.closest('[hidden], [aria-hidden="true"], [inert]') &&
+        overlay.getClientRects().length &&
+        getComputedStyle(overlay).visibility !== "hidden"
+      ) return;
+    }
+  }
   const target = event.target;
   const field =
     event.key === "Escape"
@@ -149,8 +163,7 @@ export function useComposerInput({
         }
         if (
           isRunningRef.current &&
-          event.target instanceof Node &&
-          !document.querySelector('dialog[open], [role="dialog"]')
+          event.target instanceof Node
         ) {
           const cardRoot = field.closest('[data-testid="mhc-card"]');
           if (cardRoot && cardRoot.contains(event.target)) {
