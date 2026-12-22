@@ -54,7 +54,7 @@ const lightTheme = {
   colors: {
     foreground: "#111827",
     foregroundMuted: "#4b5b70",
-    accent: "#0284c7",
+    accent: "#0369a1",
     accentForeground: "#ffffff",
     surface0: "#f4f6f9",
     surface1: "#ffffff",
