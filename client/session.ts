@@ -19,13 +19,17 @@ export function runSession(hostId: string, store: DraftStore, journal: Journal) 
   const entry = kept.get(hostId) ?? { store };
   kept.set(hostId, entry);
   const stop = journal.start();
+  const unsubscribe = journal.subscribe(() => {
+    if (journal.protected) store.unlockWithdrawals();
+  });
   return () => {
+    unsubscribe();
     stop();
     // A protected board locks again when it closes. Its encrypted copy holds
     // the drafts, so do not leave readable ones behind.
     if (journal.protected && !journal.issue) {
       if (kept.get(hostId) === entry)
-        kept.set(hostId, { store: new DraftStore(store.results) });
+        kept.set(hostId, { store: store.afterLock() });
     } else entry.state = journal.snapshot();
   };
 }

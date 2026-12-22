@@ -59,6 +59,7 @@ test("a protected board leaves no readable drafts behind", () => {
   store.setText(chat, "Secret");
   const journal = {
     start: () => () => {},
+    subscribe: () => () => {},
     protected: true,
     issue: "",
     snapshot: () => ({ history: [], templates: [], tasks: new Map() }),
@@ -134,4 +135,43 @@ test("late group receipts survive remounts without resending", async () => {
     assert.deepEqual(calls, ["original"]);
   }
   clearSessions();
+});
+
+test("only an ongoing withdrawal crosses a protected close and waits for unlock", async () => {
+  for (const early of [true, false]) {
+    clearSessions();
+    const first = openSession("studio");
+    const stop = runSession("studio", first.store, first.journal);
+    Object.defineProperty(first.journal, "protected", { value: true });
+    const response = Promise.withResolvers();
+    const item = { text: "Recovered", attachments: [{ name: "note" }] };
+    const work = first.store.restoreQueued(chat, () => response.promise);
+    first.store.setText("other", "Do not retain");
+    stop();
+    const second = openSession("studio");
+    assert.equal(second.store.get("other").text, "");
+    const close = runSession("studio", second.store, second.journal);
+    if (early) {
+      response.resolve(item);
+      await work;
+    }
+    second.journal.skip();
+    assert.equal(second.store.get(chat).text, "");
+    assert.equal(second.store.get(chat).busy, "withdrawing");
+    close();
+    const third = openSession("studio");
+    const finish = runSession("studio", third.store, third.journal);
+    Object.defineProperty(third.journal, "protected", { value: true });
+    // Simulate Journal notifying subscribers after successful unlock.
+    third.journal.template("Example", "Review");
+    if (!early) {
+      response.resolve(item);
+      await work;
+    }
+    assert.equal(third.store.get(chat).text, item.text);
+    assert.deepEqual(third.store.get(chat).attachments, item.attachments);
+    finish();
+    assert.equal(openSession("studio").store.get(chat).text, "");
+    clearSessions();
+  }
 });

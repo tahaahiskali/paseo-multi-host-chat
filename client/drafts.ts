@@ -77,7 +77,35 @@ export class DeliveryResults {
   }
 }
 
+type Withdrawal = { owner: DraftStore; locked: boolean; result?: Draft };
+
 export class DraftStore {
+  private withdrawals = new Map<string, Withdrawal>();
+
+  // Carry only outstanding reservations into the locked session. A completed
+  // withdrawal must not be exposed by get/list/snapshot when recovery is skipped.
+  afterLock() {
+    const next = new DraftStore(this.results);
+    for (const [key, pending] of this.withdrawals) {
+      pending.owner = next;
+      pending.locked = true;
+      next.withdrawals.set(key, pending);
+      next.write(key, { ...empty, busy: "withdrawing" });
+    }
+    this.withdrawals.clear();
+    return next;
+  }
+
+  unlockWithdrawals() {
+    for (const [key, pending] of this.withdrawals) {
+      pending.locked = false;
+      if (pending.result) {
+        this.withdrawals.delete(key);
+        this.write(key, pending.result);
+      }
+    }
+  }
+
   readonly results: DeliveryResults;
   constructor(results = new DeliveryResults()) {
     this.results = results;
@@ -196,13 +224,22 @@ export class DraftStore {
       throw new Error(
         "Finish or discard the current draft before withdrawing.",
       );
+    const pending: Withdrawal = { owner: this, locked: false };
+    this.withdrawals.set(key, pending);
     this.write(key, { ...previous, busy: "withdrawing" });
+    let restored;
     try {
-      const restored = await withdraw();
-      this.write(key, { ...empty, ...restored });
+      restored = await withdraw();
     } catch (error) {
-      this.write(key, previous);
+      pending.owner.withdrawals.delete(key);
+      pending.owner.write(key, pending.owner === this ? previous : empty);
       throw error;
+    }
+    const result = { ...empty, ...restored };
+    if (pending.locked) pending.result = result;
+    else {
+      pending.owner.withdrawals.delete(key);
+      pending.owner.write(key, result);
     }
   }
 
