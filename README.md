@@ -54,6 +54,7 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** lists existing conversatio
 - **Attention** filters by Paseo’s attention and error flags. Board counts include sessions requiring attention. The running timer uses the host’s reported start time when available. Offline cards show the last observed connection time during this visit.
 - **Settings** contains templates for 2, 3, 4, 6 and 8 conversations, minimal view, auto-hide and layout transfer. Templates keep existing chats and prompt for remaining slots. Export saves board names, session and host identifiers, sizes and preferences to JSON. Preview the import before replacing this device’s layouts. Only the same host and session identifiers can reconnect.
 - In desktop browsers, **Alt+1…9** and **Alt+0** select chats, and **Alt+Shift+1…8** switches boards.
+- Opening a file from a card moves Paseo to that chat’s workspace. **Back to board** in its header, or **Ctrl/Cmd+Shift+H** anywhere, returns to the board with unsent drafts in place. Paseo shows the header button only on the host that opened the board. Change the shortcut in Paseo’s **Settings → Shortcuts**.
 
 ### On a phone
 

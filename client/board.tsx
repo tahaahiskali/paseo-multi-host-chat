@@ -387,6 +387,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     try {
       const next = switchBoard(workspace, boardId);
       if (await saveWorkspace(next)) {
+        setEditing(false);
         setExpanded("");
         setWriting("");
         setPicker(null);

@@ -94,14 +94,18 @@ async function start(name) {
     await delay(250);
   }
   assert.ok(ready, "Test daemon did not become ready");
-  const credential = (
-    await readFile(path.join(home, "local-credential"), "utf8")
-  ).trim();
+  // Paseo 0.22 uses its private socket instead of a credential file.
+  const credential = await readFile(path.join(home, "local-credential"), "utf8")
+    .then((value) => value.trim())
+    .catch((error) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
   const connection = createHostClient("unix://" + socket, {
     clientId: randomUUID(),
     clientType: "cli",
     appVersion: "0.20.3",
-    localCredential: () => credential,
+    ...(credential ? { localCredential: () => credential } : {}),
     connectTimeoutMs: 8000,
     reconnect: { enabled: false },
   });
