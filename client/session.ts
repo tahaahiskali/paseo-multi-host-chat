@@ -24,7 +24,8 @@ export function runSession(hostId: string, store: DraftStore, journal: Journal) 
     // A protected board locks again when it closes. Its encrypted copy holds
     // the drafts, so do not leave readable ones behind.
     if (journal.protected && !journal.issue) {
-      if (kept.get(hostId) === entry) kept.delete(hostId);
+      if (kept.get(hostId) === entry)
+        kept.set(hostId, { store: new DraftStore(store.results) });
     } else entry.state = journal.snapshot();
   };
 }

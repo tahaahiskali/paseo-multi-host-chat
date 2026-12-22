@@ -204,10 +204,18 @@ export function Team({
   const [mode, setMode] = useState<Delivery>(previous?.mode ?? "queue");
   const [batch, setBatch] = useState<Batch | null>(previous?.batch ?? null);
   const [statuses, setStatuses] = useState<Record<string, Outcome>>(
-    previous?.statuses ?? {},
+    () => store.results.resolve(batch, previous?.statuses ?? {}),
   );
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [working, setSending] = useState(false);
+  const sending = working || Object.values(statuses).includes("Sending");
+  useEffect(() => {
+    if (!batch) return;
+    const sync = () => setStatuses((prev) => store.results.resolve(batch, prev));
+    const unsubscribe = store.results.subscribe(sync);
+    sync();
+    return unsubscribe;
+  }, [batch, store]);
   const [reading, setReading] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState("");
@@ -332,12 +340,29 @@ export function Team({
     lock.current = true;
     setSending(true);
     try {
+      // Save the original message IDs before any promise can outlive this dialog.
+      const started = { ...statuses };
+      for (const target of targets) started[panelKey(target)] = "Sending";
+      journal.save(boardId, {
+        selected,
+        context: include ? context : undefined,
+        prompt,
+        file,
+        picture,
+        mode,
+        batch,
+        statuses: started,
+        forwardFrom,
+      });
+      setStatuses(started);
       await sendBatch(
         getPaseoClient,
         { ...batch, targets },
         online,
         (key, status) =>
           setStatuses((previous) => ({ ...previous, [key]: status })),
+        undefined,
+        store.results,
       );
     } finally {
       setSending(false);

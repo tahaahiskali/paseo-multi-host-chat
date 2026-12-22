@@ -91,3 +91,47 @@ test("return buttons follow the workspaces on the board", () => {
   buttons.sync([]);
   assert.equal(live.size, 0);
 });
+
+test("late group receipts survive remounts without resending", async () => {
+  const { sendBatch } = await import("../client/collaboration.ts");
+  for (const encrypted of [false, true]) {
+    clearSessions();
+    const first = openSession("studio");
+    const stop = runSession("studio", first.store, first.journal);
+    const target = { hostId: "studio", agentId: "a", messageId: "original" };
+    const batch = { text: "Private", behavior: "queue", targets: [target] };
+    let release;
+    const calls = [];
+    const ref = {
+      send: (_, options) => new Promise((resolve) => {
+        calls.push(options.messageId);
+        release = resolve;
+      }),
+      queue: { list: async () => ({ items: [{ id: target.messageId }] }) },
+    };
+    const connect = () => ({ agents: { ref: () => ref } });
+    first.journal.save("main", { batch, statuses: { [chat]: "Sending" } });
+    first.store.setText(chat, "Private");
+    const work = sendBatch(
+      connect, batch, new Set([chat]), () => {}, 1000, first.store.results,
+    );
+    if (encrypted) Object.defineProperty(first.journal, "protected", { value: true });
+    stop();
+    const second = openSession("studio");
+    if (encrypted) {
+      assert.equal(second.store.get(chat).text, "");
+      assert.equal(second.journal.snapshot().tasks.size, 0);
+    }
+    const { results } = second.store;
+    const uncertain = { [chat]: "Unconfirmed" };
+    assert.equal(results.resolve(batch, uncertain)[chat], "Sending");
+    release();
+    await work;
+    assert.equal(results.resolve(batch, uncertain)[chat], "Queued");
+    assert.equal(results.resolve(batch, { [chat]: "Delivered" })[chat], "Delivered");
+    const other = { ...batch, targets: [{ ...target, messageId: "other" }] };
+    assert.equal(results.resolve(other, uncertain)[chat], "Unconfirmed");
+    assert.deepEqual(calls, ["original"]);
+  }
+  clearSessions();
+});

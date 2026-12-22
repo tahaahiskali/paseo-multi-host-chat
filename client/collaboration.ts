@@ -2,7 +2,7 @@ import { readAnswers } from "./timeline.ts";
 export { replies, matchesRequest } from "./timeline.ts";
 import { bounded } from "./deadline.ts";
 import { panelKey, type Panel } from "./layout.ts";
-import { MAX_TEXT_LENGTH, type Delivery } from "./drafts.ts";
+import { MAX_TEXT_LENGTH, type Delivery, type DeliveryResults } from "./drafts.ts";
 import type { getPaseoClient } from "@getpaseo/plugin/client";
 
 type Connect = typeof getPaseoClient;
@@ -61,15 +61,20 @@ export async function sendBatch(
   online: ReadonlySet<string>,
   report: (key: string, status: Outcome) => void,
   timeoutMs = 15000,
+  results?: DeliveryResults,
 ) {
   await Promise.all(
     batch.targets.map(async (target) => {
       const key = panelKey(target);
+      const update = (status: Outcome) => {
+        results?.record(target.messageId, status);
+        report(key, status);
+      };
       if (!online.has(key)) {
-        report(key, "Offline");
+        update("Offline");
         return;
       }
-      report(key, "Sending");
+      update("Sending");
       try {
         const ref = connect(target.hostId).agents.ref(target.agentId);
         await bounded(
@@ -80,14 +85,14 @@ export async function sendBatch(
           }),
           timeoutMs,
         );
-        report(key, "Accepted");
+        update("Accepted");
         try {
-          report(key, await bounded(readReceipt(connect, target), timeoutMs));
+          update(await bounded(readReceipt(connect, target), timeoutMs));
         } catch {
           /* Acceptance remains valid if a receipt cannot be read. */
         }
       } catch {
-        report(key, "Unconfirmed");
+        update("Unconfirmed");
       }
     }),
   );

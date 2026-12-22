@@ -1,5 +1,6 @@
 import { bounded } from "./deadline.ts";
-import { MAX_BOARDS, MAX_PANELS } from "./layout.ts";
+import type { Batch, Outcome } from "./collaboration.ts";
+import { MAX_BOARDS, MAX_PANELS, panelKey } from "./layout.ts";
 import type { QueueAttachments } from "./queue.ts";
 import { MAX_IMAGE_BYTES, type Attachment } from "./images.ts";
 
@@ -37,7 +38,51 @@ export function compactBehavior(
   return modifier || hasImages ? "queue" : "steer";
 }
 
+// Shared across a board remount, even when protected drafts must be dropped.
+// Never retain request bodies, images or recipient identities here.
+export class DeliveryResults {
+  private recent = new Map<string, Outcome>();
+  private listeners = new Set<() => void>();
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  record(id: string, status: Outcome) {
+    this.recent.delete(id);
+    this.recent.set(id, status);
+    if (this.recent.size > 200)
+      this.recent.delete(this.recent.keys().next().value!);
+    this.listeners.forEach((notify) => notify());
+  }
+
+  resolve(batch: Batch | null, saved: Record<string, Outcome>) {
+    let next = saved;
+    for (const target of batch?.targets ?? []) {
+      const key = panelKey(target);
+      const prior = saved[key];
+      const result = this.recent.get(target.messageId);
+      if (!result || result === prior) continue;
+      if (
+        prior && prior !== "Sending" && prior !== "Unconfirmed" &&
+        !(prior === "Accepted" && (result === "Queued" || result === "Delivered"))
+      ) continue;
+      if (next === saved) next = { ...saved };
+      next[key] = result;
+    }
+    return next;
+  }
+}
+
 export class DraftStore {
+  readonly results: DeliveryResults;
+  constructor(results = new DeliveryResults()) {
+    this.results = results;
+  }
+
   private entries = new Map<string, Draft>();
   private listeners = new Map<string, Set<() => void>>();
   private revision = 0;
