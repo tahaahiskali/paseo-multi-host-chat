@@ -212,6 +212,118 @@ await withBoardPage(async (page, url) => {
     .first()
     .waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 2);
+  await click("Discard");
+  await click("Confirm discard");
+
+  // Elapsed must not spin a 1s interval before a valid turn timestamp exists,
+  // must refresh when a consecutive turn begins without unmounting, and must
+  // stop its interval once the active turn clears.
+  await page.evaluate(() => {
+    window.__oneSecIntervals = new Set();
+    const origSet = window.setInterval.bind(window);
+    const origClear = window.clearInterval.bind(window);
+    window.setInterval = (fn, ms, ...rest) => {
+      const id = origSet(fn, ms, ...rest);
+      if (ms === 1000) window.__oneSecIntervals.add(id);
+      return id;
+    };
+    window.clearInterval = (id) => {
+      window.__oneSecIntervals.delete(id);
+      return origClear(id);
+    };
+    window.fixture.activeTurnStartedAt = null;
+    window.fixture.resetPanels(2);
+    window.fixture.setAgentStatus("studio", "chat-0", "idle");
+    window.fixture.setAgentStatus("lab", "chat-0", "idle");
+  });
+  await page.waitForTimeout(40);
+  await page.evaluate(() => {
+    window.fixture.setAgentStatus("studio", "chat-0", "running");
+  });
+  await page.waitForTimeout(40);
+  assert.equal(
+    await page.evaluate(() => window.__oneSecIntervals.size),
+    0,
+    "Elapsed must not start a 1s interval while activeTurn.startedAt is missing",
+  );
+  await page.evaluate(() => {
+    window.fixture.pushAgentUpdate("studio", "chat-0", {
+      status: "running",
+      activeTurn: {
+        turnId: "turn-old",
+        startedAt: new Date(Date.now() - 125_000).toISOString(),
+      },
+    });
+  });
+  await page.getByText(/^2m \d+s$/).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.__oneSecIntervals.size),
+    1,
+    "Elapsed should run one 1s interval once a valid start timestamp is active",
+  );
+  await page.evaluate(() => {
+    window.fixture.pushAgentUpdate("studio", "chat-0", {
+      status: "running",
+      activeTurn: {
+        turnId: "turn-new",
+        startedAt: new Date(Date.now() - 2_000).toISOString(),
+      },
+    });
+  });
+  await page.getByText(/^0m [0-9]s$/).waitFor();
+  await page.evaluate(() => {
+    window.fixture.pushAgentUpdate("studio", "chat-0", {
+      status: "running",
+      activeTurn: null,
+    });
+  });
+  await page.waitForFunction(() => window.__oneSecIntervals.size === 0);
+
+  // Web Button renders a themed keyboard focus ring on Tab (both dark & light themes)
+  // and clears it on blur or pointer click.
+  await page.evaluate(() => {
+    document.body.setAttribute("tabindex", "-1");
+    document.body.focus();
+  });
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("Tab");
+    const isBtn = await page.evaluate(
+      () => document.activeElement?.tagName === "BUTTON",
+    );
+    if (isBtn) break;
+  }
+  const darkFocus = await page.evaluate(() => {
+    const el = document.activeElement;
+    const style = el ? getComputedStyle(el) : null;
+    return {
+      tag: el?.tagName,
+      outlineStyle: style?.outlineStyle,
+      outlineWidth: style?.outlineWidth,
+      outlineColor: style?.outlineColor,
+    };
+  });
+  assert.equal(darkFocus.tag, "BUTTON");
+  assert.equal(darkFocus.outlineStyle, "solid");
+  assert.equal(darkFocus.outlineWidth, "2px");
+  assert.equal(darkFocus.outlineColor, "rgb(56, 189, 248)");
+  await page.evaluate(() => window.fixture.setThemeAppearance("light"));
+  await page.waitForFunction(() => {
+    const el = document.activeElement;
+    return el && getComputedStyle(el).outlineColor === "rgb(3, 105, 161)";
+  });
+  await page.evaluate(() => document.activeElement?.blur());
+  const blurredStyle = await page
+    .locator("button")
+    .first()
+    .evaluate((el) => getComputedStyle(el).outlineStyle);
+  assert.equal(blurredStyle, "none");
+  const compactBtn = page.getByRole("button", { name: "Compact", exact: true });
+  await compactBtn.click();
+  assert.equal(
+    await compactBtn.evaluate((el) => getComputedStyle(el).outlineStyle),
+    "none",
+  );
+
   assert.deepEqual(errors, []);
   console.log(
     "Cross-host search, activity metrics, layouts and notices passed.",

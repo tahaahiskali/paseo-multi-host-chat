@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Platform, Pressable, Text } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
@@ -67,6 +68,7 @@ export function Button({
   variant = "default",
   hint,
 }: ButtonProps) {
+  const [focusVisible, setFocusVisible] = useState(false);
   const c = surfaceColors(theme);
   const filled = variant === "primary" || (selected && variant !== "segment");
   const idle = variant === "plain" || variant === "segment";
@@ -118,7 +120,10 @@ export function Button({
     borderRadius: 6,
     opacity: disabled ? 0.48 : 1,
   };
-  if (Platform.OS === "web")
+  if (Platform.OS === "web") {
+    const ringVisible = focusVisible && !disabled;
+    const baseShadow =
+      variant === "segment" && selected ? "0 1px 3px #00000012" : "none";
     return (
       <button
         type="button"
@@ -127,13 +132,22 @@ export function Button({
         aria-pressed={selected}
         title={hint ?? name}
         onClick={action}
+        onPointerDown={() => setFocusVisible(false)}
         onPointerEnter={(e) => {
           if (!disabled)
             e.currentTarget.style.boxShadow = "inset 0 0 0 1px " + c.accent;
         }}
         onPointerLeave={(e) => {
-          e.currentTarget.style.boxShadow = "none";
+          e.currentTarget.style.boxShadow = baseShadow;
         }}
+        onFocus={(e) => {
+          let visible = true;
+          try {
+            visible = e.currentTarget.matches(":focus-visible");
+          } catch {}
+          setFocusVisible(visible);
+        }}
+        onBlur={() => setFocusVisible(false)}
         style={{
           ...shared,
           display: "inline-flex",
@@ -146,15 +160,16 @@ export function Button({
           cursor: disabled ? "default" : "pointer",
           border: "1px solid " + border,
           backgroundColor: bg,
-          boxShadow:
-            variant === "segment" && selected ? "0 1px 3px #00000012" : "none",
-          outlineOffset: 1,
+          boxShadow: baseShadow,
+          outline: ringVisible ? "2px solid " + c.accent : "none",
+          outlineOffset: 2,
           transition: "background-color 100ms ease",
         }}
       >
         {content}
       </button>
     );
+  }
   return (
     <Pressable
       accessibilityRole="button"

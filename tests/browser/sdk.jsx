@@ -73,6 +73,8 @@ const streamListeners = new Map();
 const queueItems = new Map();
 const queueListeners = new Map();
 const agentListeners = new Set();
+const agentUpdateListeners = new Map();
+const agentActiveTurns = new Map();
 const timelinePrompts = new Map([
   ["studio/chat-0", ["Earlier daemon prompt 1", "Earlier daemon prompt 2"]],
 ]);
@@ -152,6 +154,34 @@ window.fixture = {
         a.lastActivityAt = lastActivityAt;
     }
     agentListeners.forEach((fn) => fn());
+  },
+  pushAgentUpdate(hostId, agentId, update) {
+    const key = hostId + "/" + agentId;
+    if (update.kind === "remove") {
+      agentActiveTurns.delete(key);
+      agentUpdateListeners.get(key)?.forEach((fn) => fn(update));
+      return;
+    }
+    const a = agents.find((item) => item.hostId === hostId && item.id === agentId);
+    if (a && "status" in update) a.status = update.status;
+    if ("activeTurn" in update) agentActiveTurns.set(key, update.activeTurn);
+    const snapshot = {
+      ...a,
+      activeTurn: agentActiveTurns.has(key)
+        ? agentActiveTurns.get(key)
+        : a?.status === "running"
+          ? {
+              turnId: window.fixture.activeTurn ?? "turn-1",
+              ...(window.fixture.activeTurnStartedAt
+                ? { startedAt: window.fixture.activeTurnStartedAt }
+                : {}),
+            }
+          : null,
+    };
+    agentListeners.forEach((fn) => fn());
+    agentUpdateListeners
+      .get(key)
+      ?.forEach((fn) => fn({ kind: "upsert", agent: snapshot }));
   },
   flag(hostId, id, reason) {
     const agent = agents.find((a) => a.hostId === hostId && a.id === id);
@@ -493,8 +523,9 @@ export const getPaseoClient = (hostId) => ({
           return {
             agent: {
               ...a,
-              activeTurn:
-                a?.status === "running"
+              activeTurn: agentActiveTurns.has(qKey)
+                ? agentActiveTurns.get(qKey)
+                : a?.status === "running"
                   ? {
                       turnId: window.fixture.activeTurn ?? "turn-1",
                       ...(window.fixture.activeTurnStartedAt
@@ -503,6 +534,15 @@ export const getPaseoClient = (hostId) => ({
                     }
                   : null,
             },
+          };
+        },
+        subscribe(listener) {
+          const set = agentUpdateListeners.get(qKey) ?? new Set();
+          set.add(listener);
+          agentUpdateListeners.set(qKey, set);
+          return () => {
+            set.delete(listener);
+            if (set.size === 0) agentUpdateListeners.delete(qKey);
           };
         },
         async reload() {
