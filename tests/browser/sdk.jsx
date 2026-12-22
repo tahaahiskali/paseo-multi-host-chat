@@ -125,7 +125,11 @@ function replace(next, nextVersion = 2) {
   listeners.forEach((fn) => fn());
 }
 
+let dismissActiveModal = null;
 window.fixture = {
+  dismissModal() {
+    dismissActiveModal?.(false);
+  },
   calls: [],
   replies: {},
   queueActions: [],
@@ -612,7 +616,15 @@ export function AgentChat({ agentId, hostId }) {
     </div>
   );
 }
-export function Modal({ open, children, title }) {
+export function Modal({ open, onOpenChange, children, title }) {
+  React.useEffect(() => {
+    if (!open) return;
+    dismissActiveModal = onOpenChange ?? null;
+    return () => {
+      if (dismissActiveModal === (onOpenChange ?? null))
+        dismissActiveModal = null;
+    };
+  }, [open, onOpenChange]);
   return open ? (
     <div role="dialog" aria-label={title}>
       {children}

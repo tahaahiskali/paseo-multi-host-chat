@@ -1,11 +1,12 @@
 import {
   createContext,
+  useEffect,
   useMemo,
   useState,
   useContext,
   type ReactNode,
 } from "react";
-import { View, Text } from "react-native";
+import { Platform, View, Text, useWindowDimensions } from "react-native";
 import { Modal } from "@getpaseo/plugin/client/ui";
 import { defineSettings } from "@getpaseo/plugin";
 import {
@@ -16,6 +17,7 @@ import {
 import { z } from "zod";
 import { Button, type Theme, surfaceColors } from "../controls";
 import { translator } from "./copy";
+import { usesBottomSheet } from "./sheet";
 
 const choices = ["auto", "en", "tr", "zh-CN"] as const;
 type Choice = (typeof choices)[number];
@@ -92,12 +94,23 @@ export function BoardModal({
   children: ReactNode;
 }) {
   const language = useContext(Language);
+  const { width } = useWindowDimensions();
+  const sheet = usesBottomSheet(Platform.OS, width);
+  const [dismissedWhileBusy, setDismissedWhileBusy] = useState(false);
+  useEffect(() => {
+    if (dismissedWhileBusy && !busy) {
+      setDismissedWhileBusy(false);
+      close();
+    }
+  }, [dismissedWhileBusy, busy, close]);
   return (
     <Modal
       title={title}
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (open) return;
+        if (!busy) close();
+        else if (sheet) setDismissedWhileBusy(true);
       }}
     >
       <Modal.Content scrollable={false} style={fit ? undefined : { flex: 1 }}>

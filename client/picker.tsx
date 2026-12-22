@@ -1,6 +1,14 @@
 import { BoardModal, useCopy } from "./locales/language";
+import { usesBottomSheet } from "./locales/sheet";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import {
   useAgent,
   useAgents,
@@ -103,6 +111,8 @@ export function Picker({
   error: string;
 }) {
   const tr = useCopy();
+  const { width } = useWindowDimensions();
+  const sheet = usesBottomSheet(Platform.OS, width);
   const multi = !!addMany;
   const [pending, setPending] = useState<{ panel: Panel; label: string }[]>([]);
   const [byHost, setByHost] = useState(grouped);
@@ -170,7 +180,7 @@ export function Picker({
             ? tr("Add chats")
             : tr("Select existing chat")
       }
-      close={() => (pending.length ? setConfirmClose(true) : close())}
+      close={sheet ? close : () => (pending.length ? setConfirmClose(true) : close())}
       busy={saving}
     >
       <View style={{ gap: 8, flex: 1, minHeight: 0 }}>
