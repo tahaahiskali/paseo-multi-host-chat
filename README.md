@@ -12,7 +12,7 @@ Keep six conversations from two machines in one window. Group up to ten existing
 paseo plugin add tahaahiskali/multi-host-chat
 ```
 
-The command installs the reviewed catalog commit. This branch previews **v1.2.0-rc.2** with three languages and visual handoffs. See [installation](#installation-and-development) to select an exact version.
+The command installs the reviewed catalog commit. The latest release is **v1.2.0**, with three languages and visual handoffs. See [installation](#installation-and-development) to select an exact version.
 
 ![A six-chat board, Spotlight, reply comparison and a visual pipeline](assets/preview.gif)
 
@@ -114,16 +114,10 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 
 ## Installation and development
 
-Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v0.10.3) from Git on one daemon accessible to your desktop app.
+Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.2.0) from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v0.10.3
-```
-
-To evaluate the [release candidate](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.2.0-rc.2) in an isolated profile, use its tag instead.
-
-```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.2.0-rc.2
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.2.0
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
