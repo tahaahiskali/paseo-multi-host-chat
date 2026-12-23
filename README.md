@@ -68,6 +68,16 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** lists existing conversatio
 - In desktop browsers, **Alt+1…9** and **Alt+0** select chats, and **Alt+Shift+1…8** switches boards.
 - Opening a file from a card, or closing another plugin’s screen, can leave you in a single chat. **Back to board** in the chat’s header, or **Ctrl/Cmd+Shift+H** anywhere, returns to the last board with unsent drafts in place. The button appears once a board has been opened, on every connected host with this plugin installed. Change the shortcut in Paseo’s **Settings → Shortcuts**.
 
+## Browse project files
+
+Select a chat and choose **Files**. On a wide board, two chats can stay visible alongside a resizable file pane. Drag the divider or focus it and press the left or right arrow. In a narrow window, Files opens as a sheet. A file pane takes no chat slot.
+
+- **Pin project** keeps the current folder and preview while you talk to another agent. **Follow chat** returns to the active conversation. Switching boards closes Files.
+- Filter the current folder by name, refresh it, or opt in to showing hidden entries. Text, code, Markdown and HTML are displayed as plain source. Supported images open inline. PDF viewing depends on browser support. Opening a preview never runs HTML or sends a chat message.
+- Install and allow the Files-capable version on **each host whose files you want to view**. A chat can still work without the file service. An unavailable service never falls back to another machine.
+- Files uses read-only plugin RPCs. The daemon checks the selected agent’s current directory. Paths outside it, symbolic links inside it and files with multiple hard links are blocked. Common credential files and private key blocks are filtered. Ordinary files can still contain secrets. Only enable the plugin on trusted hosts.
+- Up to 1,000 entries are shown per directory. Text previews are limited to 512 KiB, images to 8 MiB and PDFs to 10 MiB. File contents travel over the existing Paseo connection for preview and are not stored in board settings.
+
 ### On a phone
 
 Use **Previous** and **Next** to switch between conversations. Each card uses Paseo’s native composer. Expand a bottom sheet by dragging its handle up to see more recipients or settings. Compact input and its draft manager are available on desktop and web.
@@ -143,7 +153,7 @@ npm audit
 npm pack --dry-run --ignore-scripts
 ```
 
-The plugin has one client entry. Paseo supplies the React UI, agent connections, usage API, theme registration, and settings API.
+The plugin has a client entry and a server entry for read-only file browsing. Paseo supplies the React UI, agent connections, usage API, theme registration, and settings API.
 
 ### Browser checks
 
@@ -154,6 +164,8 @@ Set `CHROMIUM_PATH` to a local Chromium executable and run `npm run test:browser
 With the Paseo CLI on your path and a compatible Chromium installed, run `npm run test:app` from this checkout on Linux or macOS. It starts two isolated daemons on loopback and opens the bundled web app in a fresh browser. It accepts the prompt for this plugin only in that temporary profile.
 
 The test adds six sample conversations with matching IDs across hosts, runs a three-step handoff, checks the print document and image delivery, restarts one test host, and switches languages inside a narrow settings sheet. It uses the real Paseo chat component and scripted replies. Browser lifecycle emulation does not exercise physical sleep or a native phone keyboard.
+
+Run `MHC_FILES_PAIR=1 npm run test:app` for the separate two-installation file routing check. It opens identically named files with different contents on each daemon.
 
 ### Two-host integration and six-stream benchmark
 

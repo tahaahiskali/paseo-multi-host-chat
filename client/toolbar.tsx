@@ -87,6 +87,7 @@ type Destination =
   | "attention"
   | "create"
   | "settings"
+  | "files"
   | "drafts"
   | "commands"
   | "activity"
@@ -98,6 +99,7 @@ export function BoardBar({
   hosts,
   usageStore,
   openUsageModal,
+  filesOpen,
   canResume,
   hasHistory,
   busy,
@@ -119,6 +121,7 @@ export function BoardBar({
   workspace: Workspace;
   hosts: readonly PluginHostSummary[];
   usageStore: UsageStore;
+  filesOpen: boolean;
   canResume: boolean;
   hasHistory: boolean;
   busy: boolean;
@@ -166,6 +169,18 @@ export function BoardBar({
       inline: "nearest",
     });
   }, [board.id, focus]);
+  const files = (
+    <Button
+      label={tr("Files")}
+      icon="FolderOpen"
+      iconOnly={tight || narrow}
+      theme={theme}
+      variant="plain"
+      selected={filesOpen}
+      disabled={!panels.length}
+      action={() => open("files")}
+    />
+  );
   const addChat = (
     <Button
       label={tr("Add chat")}
@@ -400,8 +415,10 @@ export function BoardBar({
                   />
                 </>
               )}
+              {width < 720 && files}
               {width < 500 && addChat}
             </ScrollView>
+            {width >= 720 && files}
             {width >= 500 && addChat}
             {(!workspace.minimal || editing) && (
               <View

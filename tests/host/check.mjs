@@ -163,6 +163,19 @@ try {
     "The installed daemon must serve the client bundle",
   );
 
+  const cwd = path.join(root, "workspace");
+  await writeFile(path.join(cwd, "readme.txt"), "Isolated preview");
+  const inspect = (args) => left.connection.invokePluginRpc(
+    "multi-host-chat", "files.inspect",
+    { agentId: duplicateAgentId, cwd, path: "", action: "list", hidden: false, ...args },
+  );
+  const listing = await inspect({});
+  assert.equal(listing.kind, "directory");
+  assert.ok(listing.entries.some(e => e.name === "readme.txt"));
+  assert.equal((await inspect({ action: "read", path: "readme.txt" })).text, "Isolated preview");
+  assert.equal((await inspect({ cwd: root })).kind, "error");
+  console.log("Installed read-only file service passed.");
+
   const marker = "Sample turn " + randomUUID();
   const hosts = new Map([
     ["studio", right],

@@ -5,6 +5,7 @@ import { Recovery } from "./recovery";
 import { useWorkspace, useHostStatus } from "./board-state";
 import { LayoutEditor } from "./layout-editor";
 import { CommandCenter, Profiles, type Profile } from "./command-center";
+import { FileDock } from "./file-dock";
 import { BoardBar } from "./toolbar";
 import { openSession, runSession } from "./session";
 import { rememberBoard, syncReturnButtons } from "./return";
@@ -154,6 +155,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     items?.filter((p) => flagged.has(panelKey(p))).length ?? 0;
   const [template, setTemplate] = useState(0);
 
+  const [files, setFiles] = useState<{ board: string; pinned?: string } | null>(null);
   const [activeKey, setActiveKey] = useState("");
   const [attention, setAttention] = useState(false);
   const [spot, setSpot] = useState("");
@@ -193,6 +195,19 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
         ? [chosen]
         : candidates.slice(0, 1)
       : candidates;
+  const filesOpen = files?.board === board.id && panels.length > 0 &&
+    (!files.pinned || keys.has(files.pinned));
+  useEffect(() => {
+    if (files && !filesOpen) setFiles(null);
+  }, [files, filesOpen]);
+  const pinned = filesOpen && files.pinned && keys.has(files.pinned) ? files.pinned : "";
+  const current = visible.find(p => panelKey(p) === activeKey) ?? visible[0];
+  const fileKey = pinned || (current ? panelKey(current) : "");
+  const filePanel = panels.find(p => panelKey(p) === fileKey);
+  const fileHost = hosts.find(h => h.serverId === filePanel?.hostId);
+  function toggleFiles() {
+    setFiles(filesOpen ? null : { board: board.id });
+  }
   const minRowHeight =
     (editing ? 135 : 108) + Math.round(workspace.fontScale * 0.72);
   const [center, setCenter] = useState<
@@ -275,6 +290,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     setSpot("");
     setAttention(false);
     setActiveKey("");
+    setFiles(null);
     setWriting("");
     setExpanded("");
     clearDragState();
@@ -701,6 +717,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
         hosts={hosts}
         usageStore={usageStore}
         openUsageModal={openUsageModal}
+        filesOpen={filesOpen}
         canResume={savedTasks.has(board.id)}
         hasHistory={taskHistory.some((item) => item.board === board.id)}
         busy={busy}
@@ -718,6 +735,9 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
         resolvedMode={resolvedMode}
         open={(dest) => {
           switch (dest) {
+            case "files":
+              toggleFiles();
+              break;
             case "attention":
               setAttention(!attention);
               setSpot("");
@@ -792,6 +812,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
             });
           }}
           actions={[
+            ...(panels.length ? [{ label: "Files", run: toggleFiles }] : []),
             { label: "Global search", run: () => setCenter("Global search") },
             { label: "Performance", run: () => setCenter("Performance") },
             { label: "Activity center", run: () => setCenter("Activity") },
@@ -935,18 +956,28 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
         </Text>
       )}
       {visible.length > 0 && (
-        <Panes
-          key={"panes-" + board.id}
-          board={board}
-          panels={visible}
-          spotlight={editing || focus ? "" : spot}
-          minimum={minRowHeight}
-          card={card}
-          editable={editing && !busy && !focus && !attention}
+        <FileDock
+          theme={theme}
           narrow={narrow}
-          accent={colors.accent}
-          save={(sizes) => void saveBoard({ sizes })}
-        />
+          host={filesOpen ? fileHost?.label ?? tr("Unknown host") : ""}
+          agent={filesOpen && fileHost?.status === "online" ? refs.get(fileKey) : undefined}
+          pinned={!!pinned}
+          togglePin={() => setFiles({ board: board.id, pinned: pinned ? undefined : fileKey })}
+          close={() => setFiles(null)}
+        >
+          <Panes
+            key={"panes-" + board.id}
+            board={board}
+            panels={visible}
+            spotlight={editing || focus ? "" : spot}
+            minimum={minRowHeight}
+            card={card}
+            editable={editing && !busy && !focus && !attention}
+            narrow={narrow}
+            accent={colors.accent}
+            save={(sizes) => void saveBoard({ sizes })}
+          />
+        </FileDock>
       )}
       {team && (
         <Team

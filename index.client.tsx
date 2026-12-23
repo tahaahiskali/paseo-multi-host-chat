@@ -1,3 +1,4 @@
+import { registerFiles } from "./client/files-api";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { defineTranslations } from "@getpaseo/plugin/client";
 import type {
@@ -36,6 +37,7 @@ function SidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
 }
 
 export default function contribute(client: PluginClientContext) {
+  const detachFiles = registerFiles(client);
   const screen = client.addScreen({
     id: "board",
     title: "Multi-Host Chat",
@@ -76,6 +78,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
   return () => {
+    detachFiles();
     buttons();
     keys();
     action();

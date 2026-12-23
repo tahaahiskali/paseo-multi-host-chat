@@ -4,6 +4,7 @@ import React, { useSyncExternalStore } from "react";
 import { ScrollView as NativeScrollView } from "react-native-web";
 
 export const ScrollView = NativeScrollView;
+export const defineRpc = (contract) => contract;
 export const defineSettings = (options) => options;
 let hosts = [
   { serverId: "studio", label: "Studio", status: "online" },

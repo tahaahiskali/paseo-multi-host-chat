@@ -27,3 +27,27 @@ function Root() {
 }
 
 createRoot(document.getElementById("root")).render(<Root />);
+
+// Only file tests install simulated per-host endpoints.
+import { registerFiles } from "../../client/files-api";
+if (location.search.includes("files")) {
+  window.fileReads = [];
+  for (const serverId of ["studio", "lab"]) {
+    registerFiles({
+      paseo: { hosts: { list: async () => ({ self: { serverId } }) } },
+      rpc: async (_, input) => {
+        window.fileReads.push({ serverId, ...input });
+        if (input.action === "list") return {
+          kind: "directory", truncated: false,
+          entries: [
+            { name: "notes.md", directory: false },
+            { name: "page.html", directory: false },
+            ...(input.path ? [] : [{name: "src", directory: true}]),
+            ...(input.hidden ? [{name: ".example", directory: false}] : []),
+          ],
+        };
+        return { kind: "text", text: serverId + " " + input.path + " <script>bad()</script>", truncated: false };
+      },
+    });
+  }
+}

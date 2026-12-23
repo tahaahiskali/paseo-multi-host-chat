@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { withBoardPage } from "./board-page.mjs";
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const click = name => page.getByRole("button", { name, exact: true }).first().click();
+  await page.goto(url + "?files");
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  const inputs = page.locator("[data-compact-input]");
+  await inputs.first().fill("Still here");
+  assert.equal(await page.evaluate(() => window.fileReads.length), 0);
+  await click("Files");
+  const dock = page.getByTestId("mhc-files");
+  await dock.waitFor();
+  assert.equal(await page.getByTestId("mhc-card").count(), 2);
+  const before = await dock.boundingBox();
+  await page.getByRole("separator", { name: "Resize files panel" }).press("ArrowLeft");
+  assert.ok((await dock.boundingBox()).width > before.width);
+  await click("Open folder src");
+  await click("Preview file page.html");
+  const text = page.getByTestId("mhc-files-text");
+  await text.filter({ hasText: "studio src/page.html" }).waitFor();
+  assert.equal(await text.locator("script").count(), 0);
+  await click("Pin project");
+  await inputs.nth(1).focus();
+  assert.ok((await text.innerText()).includes("studio src/page.html"));
+  await click("Follow chat");
+  await click("Preview file notes.md");
+  await text.filter({ hasText: "lab notes.md" }).waitFor();
+  await click("Back to folder");
+  await click("Show hidden files");
+  await page.getByRole("textbox", {name:"Filter files"}).fill(".example");
+  await click("Preview file .example");
+  await text.filter({hasText:"lab .example"}).waitFor();
+  await click("Close files");
+  assert.equal(await inputs.first().inputValue(), "Still here");
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+  assert.deepEqual(errors, []);
+  console.log("Two chats, file routing, pinning and draft preservation passed.");
+});
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(5000);
+  await page.setViewportSize({width:390, height:844});
+  await page.goto(url+"?files&narrow");
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  await page.getByRole("button",{name:"Files",exact:true}).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button",{name:"Preview file notes.md"}).click();
+  await dialog.getByTestId("mhc-files-text").filter({hasText:"studio notes.md"}).waitFor();
+  await dialog.getByRole("button",{name:"Close files"}).click();
+  assert.equal(await dialog.count(),0);
+});

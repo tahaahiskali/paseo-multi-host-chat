@@ -21,6 +21,7 @@ const { address } = await lookup("localhost", { family: 4 });
 assert.ok(address.startsWith("127."), "A loopback address is required");
 const temp = await mkdtemp(path.join(os.tmpdir(), "mhc-web-"));
 const stops = [];
+const filesPair = process.env.MHC_FILES_PAIR === "1";
 const names = ["Interface", "Review", "Accessibility"];
 const ids = names.map(() => randomUUID());
 let stage = "startup";
@@ -29,7 +30,7 @@ async function host(label, origin) {
   const home = path.join(temp, label);
   const work = path.join(home, "sample");
   await mkdir(work, { recursive: true });
-  await writeFile(path.join(work, "page.html"), "<h1>Sample page</h1>");
+  await writeFile(path.join(work, "page.html"), `<h1>Sample page ${label}</h1>`);
   const socket = createServer();
   socket.listen(0, address);
   await once(socket, "listening");
@@ -123,7 +124,7 @@ async function host(label, origin) {
   });
   stops.push(() => connection.close());
   await connection.connect();
-  if (!origin) {
+  if (!origin || filesPair) {
     await cmd("plugin", "add", process.cwd());
     assert.ok(
       (await cmd("plugin", "ls")).some(
@@ -201,6 +202,10 @@ async function exercise() {
   await field("Host").fill(address);
   await field("Port").fill(right.port);
   await click("Connect");
+  if (filesPair) {
+    await text("Multi-Host Chat (multi-host-chat)").waitFor({ timeout: 30000 });
+    await click("Allow");
+  }
   await page.getByRole("dialog").first().waitFor({ state: "hidden" });
   await click("Add chat");
   await click("By host");
@@ -223,6 +228,39 @@ async function exercise() {
   await click("Add chats (6)");
   await inputs.nth(5).waitFor();
   assert.equal(await inputs.count(), 6);
+
+  stage = "inspecting a workspace file without opening a workspace tab";
+  await inputs.first().focus();
+  await click("Files");
+  await click("Preview file page.html");
+  const filePreview = page.getByTestId("mhc-files-text");
+  await filePreview.filter({ hasText: "<h1>Sample page Studio</h1>" }).waitFor();
+  await inputs.nth(4).focus();
+  if (filesPair) {
+    await click("Preview file page.html");
+    await filePreview.filter({ hasText: "<h1>Sample page Lab</h1>" }).waitFor();
+    await inputs.first().focus();
+    await click("Preview file page.html");
+    await filePreview.filter({ hasText: "<h1>Sample page Studio</h1>" }).waitFor();
+    await click("Close files");
+    stage = "browsing files in the compact sheet";
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Next").waitFor();
+    await click("Files");
+    await click("Preview file page.html");
+    await filePreview.filter({ hasText: "Sample page Studio" }).waitFor();
+    assert.ok(await filePreview.evaluate(el => el.clientWidth > 200 && el.getBoundingClientRect().right <= innerWidth));
+    await click("Close files");
+    await button("Next").waitFor();
+    assert.equal(errors.length, 0);
+    return;
+  }
+  // The other daemon has the same agent IDs but no file service.
+  await page.getByTestId("mhc-files-error").waitFor();
+  assert.equal(await filePreview.count(), 0);
+  await click("Close files");
+  assert.equal(await inputs.count(), 6);
+  await inputs.first().focus();
 
   stage = "reviewing a sequential handoff";
   await click("Board tasks");
