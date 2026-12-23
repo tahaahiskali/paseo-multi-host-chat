@@ -1,3 +1,4 @@
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useCopy } from "./locales/language";
 import {
   activeBoard,
@@ -14,17 +15,19 @@ import {
 import type { PluginHostSummary } from "@getpaseo/plugin/client";
 import { UsageToolbarButton } from "./usage-ui";
 import type { UsageStore } from "./usage";
-import { useEffect, useState, type ReactNode } from "react";
-import { View, Text, Platform } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { View, Text, Platform, type ScrollView as NativeScrollView } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
 
 function Toolbar({
   theme,
+  dockBelow,
   auto,
   children,
   commands,
 }: {
   theme: Theme;
+  dockBelow: boolean;
   auto: boolean;
   children: ReactNode;
   commands: () => void;
@@ -65,6 +68,10 @@ function Toolbar({
   if (Platform.OS !== "web") return <>{children}</>;
   return (
     <div
+      data-mhc-toolbar=""
+      role="group"
+      aria-label={tr("Board settings")}
+      style={{ order: dockBelow ? 1 : 0, minWidth: 0, flexShrink: 0 }}
       onMouseEnter={() => hold(true)}
       onMouseLeave={() => hold(false)}
       onFocus={() => focus(true)}
@@ -134,8 +141,47 @@ export function BoardBar({
   const colors = surfaceColors(theme);
   const board = activeBoard(workspace);
   const panels = board.panels ?? [];
+  const [width, setWidth] = useState(narrow ? 390 : 1280);
+  const tight = width < 1200;
+  const tabs = useRef<View>(null);
+  const [strip, setStrip] = useState<NativeScrollView | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || !strip) return;
+    const node = strip.getScrollableNode?.() ?? strip;
+    if (!(node instanceof HTMLElement)) return;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+      const before = node.scrollLeft;
+      node.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      if (before !== node.scrollLeft) event.preventDefault();
+    };
+    node.addEventListener("wheel", wheel, { passive: false });
+    return () => node.removeEventListener("wheel", wheel);
+  }, [strip]);
+  useEffect(() => {
+    if (Platform.OS !== "web" || focus) return;
+    const node = tabs.current as unknown as HTMLElement | null;
+    node?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [board.id, focus]);
+  const addChat = (
+    <Button
+      label={tr("Add chat")}
+      icon="MessageSquarePlus"
+      iconOnly={narrow || tight}
+      variant="plain"
+      theme={theme}
+      disabled={busy || panels.length >= MAX_PANELS}
+      action={() => {
+        open("add");
+      }}
+    />
+  );
   return (
     <Toolbar
+      dockBelow={width < 1024}
       theme={theme}
       auto={
         workspace.hideToolbar &&
@@ -147,13 +193,15 @@ export function BoardBar({
       commands={() => open("commands")}
     >
       <View
+        testID="mhc-actions"
+        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         style={{
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
-          flexWrap: "wrap",
+          flexShrink: 0,
           paddingHorizontal: 6,
-          paddingVertical: 5,
+          paddingVertical: 2,
           borderRadius: 7,
           borderWidth: 1,
           borderColor: colors.border,
@@ -170,118 +218,191 @@ export function BoardBar({
           />
         ) : (
           <>
-            <View
-              style={{
-                flexDirection: "row",
+            <ScrollView
+              ref={setStrip}
+              testID="mhc-toolbar-strip"
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flex: 1, minWidth: 0 }}
+              contentContainerStyle={{
                 alignItems: "center",
-                flexWrap: "wrap",
-                backgroundColor: colors.surface2,
-                padding: 2,
-                borderRadius: 8,
-                maxWidth: "100%",
+                gap: 5,
+                flexGrow: 1,
+                paddingHorizontal: 4,
+                paddingVertical: 4,
               }}
             >
-              {workspace.boards.map((item) => (
+              <View
+                ref={tabs}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  flexWrap: "nowrap",
+                  backgroundColor: colors.surface2,
+                  padding: 2,
+                  borderRadius: 8,
+                  flexShrink: 0,
+                }}
+              >
+                {workspace.boards.map((item) => (
+                  <Button
+                    key={item.id}
+                    label={
+                      item.name +
+                      (countAlerts(item.panels)
+                        ? " · " + countAlerts(item.panels)
+                        : "")
+                    }
+                    accessibilityLabel={`${tr("Switch to board")} ${item.name}`}
+                    theme={theme}
+                    disabled={busy}
+                    selected={item.id === board.id}
+                    variant="segment"
+                    action={() => void handleSelectBoard(item.id)}
+                  />
+                ))}
+                {workspace.boards.length < MAX_BOARDS && (
+                  <Button
+                    label="+"
+                    accessibilityLabel={tr("New board")}
+                    icon="Plus"
+                    iconOnly
+                    variant="plain"
+                    theme={theme}
+                    disabled={busy}
+                    action={() => {
+                      open("create");
+                    }}
+                  />
+                )}
+              </View>
+              <View
+                style={{
+                  width: 1,
+                  height: 16,
+                  backgroundColor: colors.border,
+                  marginHorizontal: 2,
+                }}
+              />
+              <Button
+                label={
+                  tr("Attention") +
+                  (countAlerts(panels) ? " · " + countAlerts(panels) : "")
+                }
+                accessibilityLabel={tr("Attention")}
+                icon="Inbox"
+                iconOnly={narrow && !countAlerts(panels)}
+                variant="plain"
+                theme={theme}
+                selected={attention}
+                action={() => {
+                  open("attention");
+                }}
+              />
+              <Button
+                theme={theme}
+                label={canResume ? tr("Resume task") : tr("Tasks")}
+                hint={canResume ? tr("Resume task") : tr("Board tasks")}
+                accessibilityLabel={tr("Board tasks")}
+                icon="PanelsTopLeft"
+                iconOnly={narrow || tight}
+                variant="plain"
+                disabled={!panels.length && !canResume && !hasHistory}
+                action={() => open("tasks")}
+              />
+              {Platform.OS === "web" && (
                 <Button
-                  key={item.id}
-                  label={
-                    item.name +
-                    (countAlerts(item.panels)
-                      ? " · " + countAlerts(item.panels)
-                      : "")
-                  }
-                  accessibilityLabel={`${tr("Switch to board")} ${item.name}`}
-                  theme={theme}
-                  disabled={busy}
-                  selected={item.id === board.id}
-                  variant="segment"
-                  action={() => void handleSelectBoard(item.id)}
-                />
-              ))}
-              {workspace.boards.length < MAX_BOARDS && (
-                <Button
-                  label="+"
-                  accessibilityLabel={tr("New board")}
-                  icon="Plus"
-                  iconOnly
+                  label={tr("Drafts")}
+                  icon="NotebookPen"
                   variant="plain"
+                  iconOnly={narrow || tight}
                   theme={theme}
-                  disabled={busy}
-                  action={() => {
-                    open("create");
-                  }}
+                  action={() => open("drafts")}
                 />
               )}
-            </View>
-            <View
-              style={{
-                width: 1,
-                height: 16,
-                backgroundColor: colors.border,
-                marginHorizontal: 2,
-              }}
-            />
-            <Button
-              label={
-                tr("Attention") +
-                (countAlerts(panels) ? " · " + countAlerts(panels) : "")
-              }
-              accessibilityLabel={tr("Attention")}
-              icon="Inbox"
-              iconOnly={narrow && !countAlerts(panels)}
-              variant="plain"
-              theme={theme}
-              selected={attention}
-              action={() => {
-                open("attention");
-              }}
-            />
-            <Button
-              theme={theme}
-              label={canResume ? tr("Resume task") : tr("Tasks")}
-              accessibilityLabel={tr("Board tasks")}
-              icon="PanelsTopLeft"
-              iconOnly={narrow}
-              variant="plain"
-              disabled={!panels.length && !canResume && !hasHistory}
-              action={() => open("tasks")}
-            />
-            {Platform.OS === "web" && (
               <Button
-                label={tr("Drafts")}
-                icon="NotebookPen"
-                variant="plain"
-                iconOnly={narrow}
+                label={tr("Command palette")}
+                hint={tr("Command palette · Ctrl/⌘ Shift K")}
                 theme={theme}
-                action={() => open("drafts")}
+                variant="plain"
+                iconOnly
+                icon="Command"
+                action={() => open("commands")}
               />
-            )}
-            <Button
-              label={tr("Command palette")}
-              hint={tr("Command palette · Ctrl/⌘ Shift K")}
-              theme={theme}
-              variant="plain"
-              iconOnly
-              icon="Command"
-              action={() => open("commands")}
-            />
-            <Button
-              label={tr("Activity center")}
-              theme={theme}
-              variant="plain"
-              iconOnly
-              icon="Activity"
-              action={() => open("activity")}
-            />
-            <Button
-              label={tr("Settings")}
-              accessibilityLabel={tr("Board settings")}
-              icon="Settings2"
-              iconOnly
-              variant="plain"
-              theme={theme}
-              action={() => open("settings")}
-            />
+              <Button
+                label={tr("Activity center")}
+                theme={theme}
+                variant="plain"
+                iconOnly
+                icon="Activity"
+                action={() => open("activity")}
+              />
+              <Button
+                label={tr("Settings")}
+                accessibilityLabel={tr("Board settings")}
+                icon="Settings2"
+                iconOnly
+                variant="plain"
+                theme={theme}
+                action={() => open("settings")}
+              />
+              <View style={{ flex: 1 }} />
+              {!workspace.minimal && (!narrow || editing) && (
+                <>
+                  <Button
+                    label="A−"
+                    variant="plain"
+                    accessibilityLabel={tr("Decrease text size")}
+                    theme={theme}
+                    disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
+                    action={() =>
+                      void saveWorkspace({
+                        ...workspace,
+                        fontScale: stepFontScale(workspace.fontScale, -1),
+                      })
+                    }
+                  />
+                  {workspace.fontScale !== DEFAULT_FONT_SCALE && (
+                    <Button
+                      label={`${workspace.fontScale}%`}
+                      accessibilityLabel={tr("Reset text size")}
+                      theme={theme}
+                      disabled={busy}
+                      action={() =>
+                        void saveWorkspace({
+                          ...workspace,
+                          fontScale: DEFAULT_FONT_SCALE,
+                        })
+                      }
+                    />
+                  )}
+                  <Button
+                    label="A+"
+                    variant="plain"
+                    accessibilityLabel={tr("Increase text size")}
+                    theme={theme}
+                    disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
+                    action={() =>
+                      void saveWorkspace({
+                        ...workspace,
+                        fontScale: stepFontScale(workspace.fontScale, 1),
+                      })
+                    }
+                  />
+                  <UsageToolbarButton
+                    hosts={hosts}
+                    panels={panels}
+                    usageScope={workspace.usageScope}
+                    usageOverrides={workspace.usageProviders}
+                    store={usageStore}
+                    theme={theme}
+                    onPress={openUsageModal}
+                  />
+                </>
+              )}
+              {width < 500 && addChat}
+            </ScrollView>
+            {width >= 500 && addChat}
             {(!workspace.minimal || editing) && (
               <View
                 style={{
@@ -295,6 +416,7 @@ export function BoardBar({
                 {modes.map((mode) => (
                   <Button
                     key={mode}
+                    dense={width < 500}
                     variant="segment"
                     label={tr(mode[0].toUpperCase() + mode.slice(1))}
                     theme={theme}
@@ -305,76 +427,11 @@ export function BoardBar({
                 ))}
               </View>
             )}
-            <View style={{ flex: 1 }} />
-            {!workspace.minimal && (!narrow || editing) && (
-              <>
-                <Button
-                  label="A−"
-                  variant="plain"
-                  accessibilityLabel={tr("Decrease text size")}
-                  theme={theme}
-                  disabled={busy || workspace.fontScale <= MIN_FONT_SCALE}
-                  action={() =>
-                    void saveWorkspace({
-                      ...workspace,
-                      fontScale: stepFontScale(workspace.fontScale, -1),
-                    })
-                  }
-                />
-                {workspace.fontScale !== DEFAULT_FONT_SCALE && (
-                  <Button
-                    label={`${workspace.fontScale}%`}
-                    accessibilityLabel={tr("Reset text size")}
-                    theme={theme}
-                    disabled={busy}
-                    action={() =>
-                      void saveWorkspace({
-                        ...workspace,
-                        fontScale: DEFAULT_FONT_SCALE,
-                      })
-                    }
-                  />
-                )}
-                <Button
-                  label="A+"
-                  variant="plain"
-                  accessibilityLabel={tr("Increase text size")}
-                  theme={theme}
-                  disabled={busy || workspace.fontScale >= MAX_FONT_SCALE}
-                  action={() =>
-                    void saveWorkspace({
-                      ...workspace,
-                      fontScale: stepFontScale(workspace.fontScale, 1),
-                    })
-                  }
-                />
-                <UsageToolbarButton
-                  hosts={hosts}
-                  panels={panels}
-                  usageScope={workspace.usageScope}
-                  usageOverrides={workspace.usageProviders}
-                  store={usageStore}
-                  theme={theme}
-                  onPress={openUsageModal}
-                />
-              </>
-            )}
-            <Button
-              label={tr("Add chat")}
-              icon="MessageSquarePlus"
-              iconOnly={narrow}
-              variant="plain"
-              theme={theme}
-              disabled={busy || panels.length >= MAX_PANELS}
-              action={() => {
-                open("add");
-              }}
-            />
             <Button
               label={editing ? tr("Done") : tr("Edit layout")}
               icon={editing ? "Check" : "LayoutGrid"}
               variant="plain"
-              iconOnly={!editing && narrow}
+              iconOnly={narrow || tight}
               theme={theme}
               disabled={busy}
               selected={editing}
@@ -382,7 +439,7 @@ export function BoardBar({
                 open("edit");
               }}
             />
-            {!narrow && (
+            {!narrow && !tight && (
               <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
                 {panels.length}/{MAX_PANELS}
               </Text>

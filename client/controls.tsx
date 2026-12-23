@@ -50,6 +50,7 @@ type ButtonProps = {
   accessibilityLabel?: string;
   icon?: string;
   iconOnly?: boolean;
+  dense?: boolean;
   variant?: "default" | "plain" | "primary" | "segment";
   hint?: string;
 };
@@ -65,6 +66,7 @@ export function Button({
   accessibilityLabel,
   icon,
   iconOnly,
+  dense,
   variant = "default",
   hint,
 }: ButtonProps) {
@@ -154,7 +156,7 @@ export function Button({
           font: "inherit",
           maxWidth: "100%",
           boxSizing: "border-box",
-          padding: only ? "0" : "4px 9px",
+          padding: only ? "0" : dense ? "4px" : "4px 9px",
           minHeight: only ? 28 : 29,
           minWidth: only ? 28 : undefined,
           cursor: disabled ? "default" : "pointer",
@@ -179,7 +181,7 @@ export function Button({
       onPress={action}
       style={{
         ...shared,
-        paddingHorizontal: 9,
+        paddingHorizontal: dense ? 4 : 9,
         minHeight: 37,
         borderWidth: 1,
         borderColor: border,
