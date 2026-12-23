@@ -6,19 +6,23 @@
 [![Check plugin](https://github.com/tahaahiskali/paseo-multi-host-chat/actions/workflows/check.yml/badge.svg)](https://github.com/tahaahiskali/paseo-multi-host-chat/actions/workflows/check.yml)
 [Browse on Paseo](https://paseo.sh/plugins/tahaahiskali/multi-host-chat)
 
-Keep six conversations from two machines in one window. Group up to ten existing chats by host, compare answers side by side and hand work to the agents you choose.
+**One Paseo window for chats across machines.** Keep up to ten existing conversations in view. Each chat stays on its original host.
+
+Ask two agents to review a change independently. Compare their replies side by side. Or build a pipeline where one agent writes the code, another reviews it and a third uses the review to plan tests. You choose which replies move between chats.
+
+[English guide](OVERVIEW.md) · [Türkçe](OVERVIEW.tr.md) · [简体中文](OVERVIEW.zh-CN.md)
 
 ```sh
 paseo plugin add tahaahiskali/multi-host-chat
 ```
 
-The command installs the reviewed catalog commit. The latest release is **v1.2.1**, with three languages and visual handoffs. See [installation](#installation-and-development) to select an exact version.
+This installs the reviewed catalog revision. [Pin a version](#installation-and-development) or check the [latest release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/latest).
 
 ![A six-chat board, Spotlight, reply comparison and a visual pipeline](assets/preview.gif)
 
 32-second walkthroughs · [English](assets/board-demo-en.mp4) · [Türkçe](assets/board-demo-tr.mp4) · [Full board screenshot](assets/board-active-en.png)
 
-The preview uses the board components with simulated conversations and sample provider data.
+The preview uses simulated conversations and sample provider data. To explore the layout without sending a message, open **Try demo** on an empty board. For an offline walkthrough, open [tour.html](tour.html) in a browser from the repository folder.
 
 ## Language
 
@@ -26,11 +30,19 @@ In **Board settings → Language**, follow Paseo or choose English, Türkçe or 
 
 ## Start in a minute
 
-Open **Multi-Host Chat** in the sidebar. If Paseo shows **Blocked on this device**, review the source under **Settings → Plugins → Multi-Host Chat** and select **Allow on this device** only if you trust it. This permission belongs to the viewing device.
+Open **Multi-Host Chat** in the sidebar. Paseo may ask for permission the first time you open the plugin. Review the source before choosing **Allow**. If you see **Blocked on this device**, revisit **Settings → Plugins → Multi-Host Chat**. This permission belongs to the viewing device.
 
 Select **Try demo** on an empty board to explore six fictional conversations. Switch layouts, expand a sample or compare two replies. The demo never sends messages or writes to the board.
 
 For your own board, choose **Add chat**. Pick three chats on each of two connected hosts, turn on **By host** and add all six at once. Search and host switches keep the selection. Remove an entry with × or cancel to leave the board unchanged.
+
+### Your first review
+
+1. Open **Tasks** and select two chats. Check both host names, especially when chat titles match.
+2. Choose **Send to selected**. Try “Review the search change for keyboard accessibility. List one risk and one test.” Confirm only after checking the destinations. Each agent needs access to the change on its own host.
+3. Choose **Compare** to read the replies together. Use **Request review** to quote a reply in a new draft. You still choose the recipient and confirm the send.
+
+Opening a file took you out of the board? Use **Back to board** or **Ctrl/Cmd+Shift+H** to return.
 
 ### More ways to start
 
@@ -81,7 +93,7 @@ Switch between **List** and **Visual** without losing instructions. The numbers 
 
 ![Reviewing a three-chat pipeline using sample sessions](assets/pipeline-en.png)
 
-**Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. A late receipt or an expired reply after sleep stops the chain. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.
+**Review pipeline** previews all steps. **Start pipeline** authorizes sending the listed instructions, context and selected replies to those chats and their providers. A reply can contain sensitive or untrusted text. Use manual forwarding for material that needs individual review. The plugin runs one step at a time, waits for a matching reply and an idle host session, and stops on an unavailable target, ambiguous delivery or timeout. Each stage has a 30-minute reply window. A late receipt or an expired reply after sleep stops the chain. Keep Tasks open. Stopping prevents later sends and leaves existing work alone. If a pipeline stops, reopen **Tasks** to see the last recorded step, destination and delivery status. Check the chat before starting again. A reload never resumes the chain. Stage instructions are temporary. The last shared context stays in the open board and may also be included in a saved task.
 
 - **Group controls** previews the selected running turns or first queued messages. Confirm to request a stop, promote the next message or restore it to an empty Compact draft. The plugin checks each target again just before the command. The actions are independent, with no rollback. Promotion can interrupt a running turn.
 - **Compare → Consensus** groups identical sentences and lines, ignoring case and spacing. This local comparison cannot infer meaning. For analysis of contradictions and evidence use **Draft synthesis request**, then choose a recipient and review the draft. No answer leaves the comparison automatically.
@@ -104,7 +116,7 @@ In Compact, Enter sends with steer, Shift+Enter adds a line, and Cmd/Ctrl+Enter 
 
 ## Data and limits
 
-The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Use **Drafts** to inspect, reopen or individually discard a Compact draft. By default drafts, task history and templates stay in memory and survive switching boards while the screen is mounted.
+The board uses Paseo's existing authenticated connection to the host you select. Text and attached files go to that host and the session's configured provider when you send. Device settings (v2, migrated losslessly from v1 single-board layouts) store named boards, selected identifiers, columns, mode, and badge preference. Use **Drafts** to inspect, reopen or individually discard a Compact draft. By default, Compact drafts, task history and templates stay in memory for the current plugin installation. You can leave the board to inspect a file and return in the same app session. Reloading the app or stopping the plugin can clear that memory.
 
 **Board settings → Enable local recovery** opts into passphrase-protected IndexedDB storage scoped to the current plugin host and browser profile on desktop and web. Only use this on a trusted device. The backup contains Compact and unfinished task drafts including attachments, delivery IDs, history summaries and templates. It is separate from layout exports. **Erase local recovery** removes that saved copy and keeps the current session in memory. Writes are batched and an abrupt exit can lose the latest edit. Storage failures and stale-window conflicts show a warning. Restoring never resends a message. A restored interrupted send must be checked manually. Disjoint changes from different windows merge on disk. Conflicting edits to the same draft keep the existing copy and show a warning. Preserve the unsaved edit before closing. Older unencrypted copies can be opened and protected or erased in settings. A forgotten passphrase cannot be recovered.
 
@@ -145,7 +157,7 @@ The test adds six sample conversations with matching IDs across hosts, runs a th
 
 ### Two-host integration and six-stream benchmark
 
-On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. GitHub Actions runs them separately with 0.20.3 and 0.21.1. To exercise both versions locally use `npm run test:hosts -- --matrix`.
+On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. The GitHub Actions host matrix covers 0.20.3, 0.21.1 and 0.22.3. To exercise all three versions locally use `npm run test:hosts -- --matrix`.
 
 - `npm run test:hosts` builds the distribution archive, installs it on a temporary daemon, runs a second isolated daemon with a matching session ID, and verifies that a lost-receipt retry delivers one message to the chosen host and zero to its peer.
 - `npm run bench:streams` starts two isolated Paseo daemons with six concurrent `mock/five-minute-stream` sessions (three per host) feeding scrollable panes in headless Chromium while measuring Compact typing input-to-next-frame latency, scroll frame times, JS heap, DOM node count, daemon RSS, and parent-driven transcript re-renders. Because it uses Paseo's synthetic stream provider and a stand-in scrollable pane rather than six live remote LLM responses inside native markdown transcripts, real-world desktop app load remains a separate observation.
@@ -155,7 +167,7 @@ On Linux or macOS with Chromium and the Paseo CLI, run the host checks locally. 
 
 ### Implementation
 
-The sidebar entry opens `client/board.tsx`, and `index.client.tsx` registers the screen, sidebar row, and curated themes. Layout changes use the revision supplied by the v2 device settings API (`client/layout.ts` with `migrateWorkspace`). Host IDs and agent IDs form a pair throughout selection, draft storage, and delivery. Each compact composer subscribes only to its own draft (`DraftStore`), each usage badge subscribes only to its own host (`UsageStore`), and `LiveChat` is memoized so modal, edit-bar, and usage updates never re-render `<AgentChat>`. Images stay as bounded blobs with small previews and are encoded only for delivery.
+The sidebar opens `client/board.tsx`. The entry point in `index.client.tsx` registers the screen, sidebar row, return action, keyboard shortcut, workspace buttons and themes. Layout changes use the revision supplied by the v2 device settings API (`client/layout.ts` with `migrateWorkspace`). Host IDs and agent IDs form a pair throughout selection, draft storage, and delivery. Each compact composer subscribes only to its own draft (`DraftStore`), each usage badge subscribes only to its own host (`UsageStore`), and `LiveChat` is memoized so modal, edit-bar, and usage updates never re-render `<AgentChat>`. Images stay as bounded blobs with small previews and are encoded only for delivery.
 
 The development overrides pin patched dependency families used by the tooling. The running Paseo application supplies its own library versions.
 
@@ -163,6 +175,6 @@ The development overrides pin patched dependency families used by the tooling. T
 
 ### Upgrade rehearsal
 
-From a candidate checkout, run `node tests/browser/upgrade.mjs <trusted-v0.9.0-source>` with development dependencies installed in both directories. The test loads the old and new browser bundles on one isolated origin and checks six sample sessions, encrypted draft recovery and reconnection without sending a message.
+From a candidate checkout, run `node tests/browser/upgrade.mjs <trusted-older-source>` with development dependencies installed in both directories. The test loads the old and new browser bundles on one isolated origin and checks six sample sessions, encrypted draft recovery and reconnection without sending a message.
 
-The candidate was exercised in the bundled web app, in a Linux ARM64 Electron test build and in Android 14 and 15 emulators using the official Paseo 0.21.1 APK. A physical phone and a real Mac sleep and wake cycle still need verification before stable promotion.
+Earlier upgrade rehearsals included a Linux ARM64 Electron test build and Android 14 and 15 emulators with the Paseo 0.21.1 APK. Physical phone behavior and Mac sleep and wake remain unverified.

@@ -1,19 +1,45 @@
 # Multi-Host Chat
 
-İki makinedeki altı sohbeti tek pencereden takip et. Uygulama ve inceleme sohbetlerini yan yana koy, yanıtları karşılaştır. Her sohbet kendi makinesinde kalır.
+Farklı makinelerdeki sohbetlerini tek Paseo penceresinde aç. Her oturum kendi makinesinde kalır.
 
-Boş panoda **Demoyu dene** ile kurgusal örnekleri keşfet. Kendi sohbetlerin için **Sohbet ekle** düğmesine bas. Makineler arasında geçiş yaparak sohbetleri işaretle ve tek seferde ekle. **Makineye göre** görünümü her makine için ayrı sütun oluşturur. Sekiz panonun her birine on sohbet ekleyebilirsin. Masaüstü ve web'de kartları **Düzeni değiştir** modunda boyutlandır, **Bitti** ile boyutları kilitle. Renkli şerit, kart seçiliyken de makineyi ayırt eder.
+**Kod incelemesiyle başla.** İki ajandan aynı değişikliği incelemesini iste. Yanıtlarını yan yana karşılaştır, ardından testleri yazacak ajan için bir takip mesajı hazırla. Ajanlar sırayla çalışacaksa **İş akışı** ile her birine hangi önceki yanıtın aktarılacağını seç.
 
-Telefonda Önceki ve Sonraki ile sohbet değiştir. Daha fazla seçenek için alt panelin tutamacını yukarı sürükle.
+## Başlangıç
+
+Eklentiyi uygulamanın bağlandığı makinelerden birine kur. Makineler ve sohbetler Paseo'da önceden hazır olmalı.
+
+```sh
+paseo plugin add tahaahiskali/multi-host-chat
+```
+
+Kenar çubuğundan **Multi-Host Chat**'i aç. Paseo önce eklentiye bu cihazda izin vermeni isteyebilir.
+
+- **Göz at.** Boş panoda **Demoyu dene** ile altı kurgusal sohbeti keşfet. Hiçbir şey kaydedilmez veya gönderilmez.
+- **Sohbetlerini ekle.** **Sohbet ekle**'ye bas, farklı makinelerden sohbetleri işaretle ve tek seferde ekle. Her makineye ayrı sütun için **Makineye göre**'yi aç.
+- **Düzenle.** En fazla sekiz pano ve pano başına on sohbet kullanabilirsin. Masaüstü ve web'de **Düzeni değiştir** modunda ayırıcıları sürükleyerek boyutlandır, **Bitti** ile boyutları kilitle. Renkli şerit makineyi gösterir.
+
+**Pano ayarları**'nda Paseo'nun dilini izle veya English, Türkçe ya da 简体中文 seç.
 
 ## Birlikte çalışma
 
-**Görevler** bölümünde hedefleri seç, mesajı ve alıcıları kontrol et, ardından gönderimi onayla. Yönlendirme bazı sağlayıcılarda devam eden işi kesebilir. Sıralı iş akışını başlatmak seçilen yanıtların belirtilen sohbetlere ve sağlayıcılara aktarılmasına izin verir. Pencereyi açık tut. Durdurma sonraki adımları engeller. Gönderilmiş mesajlar sohbetlerde kalır.
+- **Gruba gönder.** **Görevler**'de sohbetleri seç, tek mesaj yaz, içeriği ve alıcıları kontrol edip onayla. Varsayılan seçenek **Sıraya al**'dır. **Yönlendir**, bazı sağlayıcılarda çalışan komutu kesebilir.
+- **Yanıtları karşılaştır.** Yanıtları yan yana oku, ortak ifadeleri grupla, Markdown olarak veya yazdırma penceresinden PDF olarak dışa aktar. Eşleştirme sözcükleri karşılaştırır. Anlamı sen değerlendir.
+- **İş akışı kur.** Sohbetleri sırala, talimatları yaz ve her birinin hangi önceki yanıtı alacağını seç. **Görsel** görünümde sayılar sırayı, oklar aktarılacak yanıtı gösterir. Geçersiz bağlantıları incelemeden önce düzelt.
+- **Aradığını bul.** Komut paleti bağlı makinelerdeki sohbetlerde arama yapar. Etkinlik merkezi çalışan, boşta ve dikkat bekleyen oturumları makine yanıt süreleriyle gösterir.
+- **Panoya dön.** Dosya açınca tekli sohbete geçebilirsin. Sohbetin üst çubuğundaki **Panoya dön** düğmesi veya Ctrl/Cmd+Shift+H, gönderilmemiş taslakların yerindeyken seni panoya döndürür.
 
-Görsel akışta sayılar işlem sırasını, oklar aktarılacak yanıtı gösterir. Adımların sırası değişirse geçersiz bağlantıları incelemeden önce düzelt.
+İncelediğin iş akışını başlatmak, seçtiğin yanıtların belirtilen sohbetlere ve sağlayıcılarına otomatik aktarılmasına izin verir. Pencereyi açık tut. Durdurmak sonraki adımları engeller, gönderilmiş mesajlar sohbetlerde kalır. Her yanıtı tek tek onaylamak istiyorsan elle ilet.
 
-## Gereksinimler ve veriler
+## Gereksinimler
 
-Paseo 0.20.3 veya üzeri ve önceden bağlanmış makineler gerekir. Tarayıcıdan kompakt gönderim için HTTPS veya localhost kullan. Mobil uygulamada Paseo'nun mesaj kutusu kullanılır.
+Uygulamada ve makinelerde Paseo 0.20.3 veya üzeri gerekir. Kompakt mod masaüstü ve web'de çalışır. Tarayıcıdan göndermek için HTTPS veya localhost gerekir. Telefonda sohbetler tek tek, Paseo'nun kendi mesaj kutusuyla açılır. **Önceki** ve **Sonraki** ile geçiş yap, daha fazla seçenek için alt panelin tutamacını yukarı çek.
 
-Düzen dosyalarında makine ve sohbet kimlikleri bulunur. Taslaklar ve görevler varsayılan olarak bellekte tutulur. Güvendiğin tarayıcıda şifreli yerel kurtarmayı açabilirsin. Parola unutulursa kayıtlar kurtarılamaz. Geri yükleme mesaj göndermez.
+Eklenti, Paseo'nun tema seçicisine dört tema da ekler.
+
+## Veriler ve sınırlar
+
+Pano oturum durumunu, sohbetleri, mesaj kuyruklarını ve sağlayıcı kullanımını mevcut Paseo bağlantıların üzerinden okur. Seçtiğin her makine, onayladığın mesajın ve ekinin kendi kopyasını yapılandırılmış sağlayıcısı için alır. Masaüstü ve web'de grup mesajına bir UTF-8 metin dosyası veya bir görsel ekleyebilirsin.
+
+Düzenler, panoyu görüntülediğin cihazda saklanır. Dışa aktarılan düzen dosyası pano adlarını, makine ve oturum kimliklerini ve görünüm ayarlarını içerir.
+
+Kompakt taslaklar, yarım kalan görevler, istek şablonları ve görev geçmişi varsayılan olarak bellekte tutulur. Panodan ayrılınca korunur, Paseo yenilenince veya kapanınca silinir. Güvendiğin masaüstü veya tarayıcıda Pano ayarları'ndaki **Yerel kurtarmayı aç**, ekler dahil parola korumalı bir kopya saklar. Unutulan parola kurtarılamaz. **Yerel kurtarmayı sil** bu kopyayı kaldırır. Geri yükleme hiçbir zaman mesaj göndermez.

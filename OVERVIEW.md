@@ -1,25 +1,45 @@
 # Multi-Host Chat
 
-Follow six existing chats on two machines in one window. Keep implementation on one side, reviews on the other, and compare answers without moving a session.
+Bring existing chats from different machines into one Paseo window. Each session stays on its original host.
 
-On an empty board, choose **Try demo** to explore six fictional chats without saving or sending anything. For your own conversations, choose **Add chat**. Select chats across machines and confirm once. Choose **Edit layout → By host** for a column per machine. Save up to eight boards with ten chats each. Resize cards in **Edit layout** on desktop or web. Choose **Done** to lock their sizes. The colored stripe identifies the host even when a card is selected. On narrow screens, move between chats one at a time.
+**Try a code review.** Ask two agents to review the same change, compare their replies side by side, then draft a follow-up for the agent writing tests. For a sequential review, use **Pipeline** to choose which earlier reply each agent receives.
 
-Open Activity center to check last activity and host response times. Use Tasks to compare live replies, reopen previous requests or draft a review for other chats. You choose which conversations receive a message, review the content and confirm the destinations. The default for group sends is Queue. Steer can interrupt a running command on some providers.
+## Start
+
+Install the plugin on one host your app connects to. Hosts and conversations must already be available in Paseo.
+
+```sh
+paseo plugin add tahaahiskali/multi-host-chat
+```
+
+Open **Multi-Host Chat** in the sidebar. Paseo may ask you to allow the plugin on this device first.
+
+- **Look around.** On an empty board, choose **Try demo** to explore six fictional chats. Nothing is saved or sent.
+- **Add your chats.** Choose **Add chat**, select conversations across hosts and confirm once. Turn on **By host** for a column per machine.
+- **Arrange them.** Keep up to eight boards with ten chats each. In **Edit layout** on desktop or web, drag the dividers to resize, then choose **Done** to lock the sizes. The colored stripe identifies the host.
+
+Follow Paseo's language or choose English, Türkçe or 简体中文 in **Board settings**.
 
 ## Work across chats
 
-Search connected conversations from the command palette. Save personal layouts and inspect recent performance. Compare replies, group shared wording and export a comparison. Group controls let you review selected turns and pending queue entries before acting.
+- **Send to a group.** In **Tasks**, select the chats, write one message, then review the content and recipients before confirming. Queue is the default. Steer can interrupt a running command on some providers.
+- **Compare replies.** Read answers side by side, group shared wording and export to Markdown, or to PDF through the print dialog. The comparison groups phrases with matching words. Check the meaning yourself.
+- **Run a pipeline.** Order the chats, write instructions and choose which earlier reply each one receives. In **Visual**, numbers show the order and arrows show the shared replies. Correct any invalid link before review.
+- **Find things.** The command palette searches connected conversations. Activity center shows running, idle and flagged sessions with host response times.
+- **Come back.** Opening a file can leave you in a single chat. **Back to board** in its header, or Ctrl/Cmd+Shift+H, returns you with unsent drafts in place.
 
-Use **Tasks → Pipeline** for an ordered handoff. Select the chats, shared context, instructions and earlier replies to include. Starting the reviewed plan authorizes forwarding those replies automatically across the named chats and providers. Keep the window open. Use manual forwarding if each message requires individual approval.
+Starting a reviewed pipeline authorizes forwarding the chosen replies automatically to the named chats and their providers. Keep the window open. Stopping prevents later steps, but messages already sent stay in their chats. Forward replies manually if each one needs your approval.
 
-In Visual mode, numbers show the execution order and arrows show which replies will be shared. Moving a step keeps its source chat. Correct any invalid link before review.
+## Requirements
 
-## Setup
+Paseo 0.20.3 or later on the app and hosts. Compact mode works on desktop and web. Sending from a browser needs HTTPS or localhost. Phones show one chat at a time with Paseo's own composer. Use Previous and Next to switch, and pull a sheet's handle up for more controls.
 
-Requires Paseo 0.20.3 or later and hosts already connected in Paseo. Open Multi-Host Chat in the sidebar, choose Add chat and select a host and conversation. Compact mode supports desktop and web, with HTTPS or localhost required for browser sending. Native clients use Paseo’s composer. On a phone, use Previous and Next to move between chats and pull the sheet handle up to see more controls. The plugin adds four themes to the theme picker.
+The plugin also adds four themes to Paseo's theme picker.
 
 ## Data and limits
 
-The board reads session status, conversations, message queues and provider usage through existing Paseo connections. Each selected host receives its own copy of the confirmed message and any attached content for its configured provider. Web and desktop users can include a UTF-8 text file or an image with a group message. Comparing replies reads recent assistant messages on the viewing device.
+The board reads session status, conversations, message queues and provider usage through your existing Paseo connections. Each selected host receives its own copy of a confirmed message and its attachment for the configured provider. On desktop and web, a group message can include one UTF-8 text file or one image.
 
-Layout preferences are stored on the viewing device. Exported JSON includes board names, host and session identifiers and layout settings. Compact drafts, unfinished tasks, prompt templates and task history stay in memory by default. On trusted desktop and web devices, enable local recovery in Board settings to keep a passphrase-protected copy in this browser profile, including draft attachments and task summaries. Erase local recovery removes the saved copy. Restored messages are never sent automatically.
+Layouts are stored on the viewing device. An exported layout contains board names, host and session identifiers and display settings.
+
+Compact drafts, unfinished tasks, prompt templates and task history stay in memory by default. They survive leaving the board, but not reloading or closing Paseo. On a trusted desktop or browser, **Enable local recovery** in Board settings keeps a passphrase-protected copy, including attachments. A forgotten passphrase cannot be recovered. **Erase local recovery** removes the copy. Restoring never sends a message.

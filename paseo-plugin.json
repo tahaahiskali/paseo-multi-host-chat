@@ -1,7 +1,7 @@
 {
   "id": "multi-host-chat",
   "name": "Multi-Host Chat",
-  "description": "See up to 10 existing chats across machines in one window. Compare replies and pass work between agents you choose.",
+  "description": "Bring up to 10 chats from different machines into one Paseo window. Compare replies or pass a result to the next agent.",
   "requirements": {
     "paseo": ">=0.20.3"
   },
@@ -17,18 +17,18 @@
   "icon": "assets/icon.png",
   "translations": {
     "tr": {
-      "description": "Farklı makinelerdeki on sohbeti tek pencerede yönet. Yanıtları karşılaştır ve seçtiğin ajanlar arasında görev aktar.",
+      "description": "Farklı makinelerdeki en fazla 10 sohbeti tek Paseo penceresinde aç. Yanıtları karşılaştır veya bir sonucu sıradaki ajana aktar.",
       "media": [
-        "assets/demo-tr.png",
-        "assets/mobile-tr.png",
-        "assets/board-active-en.png",
+        "assets/board-active-tr.png",
         "assets/board-demo-tr.mp4",
-        "assets/compare-en.png",
-        "assets/pipeline-en.png"
+        "assets/demo-tr.png",
+        "assets/compare-tr.png",
+        "assets/pipeline-tr.png",
+        "assets/mobile-tr.png"
       ]
     },
     "zh-CN": {
-      "description": "在同一窗口管理不同主机上的最多十个会话，对比回复并在所选智能体之间传递任务。",
+      "description": "在一个 Paseo 窗口中查看不同主机上的最多 10 个对话。对比回复，或将结果传给下一个智能体。",
       "media": [
         "assets/demo-zh-CN.png",
         "assets/mobile-zh-CN.png",
