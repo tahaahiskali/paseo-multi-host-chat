@@ -53,6 +53,8 @@ await withBoardPage(async (page, url) => {
         toast.style.cssText = "position:fixed;top:0;left:50%;transform:translateX(-50%);width:min(480px,92vw);height:58px;z-index:999";
         document.body.append(toast);
       });
+      const after = await button("Focus").boundingBox();
+      assert.equal(after.y, positions[0].y, "A notice must not move the toolbar");
       for (const mode of ["Focus", "Full", "Compact"]) {
         await button(mode).click();
         await page.waitForFunction(
@@ -71,6 +73,11 @@ await withBoardPage(async (page, url) => {
     }
   }
   await page.setViewportSize({ width: 800, height: 720 });
+  const strip = page.getByTestId("mhc-toolbar-strip");
+  await strip.evaluate(el => { el.scrollLeft = 0; });
+  await strip.hover();
+  await page.mouse.wheel(0, 140);
+  await page.waitForFunction(() => document.querySelector('[data-testid="mhc-toolbar-strip"]').scrollLeft > 0);
   for (const digit of [1, 8]) {
     await page.keyboard.press("Alt+Shift+Digit" + digit);
     const tab = button("Switch to board " + (digit === 1 ? "Main" : "Workspace 7"));

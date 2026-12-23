@@ -16,16 +16,18 @@ import type { PluginHostSummary } from "@getpaseo/plugin/client";
 import { UsageToolbarButton } from "./usage-ui";
 import type { UsageStore } from "./usage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { View, Text, Platform } from "react-native";
+import { View, Text, Platform, type ScrollView as NativeScrollView } from "react-native";
 import { Button, surfaceColors, type Theme } from "./controls";
 
 function Toolbar({
   theme,
+  dockBelow,
   auto,
   children,
   commands,
 }: {
   theme: Theme;
+  dockBelow: boolean;
   auto: boolean;
   children: ReactNode;
   commands: () => void;
@@ -67,20 +69,14 @@ function Toolbar({
   return (
     <div
       data-mhc-toolbar=""
-      style={{ containerType: "inline-size", minWidth: 0 }}
+      role="group"
+      aria-label={tr("Board settings")}
+      style={{ order: dockBelow ? 1 : 0, minWidth: 0, flexShrink: 0 }}
       onMouseEnter={() => hold(true)}
       onMouseLeave={() => hold(false)}
       onFocus={() => focus(true)}
       onBlur={() => focus(false)}
     >
-      {/* Make room only in narrow web panes. Keep the host toast interactive. */}
-      <style>{`
-        @container (max-width: 1024px) {
-          body:has([data-testid="app-toast"]) [data-mhc-toolbar] > [data-testid="mhc-actions"] {
-            margin-top: 60px;
-          }
-        }
-      `}</style>
       {children}
     </div>
   );
@@ -148,6 +144,20 @@ export function BoardBar({
   const [width, setWidth] = useState(narrow ? 390 : 1280);
   const tight = width < 1200;
   const tabs = useRef<View>(null);
+  const [strip, setStrip] = useState<NativeScrollView | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || !strip) return;
+    const node = strip.getScrollableNode?.() ?? strip;
+    if (!(node instanceof HTMLElement)) return;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+      const before = node.scrollLeft;
+      node.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      if (before !== node.scrollLeft) event.preventDefault();
+    };
+    node.addEventListener("wheel", wheel, { passive: false });
+    return () => node.removeEventListener("wheel", wheel);
+  }, [strip]);
   useEffect(() => {
     if (Platform.OS !== "web" || focus) return;
     const node = tabs.current as unknown as HTMLElement | null;
@@ -171,6 +181,7 @@ export function BoardBar({
   );
   return (
     <Toolbar
+      dockBelow={width < 1024}
       theme={theme}
       auto={
         workspace.hideToolbar &&
@@ -208,6 +219,8 @@ export function BoardBar({
         ) : (
           <>
             <ScrollView
+              ref={setStrip}
+              testID="mhc-toolbar-strip"
               horizontal
               showsHorizontalScrollIndicator={false}
               style={{ flex: 1, minWidth: 0 }}
@@ -289,6 +302,7 @@ export function BoardBar({
               <Button
                 theme={theme}
                 label={canResume ? tr("Resume task") : tr("Tasks")}
+                hint={canResume ? tr("Resume task") : tr("Board tasks")}
                 accessibilityLabel={tr("Board tasks")}
                 icon="PanelsTopLeft"
                 iconOnly={narrow || tight}
@@ -402,6 +416,7 @@ export function BoardBar({
                 {modes.map((mode) => (
                   <Button
                     key={mode}
+                    dense={width < 500}
                     variant="segment"
                     label={tr(mode[0].toUpperCase() + mode.slice(1))}
                     theme={theme}
