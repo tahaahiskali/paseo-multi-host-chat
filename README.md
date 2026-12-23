@@ -126,10 +126,10 @@ Compact is available on the web and desktop. Native clients use the Paseo compos
 
 ## Installation and development
 
-Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.2.1) from Git on one daemon accessible to your desktop app.
+Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.2.2) from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.2.1
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.2.2
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
