@@ -38,8 +38,24 @@ await withBoardPage(async (page, url) => {
       await page.evaluate((size) => {
         document.getElementById("root").style.marginLeft = size + "px";
       }, sidebar);
-      await page.waitForFunction(() => document.querySelector('[data-testid="mhc-actions"]')?.offsetWidth > 0);
-      const positions = await Promise.all(controls.map(name => button(name).boundingBox()));
+      // React Native Web reports width after ResizeObserver fires. Sample
+      // every control together after the responsive layout has settled.
+      const positions = await page.evaluate(async (labels) => {
+        const sample = () => labels.map((name) => {
+          const el = document.querySelector('button[aria-label="' + name + '"]');
+          return el.getBoundingClientRect().toJSON();
+        });
+        let last = sample();
+        let stable = 0;
+        for (let frame = 0; frame < 30; frame++) {
+          await new Promise(requestAnimationFrame);
+          const next = sample();
+          stable = JSON.stringify(next) === JSON.stringify(last) ? stable + 1 : 0;
+          if (stable >= 3) return next;
+          last = next;
+        }
+        throw Error("Toolbar did not settle");
+      }, controls);
       assert.ok(
         positions.every(r => r && Math.abs(r.y - positions[0].y) < 5 &&
           r.x >= sidebar && r.x + r.width <= width),
