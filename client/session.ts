@@ -40,14 +40,19 @@ export function runSession(hostId: string, store: DraftStore, journal: Journal) 
   live.boards++;
   return () => {
     if (--live.boards) return;
-    live.stop();
-    if (entry.live === live) entry.live = undefined;
-    // A protected board locks again when it closes. Its encrypted copy holds
-    // the drafts, so do not leave readable ones behind.
-    if (journal.protected && !journal.issue) {
-      if (kept.get(hostId) === entry)
-        kept.set(hostId, { store: store.afterLock() });
-    } else entry.state = journal.snapshot();
+    // React cleans up the old screen before mounting its replacement in
+    // the same commit. Let the replacement claim this exact live journal.
+    queueMicrotask(() => {
+      if (live.boards || entry.live !== live) return;
+      live.stop();
+      if (entry.live === live) entry.live = undefined;
+      // A protected board locks again when it closes. Its encrypted copy holds
+      // the drafts, so do not leave readable ones behind.
+      if (journal.protected && !journal.issue) {
+        if (kept.get(hostId) === entry)
+          kept.set(hostId, { store: store.afterLock() });
+      } else entry.state = journal.snapshot();
+    });
   };
 }
 

@@ -27,6 +27,7 @@ test("closing the board keeps unsent work for that host only", async () => {
     statuses: { [chat]: "Sending" },
   });
   stop();
+  await Promise.resolve();
   const next = openSession("studio");
   assert.equal(next.store.get(chat).text, "Unsent");
   const state = next.journal.snapshot();
@@ -49,13 +50,14 @@ test("a withdrawal that finishes after the board closes is not lost", async () =
     () => new Promise((resolve) => (release = resolve)),
   );
   stop();
+  await Promise.resolve();
   release({ text: "Back from queue" });
   await work;
   assert.equal(openSession("studio").store.get(chat).text, "Back from queue");
   clearSessions();
 });
 
-test("a protected board leaves no readable drafts behind", () => {
+test("a protected board leaves no readable drafts behind", async () => {
   const { store } = openSession("studio");
   store.setText(chat, "Secret");
   const journal = {
@@ -66,6 +68,7 @@ test("a protected board leaves no readable drafts behind", () => {
     snapshot: () => ({ history: [], templates: [], tasks: new Map() }),
   };
   runSession("studio", store, journal)();
+  await Promise.resolve();
   assert.equal(openSession("studio").store.get(chat).text, "");
   clearSessions();
 });
@@ -129,6 +132,7 @@ test("late group receipts survive remounts without resending", async () => {
     );
     if (encrypted) Object.defineProperty(first.journal, "protected", { value: true });
     stop();
+    await Promise.resolve();
     const second = openSession("studio");
     if (encrypted) {
       assert.equal(second.store.get(chat).text, "");
@@ -159,6 +163,7 @@ test("only an ongoing withdrawal crosses a protected close and waits for unlock"
     const work = first.store.restoreQueued(chat, () => response.promise);
     first.store.setText("other", "Do not retain");
     stop();
+    await Promise.resolve();
     const second = openSession("studio");
     assert.equal(second.store.get("other").text, "");
     const close = runSession("studio", second.store, second.journal);
@@ -170,6 +175,7 @@ test("only an ongoing withdrawal crosses a protected close and waits for unlock"
     assert.equal(second.store.get(chat).text, "");
     assert.equal(second.store.get(chat).busy, "withdrawing");
     close();
+    await Promise.resolve();
     const third = openSession("studio");
     const finish = runSession("studio", third.store, third.journal);
     Object.defineProperty(third.journal, "protected", { value: true });
@@ -182,12 +188,13 @@ test("only an ongoing withdrawal crosses a protected close and waits for unlock"
     assert.equal(third.store.get(chat).text, item.text);
     assert.deepEqual(third.store.get(chat).attachments, item.attachments);
     finish();
+    await Promise.resolve();
     assert.equal(openSession("studio").store.get(chat).text, "");
     clearSessions();
   }
 });
 
-test("a covered board and its copy share one journal until both close", () => {
+test("a covered board and its copy share one journal until both close", async () => {
   const first = openSession("studio");
   const stopFirst = runSession("studio", first.store, first.journal);
   const copy = openSession("studio");
@@ -198,6 +205,7 @@ test("a covered board and its copy share one journal until both close", () => {
   copy.journal.template("Review", "Check this");
   assert.equal(openSession("studio").journal, copy.journal);
   stopCopy();
+  await Promise.resolve();
   const next = openSession("studio");
   assert.notEqual(next.journal, copy.journal);
   assert.equal(next.journal.snapshot().templates[0].name, "Review");

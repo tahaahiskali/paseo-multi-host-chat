@@ -87,3 +87,27 @@ await withBoardPage(async (page, url) => {
   await button("Restore").waitFor();
   assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
 });
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(5000);
+  const click = name => page.getByRole("button", { name, exact: true }).first().click();
+  await page.goto(url);
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  await click("Board settings");
+  await page.locator('[aria-label="Recovery passphrase"]').fill(crypto.randomUUID());
+  await click("Enable local recovery");
+  await page.getByText("Encrypted local recovery").waitFor();
+  await click("Close");
+  const field = page.locator("[data-compact-input]").first();
+  await field.fill("Protected draft");
+  await page.waitForTimeout(450);
+  const old = await field.elementHandle();
+  await page.evaluate(() => window.reopenBoard());
+  await old.waitForElementState("hidden");
+  await field.waitFor({ timeout: 2000 });
+  assert.equal(await field.inputValue(), "Protected draft");
+  await page.reload();
+  await click("Use memory only");
+  assert.equal(await field.inputValue(), "");
+});
