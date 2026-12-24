@@ -53,3 +53,37 @@ await withBoardPage(async (page, url) => {
   assert.deepEqual(errors, []);
   console.log("A covered board shares one recovery session.");
 });
+
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(4000);
+  const button = name => page.getByRole("button", { name, exact: true }).first();
+  const input = page.getByRole("textbox", { name: "Compact message: Session 0 on Lab" });
+  await page.goto(url);
+  await page.getByText("Build your first view").waitFor();
+  await page.evaluate(() => window.fixture.resetPanels(2));
+  const reopen = async () => {
+    const old = await page.getByTestId("mhc-actions").elementHandle();
+    await page.evaluate(() => window.reopenBoard());
+    await old.waitForElementState("hidden");
+    await page.getByTestId("mhc-actions").waitFor();
+  };
+  await input.fill("Do not send");
+  await reopen();
+  assert.equal(await input.inputValue(), "Do not send");
+  await button("Board settings").click();
+  await button("Auto-hide compact input").click();
+  await button("Write").click();
+  const shown = page.locator("[data-compact-input]");
+  await shown.fill("Keep me visible");
+  await reopen();
+  assert.equal(await shown.inputValue(), "Keep me visible");
+  await button("Focus").click();
+  await button("Write").click();
+  await reopen();
+  await button("Read").waitFor();
+  await button("Compact").click();
+  await button("Expand").click();
+  await reopen();
+  await button("Restore").waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.calls.length), 0);
+});

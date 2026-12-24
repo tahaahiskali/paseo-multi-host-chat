@@ -9,7 +9,7 @@ import { FileDock } from "./file-dock";
 import { BoardBar } from "./toolbar";
 import { openSession, runSession } from "./session";
 import { rememberBoard, syncReturnButtons } from "./return";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Text, View } from "react-native";
 import {
   useAgents,
@@ -56,6 +56,15 @@ import { Team } from "./team";
 import { Panes } from "./panes";
 import { BoardTools, type BoardTool } from "./tools";
 const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#76869c", "#c85b8a"];
+
+// Navigation can mount a fresh board over a covered one. Keep only the
+// composer location, never copy native text into the Compact draft store.
+const lastComposer = new WeakMap<object, {
+  board: string;
+  active: string;
+  expanded: string;
+  writing: string;
+}>();
 
 export function MultiHostScreen(props: PluginScreenProps) {
   return (
@@ -286,15 +295,26 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  useEffect(() => {
-    setSpot("");
-    setAttention(false);
-    setActiveKey("");
-    setFiles(null);
-    setWriting("");
-    setExpanded("");
-    clearDragState();
-  }, [board.id]);
+  const initialized = useRef<string | null>(null);
+  const ready = settings.status === "ready";
+  useLayoutEffect(() => {
+    if (!ready) return;
+    if (initialized.current !== board.id) {
+      const saved = initialized.current === null ? lastComposer.get(store) : undefined;
+      initialized.current = board.id;
+      const restore = (key?: string) =>
+        saved?.board === board.id && key && keys.has(key) ? key : "";
+      setSpot("");
+      setAttention(false);
+      setActiveKey(restore(saved?.active));
+      setFiles(null);
+      setWriting(restore(saved?.writing));
+      setExpanded(restore(saved?.expanded));
+      clearDragState();
+      return;
+    }
+    lastComposer.set(store, { board: board.id, active: activeKey, expanded, writing });
+  }, [ready, store, board.id, activeKey, expanded, writing]);
   async function openDraft(panel: Panel) {
     const key = panelKey(panel);
     const target = keys.has(key)

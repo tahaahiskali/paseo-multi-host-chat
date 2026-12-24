@@ -28,7 +28,7 @@ let stage = "startup";
 
 async function host(label, origin) {
   const home = path.join(temp, label);
-  const work = path.join(home, "sample");
+  const work = path.join(home, filesPair ? label + "-sample" : "sample");
   await mkdir(work, { recursive: true });
   await writeFile(path.join(work, "page.html"), `<h1>Sample page ${label}</h1>`);
   const socket = createServer();
@@ -243,7 +243,24 @@ async function exercise() {
     await click("Preview file page.html");
     await filePreview.filter({ hasText: "<h1>Sample page Studio</h1>" }).waitFor();
     await click("Close files");
+    stage = "returning through the sidebar after a chat on another host";
+    const original = page.url();
+    const visibleInputs = page.locator("[data-compact-input]:visible");
+    await visibleInputs.first().fill("Keep the first draft");
+    await visibleInputs.nth(3).fill("Keep the second draft");
+    for (const workspace of ["Lab-sample", "Studio-sample", "Lab-sample"]) {
+      await page.getByText(workspace, { exact: true }).nth(1).click();
+      await visibleInputs.first().waitFor({ state: "hidden" });
+      await click("Multi-Host Chat");
+      await visibleInputs.nth(5).waitFor();
+      assert.deepEqual(
+        await visibleInputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
+        ["Keep the first draft", "", "", "Keep the second draft", "", ""],
+      );
+      assert.equal(page.url() === original, true, "Return to the same installation");
+    }
     stage = "browsing files in the compact sheet";
+    await visibleInputs.first().focus();
     await page.setViewportSize({ width: 390, height: 844 });
     await button("Next").waitFor();
     await click("Files");

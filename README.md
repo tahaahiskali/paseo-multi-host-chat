@@ -42,7 +42,7 @@ For your own board, choose **Add chat**. Pick three chats on each of two connect
 2. Choose **Send to selected**. Try “Review the search change for keyboard accessibility. List one risk and one test.” Confirm only after checking the destinations. Each agent needs access to the change on its own host.
 3. Choose **Compare** to read the replies together. Use **Request review** to quote a reply in a new draft. You still choose the recipient and confirm the send.
 
-Opening a file took you out of the board? Use **Back to board** or **Ctrl/Cmd+Shift+H** to return.
+After switching to a chat or opening a file, select **Multi-Host Chat** in the sidebar, **Back to board** in the chat header or **Ctrl/Cmd+Shift+H** to return to the last board installation. Install the same version on both hosts. Manually switching the board host opens its own drafts.
 
 ### More ways to start
 

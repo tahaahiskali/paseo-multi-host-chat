@@ -8,6 +8,7 @@ function Root() {
   // Paseo can keep a covered board mounted and open another one above it.
   const [boards, setBoards] = useState(["board"]);
   window.coverBoard = () => setBoards((prev) => [...prev, "copy"]);
+  window.reopenBoard = () => setBoards([crypto.randomUUID()]);
   return boards.map((id, i) => (
     <div
       key={id}

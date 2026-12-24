@@ -31,7 +31,9 @@ function SidebarItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
     <SidebarRow
       icon={chatIcon}
       active={currentScreen?.screenId === "board"}
-      onPress={() => openScreen({ screenId: "board" })}
+      // The sidebar follows the current workspace host. Drafts belong to
+      // the installation that opened the board, even for remote chats.
+      onPress={() => returnToBoard(() => openScreen({ screenId: "board" }))}
     />
   );
 }
