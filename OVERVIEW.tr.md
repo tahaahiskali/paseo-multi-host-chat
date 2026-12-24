@@ -6,6 +6,8 @@ Farklı makinelerdeki sohbetlerini tek Paseo penceresinde aç. Her oturum kendi 
 
 **Dosyalar** seçili sohbetin çalışma klasörünü gösterir. Başka sohbete geçerken açık dosyayı korumak için projeyi sabitle. Dosyalarına bakacağın her makinede bu sürümü kur ve izin ver. Sunucu bileşeni klasörleri ve dosyaları yalnızca okur. Dosyalar hassas veri içerebileceğinden yalnız güvendiğin projeleri aç.
 
+**Terminal** seçili sohbetin makinesini ve klasörünü gösterir. Mevcut bir terminali aç veya **Yeni terminal** ile bu klasörde bir kabuk başlat. Paseo terminali kendi sekmesinde açar. Eklenti komut göndermez. Kenar çubuğundan panona dönebilirsin.
+
 ## Başlangıç
 
 Eklentiyi uygulamanın bağlandığı makinelerden birine kur. Makineler ve sohbetler Paseo'da önceden hazır olmalı.

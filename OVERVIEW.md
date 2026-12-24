@@ -6,6 +6,8 @@ Bring existing chats from different machines into one Paseo window. Each session
 
 **Files** follows the selected chat. Pin a project to keep reading while you switch chats. Install and allow this version on each host you browse. A read-only server component lists folders and previews files inside the chat’s working directory. Only browse trusted projects, as files may contain secrets.
 
+**Terminal** shows the selected chat’s host and folder. Reopen a workspace terminal or choose **New terminal** to start a shell in that folder. Paseo opens its own tab. The plugin sends no commands. Use the sidebar to return to your board.
+
 ## Start
 
 Install the plugin on one host your app connects to. Hosts and conversations must already be available in Paseo.

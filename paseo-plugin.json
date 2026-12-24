@@ -8,6 +8,7 @@
   "media": [
     "assets/board-active-en.png",
     "assets/board-demo-en.mp4",
+    "assets/files-en.png",
     "assets/demo-en.png",
     "assets/compare-en.png",
     "assets/pipeline-en.png",
@@ -21,6 +22,7 @@
       "media": [
         "assets/board-active-tr.png",
         "assets/board-demo-tr.mp4",
+        "assets/files-tr.png",
         "assets/demo-tr.png",
         "assets/compare-tr.png",
         "assets/pipeline-tr.png",
