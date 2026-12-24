@@ -228,6 +228,22 @@ export const messages: Record<string, readonly [string, string]> = {
     "Dışa aktarılamıyor. Masaüstü tarayıcısını dene.",
     "无法导出。请尝试桌面浏览器。",
   ],
+  Terminal: ["Terminal", "终端"],
+  "New terminal": ["Yeni terminal", "新建终端"],
+  "Opening terminal…": ["Terminal açılıyor…", "正在打开终端…"],
+  "Workspace terminals": ["Çalışma alanı terminalleri", "工作区终端"],
+  "Check the terminal list before trying again.": [
+    "Yeniden denemeden önce terminal listesini kontrol et.",
+    "重试前请先查看终端列表。",
+  ],
+  "The host did not open a terminal.": [
+    "Makine terminali açamadı.",
+    "主机未能打开终端。",
+  ],
+  "This chat has no folder for a terminal.": [
+    "Bu sohbette terminal açılabilecek bir klasör yok.",
+    "此对话没有可用于打开终端的目录。",
+  ],
   Files: ["Dosyalar", "文件"],
   "Close files": ["Dosyaları kapat", "关闭文件"],
   "Follow chat": ["Sohbeti izle", "跟随对话"],

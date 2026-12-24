@@ -147,7 +147,7 @@ async function host(label, origin) {
     assert.equal(agent.id, ids[i]);
     agents.push(agent);
   }
-  return { agents, port, url, stop, start };
+  return { agents, port, url, stop, start, api, work };
 }
 
 async function messages(agent) {
@@ -258,6 +258,31 @@ async function exercise() {
         ["Keep the first draft", "", "", "Keep the second draft", "", ""],
       );
       assert.equal(page.url() === original, true, "Return to the same installation");
+    }
+    stage = "opening a terminal on the selected remote chat";
+    if (process.env.MHC_TERMINAL === "1") {
+      const list = async host => (await host.api.terminals.list({cwd:host.work})).entries;
+      const initial = await list(left);
+      const other = await list(right);
+      await visibleInputs.nth(3).focus();
+      await click("Terminal");
+      assert.equal((await list(right)).length, other.length);
+      await click("New terminal");
+      await visibleInputs.first().waitFor({state:"hidden",timeout:24000});
+      const created = (await list(right)).filter(t => !other.some(old=>old.id===t.id));
+      assert.equal(created.length,1);
+      assert.equal(created[0].cwd,right.work);
+      assert.equal((await list(left)).length,initial.length);
+      await click("Multi-Host Chat");
+      await visibleInputs.nth(5).waitFor();
+      assert.equal(await visibleInputs.nth(3).inputValue(),"Keep the second draft");
+      await visibleInputs.nth(3).focus();
+      await click("Terminal");
+      await click(created[0].name);
+      await visibleInputs.first().waitFor({state:"hidden"});
+      assert.equal((await list(right)).length,other.length+1);
+      await click("Multi-Host Chat");
+      await visibleInputs.nth(5).waitFor();
     }
     stage = "browsing files in the compact sheet";
     await visibleInputs.first().focus();

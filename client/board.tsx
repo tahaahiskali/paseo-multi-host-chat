@@ -5,6 +5,7 @@ import { Recovery } from "./recovery";
 import { useWorkspace, useHostStatus } from "./board-state";
 import { LayoutEditor } from "./layout-editor";
 import { CommandCenter, Profiles, type Profile } from "./command-center";
+import { TerminalPicker } from "./terminal";
 import { FileDock } from "./file-dock";
 import { BoardBar } from "./toolbar";
 import { openSession, runSession } from "./session";
@@ -164,6 +165,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     items?.filter((p) => flagged.has(panelKey(p))).length ?? 0;
   const [template, setTemplate] = useState(0);
 
+  const [terminal, setTerminal] = useState("");
   const [files, setFiles] = useState<{ board: string; pinned?: string } | null>(null);
   const [activeKey, setActiveKey] = useState("");
   const [attention, setAttention] = useState(false);
@@ -214,6 +216,19 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
   const fileKey = pinned || (current ? panelKey(current) : "");
   const filePanel = panels.find(p => panelKey(p) === fileKey);
   const fileHost = hosts.find(h => h.serverId === filePanel?.hostId);
+  const terminalRef = refs.get(terminal);
+  const terminalHost = hosts.find(h => h.serverId === terminalRef?.hostId && h.status === "online");
+  useEffect(() => {
+    if (terminal && (!terminalRef || !terminalHost || !keys.has(terminal))) setTerminal("");
+  }, [terminal, terminalRef, terminalHost, board.id]);
+  function openTerminal() {
+    if (!current || !hosts.some(h => h.serverId === current.hostId && h.status === "online") ||
+        !refs.has(panelKey(current))) {
+      setIssue("Select an online host.");
+      return;
+    }
+    setTerminal(panelKey(current));
+  }
   function toggleFiles() {
     setFiles(filesOpen ? null : { board: board.id });
   }
@@ -223,6 +238,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     "Commands" | "Activity" | "Global search" | "Performance" | null
   >(null);
   const overlay = !!(
+    terminal ||
     demo ||
     center ||
     team ||
@@ -755,6 +771,9 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
         resolvedMode={resolvedMode}
         open={(dest) => {
           switch (dest) {
+            case "terminal":
+              openTerminal();
+              break;
             case "files":
               toggleFiles();
               break;
@@ -832,6 +851,7 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
             });
           }}
           actions={[
+            ...(panels.length ? [{ label: "Terminal", run: openTerminal }] : []),
             ...(panels.length ? [{ label: "Files", run: toggleFiles }] : []),
             { label: "Global search", run: () => setCenter("Global search") },
             { label: "Performance", run: () => setCenter("Performance") },
@@ -998,6 +1018,15 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
             save={(sizes) => void saveBoard({ sizes })}
           />
         </FileDock>
+      )}
+      {terminalRef && terminalHost && keys.has(terminal) && (
+        <TerminalPicker
+          key={terminal}
+          agent={terminalRef}
+          host={terminalHost.label}
+          theme={theme}
+          close={() => setTerminal("")}
+        />
       )}
       {team && (
         <Team

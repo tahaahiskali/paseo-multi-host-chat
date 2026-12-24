@@ -87,6 +87,7 @@ type Destination =
   | "attention"
   | "create"
   | "settings"
+  | "terminal"
   | "files"
   | "drafts"
   | "commands"
@@ -169,6 +170,17 @@ export function BoardBar({
       inline: "nearest",
     });
   }, [board.id, focus]);
+  const terminal = (
+    <Button
+      label={tr("Terminal")}
+      icon="Terminal"
+      iconOnly={tight || narrow}
+      variant="plain"
+      disabled={!panels.length}
+      theme={theme}
+      action={() => open("terminal")}
+    />
+  );
   const files = (
     <Button
       label={tr("Files")}
@@ -415,9 +427,11 @@ export function BoardBar({
                   />
                 </>
               )}
+              {width < 900 && terminal}
               {width < 720 && files}
               {width < 500 && addChat}
             </ScrollView>
+            {width >= 900 && terminal}
             {width >= 720 && files}
             {width >= 500 && addChat}
             {(!workspace.minimal || editing) && (

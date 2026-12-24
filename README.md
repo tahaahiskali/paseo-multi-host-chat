@@ -68,6 +68,12 @@ Open **Multi-Host Chat** in the sidebar. **Add chat** lists existing conversatio
 - In desktop browsers, **Alt+1…9** and **Alt+0** select chats, and **Alt+Shift+1…8** switches boards.
 - Opening a file from a card, or closing another plugin’s screen, can leave you in a single chat. **Back to board** in the chat’s header, or **Ctrl/Cmd+Shift+H** anywhere, returns to the last board with unsent drafts in place. The button appears once a board has been opened, on every connected host with this plugin installed. Change the shortcut in Paseo’s **Settings → Shortcuts**.
 
+## Open a terminal
+
+Select a chat and choose **Terminal** in the toolbar or command palette. Check the host, conversation and folder. Choose **New terminal** for a shell in that folder or pick an existing terminal in the workspace. An existing terminal keeps its own working directory. A pinned Files panel does not change the terminal destination.
+
+Paseo opens its native terminal tab. The plugin sends no commands and does not close shells. Use **Multi-Host Chat** in the sidebar to return. If the host takes too long, check the terminal list before creating another shell.
+
 ## Browse project files
 
 Select a chat and choose **Files**. On a wide board, two chats can stay visible alongside a resizable file pane. Drag the divider or focus it and press the left or right arrow. In a narrow window, Files opens as a sheet. A file pane takes no chat slot.

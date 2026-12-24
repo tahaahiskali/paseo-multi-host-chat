@@ -24,6 +24,7 @@ const agents = Array.from({ length: 10 }, (_, i) => {
   };
   return {
     id,
+    workspaceId: "workspace-" + ref.hostId,
     hostId: ref.hostId,
     ref,
     title: "Session " + Math.floor(i / 2),
@@ -383,7 +384,33 @@ export function useSettings(definition) {
     },
   };
 }
+const terminalListeners = new Set();
+let terminals = [];
+window.terminalOps = [];
+export function useTerminals(query) {
+  const items = useSyncExternalStore(fn => {
+    terminalListeners.add(fn);
+    return () => terminalListeners.delete(fn);
+  }, () => terminals);
+  return items.filter(item => query.hosts.includes(item.hostId) && query.where(item)).map(t=>t.ref);
+}
+export function useTerminal(ref, selector) {
+  const item = terminals.find(t => t.ref.key === ref.key);
+  return item ? selector(item) : null;
+}
+export const usePaseo = () => ({
+  terminals: { ref: ref => ({ focus: () => window.terminalOps.push(["focus", ref.hostId, ref.id]) }) },
+});
 export const getPaseoClient = (hostId) => ({
+  terminals: {
+    async create(input) {
+      window.terminalOps.push(["create", hostId, input]);
+      const ref = {kind: "terminal", id: "local-id", hostId, key: hostId + "/local-id"};
+      terminals = [...terminals, {ref, hostId, workspace: {id: input.workspaceId}, title: "Shell"}];
+      terminalListeners.forEach(fn => fn());
+      return { id: ref.id };
+    },
+  },
   providers: {
     async listAvailable() {
       if (hostId === "studio") {
