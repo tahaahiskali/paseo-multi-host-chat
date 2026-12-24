@@ -259,6 +259,98 @@ async function exercise() {
       );
       assert.equal(page.url() === original, true, "Return to the same installation");
     }
+    // Both hosts use the same agent IDs. Compare whole panel keys, which name
+    // the host, so a composer restored on the twin card fails here.
+    const cards = page.locator("[data-panel-key]:visible");
+    const keyOf = (locator) =>
+      locator.evaluate(
+        (node) => node.closest("[data-panel-key]").dataset.panelKey,
+      );
+    const remote = await keyOf(cards.nth(3));
+    assert.notEqual(remote, await keyOf(cards.first()));
+    // A chat on the other host covers the board. One on this host replaces it.
+    const returnFrom = async (workspace) => {
+      await page.getByText(workspace, { exact: true }).nth(1).click();
+      await cards.first().waitFor({ state: "hidden" });
+      await click("Multi-Host Chat");
+      await cards.first().waitFor();
+      assert.equal(page.url() === original, true, "Return to the same installation");
+    };
+    const inCard = (name) =>
+      cards.nth(3).getByRole("button", { name, exact: true });
+    const toggleAutoHide = async () => {
+      await click("Board settings");
+      await click("Auto-hide compact input");
+      // Saving the preference closes the sheet.
+      await button("Auto-hide compact input").waitFor({ state: "hidden" });
+    };
+    const awayAndBack = ["Lab-sample", "Studio-sample"];
+
+    stage = "returning to an auto-hidden composer on the other host";
+    await toggleAutoHide();
+    // Select the twin on this host first, so the remote choice is a new one.
+    await cards
+      .first()
+      .getByRole("button", { name: "Write", exact: true })
+      .click();
+    await inCard("Write").click();
+    for (const workspace of awayAndBack) {
+      await returnFrom(workspace);
+      await visibleInputs.first().waitFor();
+      assert.equal(await visibleInputs.count(), 1);
+      assert.equal(await keyOf(visibleInputs), remote);
+      assert.equal(await visibleInputs.inputValue(), "Keep the second draft");
+    }
+    await toggleAutoHide();
+    await visibleInputs.nth(5).waitFor();
+
+    stage = "returning to a native composer on the other host";
+    await click("Focus");
+    await inCard("Write").click();
+    // Older apps use a textarea here, newer ones an editable element.
+    const native = cards.getByRole("textbox");
+    const nativeText = () =>
+      native.evaluate((node) => (node.value ?? node.innerText).trim());
+    await native.first().waitFor();
+    assert.equal(await keyOf(native), remote);
+    await native.fill("Keep the native draft");
+    for (const workspace of awayAndBack) {
+      await returnFrom(workspace);
+      await native.first().waitFor();
+      assert.equal(await native.count(), 1);
+      assert.equal(await keyOf(native), remote);
+      await inCard("Read").waitFor();
+      assert.equal(await nativeText(), "Keep the native draft");
+    }
+    await native.fill("");
+    await inCard("Read").click();
+    await native.first().waitFor({ state: "hidden" });
+    await click("Compact");
+    await visibleInputs.nth(5).waitFor();
+
+    stage = "returning to an expanded chat on the other host";
+    await inCard("Expand").click();
+    for (const workspace of [null, ...awayAndBack]) {
+      if (workspace) await returnFrom(workspace);
+      await cards
+        .getByRole("button", { name: "Restore", exact: true })
+        .waitFor();
+      assert.equal(await cards.count(), 1);
+      assert.equal(await keyOf(cards), remote);
+    }
+    await click("Restore");
+    await visibleInputs.nth(5).waitFor();
+    // Moving through the modes must not mix native and Compact drafts.
+    assert.deepEqual(
+      await visibleInputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
+      ["Keep the first draft", "", "", "Keep the second draft", "", ""],
+    );
+    assert.ok(
+      (await Promise.all([...left.agents, ...right.agents].map(messages))).every(
+        (items) => items.length === 0,
+      ),
+      "Returning must not send a message",
+    );
     stage = "opening a terminal on the selected remote chat";
     if (process.env.MHC_TERMINAL === "1") {
       const list = async host => (await host.api.terminals.list({cwd:host.work})).entries;
