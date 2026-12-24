@@ -6,6 +6,7 @@
     "paseo": ">=0.20.3"
   },
   "media": [
+    "assets/cover-en.png",
     "assets/board-active-en.png",
     "assets/board-demo-en.mp4",
     "assets/files-en.png",
@@ -20,6 +21,7 @@
     "tr": {
       "description": "Farklı makinelerdeki en fazla 10 sohbeti tek Paseo penceresinde aç. Yanıtları karşılaştır veya bir sonucu sıradaki ajana aktar.",
       "media": [
+        "assets/cover-tr.png",
         "assets/board-active-tr.png",
         "assets/board-demo-tr.mp4",
         "assets/files-tr.png",
@@ -32,6 +34,7 @@
     "zh-CN": {
       "description": "在一个 Paseo 窗口中查看不同主机上的最多 10 个对话。对比回复，或将结果传给下一个智能体。",
       "media": [
+        "assets/cover-zh-CN.png",
         "assets/demo-zh-CN.png",
         "assets/mobile-zh-CN.png",
         "assets/board-active-en.png",
