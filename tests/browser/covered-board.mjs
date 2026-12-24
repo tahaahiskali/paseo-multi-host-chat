@@ -202,3 +202,33 @@ await withBoardPage(async (page, url) => {
   await click("Use memory only");
   assert.equal(await field.inputValue(), "");
 });
+
+// Window title reflects Multi-Host Chat when visible, yields when covered, and restores when uncovered.
+await withBoardPage(async (page, url) => {
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(url);
+  await page.getByText("Build your first view").waitFor();
+  assert.equal(await page.title(), "Multi-Host Chat");
+
+  // Leaving the board lets another screen own document.title without interference.
+  await page.evaluate(() => window.hideBoard(true, "Sample workspace chat"));
+  await page.getByTestId("mhc-actions").waitFor({ state: "hidden" });
+  await page.waitForTimeout(150);
+  assert.equal(await page.title(), "Sample workspace chat");
+
+  // Returning to the same mounted board restores the board title.
+  await page.evaluate(() => window.hideBoard(false));
+  await page.getByTestId("mhc-actions").waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.title === "Multi-Host Chat");
+
+  // Reopening from a stale title also sets the board title immediately.
+  await page.evaluate(() => {
+    document.title = "Previous chat";
+    window.reopenBoard();
+  });
+  await page.waitForFunction(() => document.title === "Multi-Host Chat");
+  assert.deepEqual(errors, []);
+  console.log("Window title sync across mount, hide and return passed.");
+});

@@ -194,6 +194,7 @@ async function exercise() {
   await click("Allow");
   await click("Multi-Host Chat");
   await text("Try demo").waitFor();
+  await page.waitForFunction(() => document.title === "Multi-Host Chat");
 
   stage = "connecting two local hosts";
   await click("Hosts");
@@ -251,8 +252,10 @@ async function exercise() {
     for (const workspace of ["Lab-sample", "Studio-sample", "Lab-sample"]) {
       await page.getByText(workspace, { exact: true }).nth(1).click();
       await visibleInputs.first().waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.title !== "Multi-Host Chat");
       await click("Multi-Host Chat");
       await visibleInputs.nth(5).waitFor();
+      await page.waitForFunction(() => document.title === "Multi-Host Chat");
       assert.deepEqual(
         await visibleInputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
         ["Keep the first draft", "", "", "Keep the second draft", "", ""],
@@ -535,6 +538,7 @@ async function exercise() {
       await page.keyboard.press("Control+Shift+H");
     }
     await inputs.nth(5).waitFor();
+    await page.waitForFunction(() => document.title === "Multi-Host Chat");
     assert.deepEqual(
       await inputs.evaluateAll((nodes) => nodes.map((node) => node.value)),
       ["First draft", "", "", "Second draft", "", ""],

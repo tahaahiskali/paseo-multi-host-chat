@@ -7,13 +7,18 @@ function Root() {
   const theme = useThemeFixture();
   // Paseo can keep a covered board mounted and open another one above it.
   const [boards, setBoards] = useState(["board"]);
+  const [away, setAway] = useState(false);
   window.coverBoard = () => setBoards((prev) => [...prev, "copy"]);
   window.reopenBoard = () => setBoards([crypto.randomUUID()]);
+  window.hideBoard = (hidden, title) => {
+    setAway(Boolean(hidden));
+    if (typeof title === "string") document.title = title;
+  };
   return boards.map((id, i) => (
     <div
       key={id}
       style={{
-        display: i === boards.length - 1 ? "flex" : "none",
+        display: !away && i === boards.length - 1 ? "flex" : "none",
         flexDirection: "column",
         flex: 1,
         minHeight: 0,

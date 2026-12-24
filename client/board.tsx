@@ -10,6 +10,7 @@ import { FileDock } from "./file-dock";
 import { BoardBar } from "./toolbar";
 import { openSession, runSession } from "./session";
 import { rememberBoard, syncReturnButtons } from "./return";
+import { observeBoardTitle } from "./window-title";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Text, View } from "react-native";
 import {
@@ -80,10 +81,20 @@ function restoredLocation(store: object, board: string, keys: Set<string>) {
 }
 
 export function MultiHostScreen(props: PluginScreenProps) {
+  const screenRef = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    return observeBoardTitle(
+      screenRef.current as unknown as HTMLElement | null,
+      document,
+    );
+  }, []);
   return (
-    <LanguageProvider key={props.host?.id}>
-      <BoardScreen {...props} />
-    </LanguageProvider>
+    <View ref={screenRef} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
+      <LanguageProvider key={props.host?.id}>
+        <BoardScreen {...props} />
+      </LanguageProvider>
+    </View>
   );
 }
 function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
