@@ -357,7 +357,7 @@ export function useSettings(definition) {
       : snapshot;
   const parsed = definition.schema.safeParse(candidate);
   return {
-    status: parsed.success ? "ready" : "invalid",
+    status: window.fixture.loadingBoard ? "loading" : parsed.success ? "ready" : "invalid",
     error: "Invalid fixture settings",
     reset: async () => {
       replace(definition.schema.parse({}));
@@ -692,11 +692,17 @@ function LiveTranscript({ streamKey }) {
   );
 }
 
-export function AgentChat({ agentId, hostId }) {
+export function AgentChat({ agentId, hostId, composer }) {
   window.fixture.renders++;
   const streamKey = hostId + "/" + agentId;
+  const mode = composer === false ? "off" : "on";
+  const element = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (window.fixture.commits && element.current.getClientRects().length)
+      window.fixture.commits.push([streamKey, mode]);
+  }, []);
   return (
-    <div data-chat={streamKey} style={{ height: "100%", overflow: "hidden" }}>
+    <div ref={element} data-chat={streamKey} data-composer={mode} style={{ height: "100%", overflow: "hidden" }}>
       {window.fixture.liveStreams ? (
         <LiveTranscript streamKey={streamKey} />
       ) : (

@@ -60,12 +60,24 @@ const HOST_COLORS = ["#418bc7", "#d89744", "#9971d6", "#76869c", "#c85b8a"];
 
 // Navigation can mount a fresh board over a covered one. Keep only the
 // composer location, never copy native text into the Compact draft store.
-const lastComposer = new WeakMap<object, {
+type ComposerLocation = {
   board: string;
   active: string;
   expanded: string;
   writing: string;
-}>();
+};
+const lastComposer = new WeakMap<object, ComposerLocation>();
+
+function restoredLocation(store: object, board: string, keys: Set<string>) {
+  const saved = lastComposer.get(store);
+  const valid = (key?: string) =>
+    saved?.board === board && key && keys.has(key) ? key : "";
+  return {
+    active: valid(saved?.active),
+    expanded: valid(saved?.expanded),
+    writing: valid(saved?.writing),
+  };
+}
 
 export function MultiHostScreen(props: PluginScreenProps) {
   return (
@@ -167,7 +179,12 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
 
   const [terminal, setTerminal] = useState("");
   const [files, setFiles] = useState<{ board: string; pinned?: string } | null>(null);
-  const [activeKey, setActiveKey] = useState("");
+  const ready = settings.status === "ready";
+  const [loadedBoard, setLoadedBoard] = useState(ready ? board.id : null);
+  const [initial] = useState(() =>
+    ready ? restoredLocation(store, board.id, keys) : null,
+  );
+  const [activeKey, setActiveKey] = useState(initial?.active ?? "");
   const [attention, setAttention] = useState(false);
   const [spot, setSpot] = useState("");
   const [historyStore] = useState(() => new PromptHistoryStore());
@@ -176,8 +193,8 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     () => store.hiddenIdleKeys(workspaceKeys).length,
     () => 0,
   );
-  const [writing, setWriting] = useState("");
-  const [expanded, setExpanded] = useState("");
+  const [writing, setWriting] = useState(initial?.writing ?? "");
+  const [expanded, setExpanded] = useState(initial?.expanded ?? "");
   const [editing, setEditing] = useState(false);
   const move = useCardMove();
   const { selectedMoveKey, setSelectedMoveKey, clearDragState } = move;
@@ -311,25 +328,28 @@ function BoardScreen({ theme, layout, host, openScreen }: PluginScreenProps) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  const initialized = useRef<string | null>(null);
-  const ready = settings.status === "ready";
+  // Adjust before rendering children: a delayed settings load must not mount
+  // every transcript or briefly switch a native composer off and on.
+  if (ready && loadedBoard !== board.id) {
+    const saved = loadedBoard === null ? restoredLocation(store, board.id, keys) : null;
+    setLoadedBoard(board.id);
+    setActiveKey(saved?.active ?? "");
+    setWriting(saved?.writing ?? "");
+    setExpanded(saved?.expanded ?? "");
+  } else if (ready) {
+    if (activeKey && !keys.has(activeKey)) setActiveKey("");
+    if (writing && !keys.has(writing)) setWriting("");
+    if (expanded && !keys.has(expanded)) setExpanded("");
+  }
   useLayoutEffect(() => {
-    if (!ready) return;
-    if (initialized.current !== board.id) {
-      const saved = initialized.current === null ? lastComposer.get(store) : undefined;
-      initialized.current = board.id;
-      const restore = (key?: string) =>
-        saved?.board === board.id && key && keys.has(key) ? key : "";
-      setSpot("");
-      setAttention(false);
-      setActiveKey(restore(saved?.active));
-      setFiles(null);
-      setWriting(restore(saved?.writing));
-      setExpanded(restore(saved?.expanded));
-      clearDragState();
-      return;
-    }
-    lastComposer.set(store, { board: board.id, active: activeKey, expanded, writing });
+    setSpot("");
+    setAttention(false);
+    setFiles(null);
+    clearDragState();
+  }, [board.id]);
+  useLayoutEffect(() => {
+    if (ready)
+      lastComposer.set(store, { board: board.id, active: activeKey, expanded, writing });
   }, [ready, store, board.id, activeKey, expanded, writing]);
   async function openDraft(panel: Panel) {
     const key = panelKey(panel);

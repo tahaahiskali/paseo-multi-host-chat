@@ -171,7 +171,7 @@ With the Paseo CLI on your path and a compatible Chromium installed, run `npm ru
 
 The test adds six sample conversations with matching IDs across hosts, runs a three-step handoff, checks the print document and image delivery, restarts one test host, and switches languages inside a narrow settings sheet. It uses the real Paseo chat component and scripted replies. Browser lifecycle emulation does not exercise physical sleep or a native phone keyboard.
 
-Run `MHC_FILES_PAIR=1 npm run test:app` for the separate two-installation file routing check. It opens identically named files with different contents on each daemon.
+Run `MHC_FILES_PAIR=1 npm run test:app` to test two installations. The check opens identically named files on different hosts, then returns through the sidebar to check Compact drafts, auto-hide, Focus and expanded chats. Set `MHC_TERMINAL=1` as well to check terminal creation and reuse in the isolated workspaces.
 
 ### Two-host integration and six-stream benchmark
 
