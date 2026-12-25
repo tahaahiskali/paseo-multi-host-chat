@@ -1088,7 +1088,20 @@ export const messages: Record<string, readonly [string, string]> = {
   "{days}d {hours}h": ["{days} g {hours} sa", "{days}天{hours}小时"],
   "Stop requested": ["Durdurma istendi", "已请求停止"],
   Promoted: ["Öne alındı", "已提前发送"],
+  "Still queued": ["Hâlâ kuyrukta", "仍在队列中"],
   "Restored to Compact": ["Kompakt taslağa geri alındı", "已恢复到紧凑草稿"],
+  "Queued message was already dispatched.": [
+    "Sıradaki mesaj zaten gönderildi.",
+    "排队的消息已发送。",
+  ],
+  "Message is already being sent.": [
+    "Mesaj zaten gönderiliyor.",
+    "消息正在发送中。",
+  ],
+  "Message stayed queued until the active turn settles.": [
+    "Mesaj aktif tur tamamlanana kadar kuyrukta kaldı.",
+    "消息将保留在队列中，直到当前轮次结束。",
+  ],
   "Running turn {id}": ["Etkin işlem {id}", "运行中的轮次 {id}"],
   "Command palette · Ctrl/⌘ Shift K": [
     "Komut paleti · Ctrl/⌘ Shift K",

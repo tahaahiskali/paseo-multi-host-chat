@@ -533,6 +533,77 @@ await withBoardPage(async (page, url) => {
   assert.equal(qActions[0].messageId, "q1");
   assert.equal(qActions[1].kind, "withdraw");
   assert.equal(qActions[1].messageId, "q2");
+  await studioField.fill("");
+
+  // Stale queue resync on not_found, clearing old queue issues on queue updates,
+  // and distinguishing promoted with empty dispatchedIds.
+  await page.evaluate(() => {
+    window.fixture.setQueued("studio", "chat-0", [
+      { id: "stale-1", text: "Already dispatched item", state: "queued" },
+      { id: "live-2", text: "Remaining queued item", state: "queued" },
+    ]);
+    // Daemon advances without pushing to the subscriber yet (e.g. brief reconnect).
+    window.fixture.setQueuedSilent("studio", "chat-0", [
+      { id: "live-2", text: "Remaining queued item", state: "queued" },
+    ]);
+  });
+  await page.getByText("Queued (2)").waitFor();
+  await page
+    .getByRole("button", { name: "Send queued message now" })
+    .first()
+    .click();
+  // Resync must remove the stale item immediately without leaving a sticky red error.
+  await page.getByText("Queued (1)").waitFor();
+  await page.getByText("Remaining queued item").waitFor();
+  assert.equal(
+    await page.getByText("Already dispatched item").count(),
+    0,
+    "not_found must resync queue.list() and drop the vanished row",
+  );
+  // Empty dispatchedIds from Paseo 0.22.5 must report that the message stayed queued
+  // rather than claiming 'Sending now', and must clear as soon as the queue updates.
+  await page.evaluate(() => {
+    window.fixture.promoteResultOverride = { promoted: true, dispatchedIds: [] };
+  });
+  await page
+    .getByRole("button", { name: "Send queued message now" })
+    .first()
+    .click();
+  await page
+    .getByText("Message stayed queued until the active turn settles.")
+    .waitFor();
+  assert.equal(await page.getByText("Sending now", { exact: true }).count(), 0);
+  await page.evaluate(() => {
+    window.fixture.setQueued("studio", "chat-0", []);
+  });
+  await page
+    .getByText("Message stayed queued until the active turn settles.")
+    .waitFor({ state: "hidden" });
+
+  // Stale withdraw (×) on a vanished item must also resync queue.list() and clear
+  // its transient issue when the queue updates.
+  await page.evaluate(() => {
+    window.fixture.setQueued("studio", "chat-0", [
+      { id: "gone-w", text: "Vanished on withdraw", state: "queued" },
+      { id: "keep-w", text: "Still waiting", state: "queued" },
+    ]);
+    window.fixture.setQueuedSilent("studio", "chat-0", [
+      { id: "keep-w", text: "Still waiting", state: "queued" },
+    ]);
+  });
+  await page.getByText("Queued (2)").waitFor();
+  await page
+    .getByRole("button", { name: "Remove queued message" })
+    .first()
+    .click();
+  await page.getByText("Queued (1)").waitFor();
+  await page.getByText("Queued message was already dispatched.").waitFor();
+  await page.evaluate(() => {
+    window.fixture.setQueued("studio", "chat-0", []);
+  });
+  await page
+    .getByText("Queued message was already dispatched.")
+    .waitFor({ state: "hidden" });
 
   // Verify ArrowUp/ArrowDown prompt history (daemon timeline hydration + local sends + draft restore)
   // and Esc / Stop interrupt without extra AgentChat renders.

@@ -5,6 +5,7 @@ import {
   normalizeQueueItems,
   previewQueueItem,
   promoteQueuedMessage,
+  refreshAgentQueue,
   subscribeAgentQueue,
   withdrawQueuedMessage,
 } from "../client/queue.ts";
@@ -98,7 +99,16 @@ test("withdrawQueuedMessage and promoteQueuedMessage report outcomes cleanly", a
           async promote(id, behavior) {
             assert.equal(behavior, "steer");
             if (id === "ok") return { promoted: true };
+            if (id === "dispatched") return { promoted: true, dispatchedIds: [id] };
+            if (id === "stayed") return { promoted: true, dispatchedIds: [] };
+            if (id === "busy") return { promoted: false, reason: "already_dispatching" };
             return { promoted: false, reason: "not_found" };
+          },
+          async list() {
+            return {
+              held: true,
+              items: [{ id: "m2", text: "Fresh item", state: "queued" }],
+            };
           },
         },
       }),
@@ -108,13 +118,58 @@ test("withdrawQueuedMessage and promoteQueuedMessage report outcomes cleanly", a
   assert.deepEqual(w1, { withdrawn: true, text: "Restore me" });
   const w2 = await withdrawQueuedMessage(connect, "h1", "a1", "busy");
   assert.equal(w2.withdrawn, false);
+  assert.equal(w2.code, "already_dispatching");
   assert.match(w2.reason ?? "", /already being sent/);
 
   const p1 = await promoteQueuedMessage(connect, "h1", "a1", "ok");
   assert.deepEqual(p1, { promoted: true });
+  const pDispatched = await promoteQueuedMessage(connect, "h1", "a1", "dispatched");
+  assert.deepEqual(pDispatched, { promoted: true });
+  const pStayed = await promoteQueuedMessage(connect, "h1", "a1", "stayed");
+  assert.equal(pStayed.promoted, true);
+  assert.equal(pStayed.dispatched, false);
+  assert.match(pStayed.reason ?? "", /stayed queued/i);
+  const pBusy = await promoteQueuedMessage(connect, "h1", "a1", "busy");
+  assert.equal(pBusy.promoted, false);
+  assert.equal(pBusy.code, "already_dispatching");
   const p2 = await promoteQueuedMessage(connect, "h1", "a1", "gone");
   assert.equal(p2.promoted, false);
+  assert.equal(p2.code, "not_found");
   assert.match(p2.reason ?? "", /already dispatched/);
+
+  const refreshed = await refreshAgentQueue(connect, "h1", "a1");
+  assert.deepEqual(refreshed, {
+    supported: true,
+    held: true,
+    items: [{ id: "m2", text: "Fresh item", state: "queued", attachmentCount: 0 }],
+    error: null,
+  });
+  const legacyRefreshed = await refreshAgentQueue(
+    () => ({ agents: { ref: () => ({}) } }),
+    "h1",
+    "a1",
+  );
+  assert.equal(legacyRefreshed, null);
+});
+
+test("broadcast Promote next reports Still queued when daemon returns empty dispatchedIds", async () => {
+  const { execute } = await import("../client/broadcast.ts");
+  const { DraftStore } = await import("../client/drafts.ts");
+  const store = new DraftStore();
+  const target = { hostId: "studio", agentId: "a" };
+  const queue = {
+    list: async () => ({
+      items: [{ id: "m1", text: "Hold on", state: "queued" }],
+    }),
+    promote: async () => ({ promoted: true, dispatchedIds: [] }),
+  };
+  const connect = () => ({ agents: { ref: () => ({ queue }) } });
+  const outcome = await execute(
+    connect,
+    { target, id: "m1", action: "Promote next", preview: "Hold on" },
+    store,
+  );
+  assert.equal(outcome, "Still queued");
 });
 
 test("interruptAgent prefers native cancel when present and falls back to reload", async () => {

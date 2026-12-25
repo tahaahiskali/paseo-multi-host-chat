@@ -26,6 +26,15 @@ export interface QueueAgentRefLike {
   cancel?: () => Promise<void>;
   reload?: () => Promise<unknown>;
   queue?: {
+    list?: () => Promise<{
+      held?: boolean;
+      items: readonly {
+        id: string;
+        text: string;
+        state: "queued" | "dispatching";
+        attachments?: readonly unknown[];
+      }[];
+    }>;
     subscribe?: (
       listener: (state: {
         held: boolean;
@@ -48,7 +57,10 @@ export interface QueueAgentRefLike {
     promote?: (
       messageId: string,
       activeTurnBehavior: "steer" | "interrupt",
-    ) => Promise<{ promoted: true } | { promoted: false; reason: string }>;
+    ) => Promise<
+      | { promoted: true; dispatchedIds?: readonly string[] }
+      | { promoted: false; reason: string }
+    >;
   };
 }
 
@@ -160,6 +172,26 @@ export function subscribeAgentQueue(
   };
 }
 
+export async function refreshAgentQueue(
+  connect: (hostId: string) => QueueHostClient,
+  hostId: string,
+  agentId: string,
+): Promise<AgentQueueView | null> {
+  const list = connect(hostId)?.agents?.ref?.(agentId)?.queue?.list;
+  if (typeof list !== "function") return null;
+  try {
+    const state = await list();
+    return {
+      supported: true,
+      held: state.held === true,
+      items: normalizeQueueItems(state.items ?? []),
+      error: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function withdrawQueuedMessage(
   connect: (hostId: string) => QueueHostClient,
   hostId: string,
@@ -171,11 +203,19 @@ export async function withdrawQueuedMessage(
       text: string;
       attachments?: PaseoAgentQueueItem["attachments"];
     }
-  | { withdrawn: false; reason: string }
+  | {
+      withdrawn: false;
+      code: "already_dispatching" | "not_found" | "unavailable";
+      reason: string;
+    }
 > {
   const withdraw = connect(hostId)?.agents?.ref?.(agentId)?.queue?.withdraw;
   if (typeof withdraw !== "function") {
-    return { withdrawn: false, reason: "Queue withdrawal is unavailable." };
+    return {
+      withdrawn: false,
+      code: "unavailable",
+      reason: "Queue withdrawal is unavailable.",
+    };
   }
   const result = await withdraw(messageId);
   if (result.withdrawn) {
@@ -187,12 +227,13 @@ export async function withdrawQueuedMessage(
         : {}),
     };
   }
+  const alreadyDispatching = result.reason === "already_dispatching";
   return {
     withdrawn: false,
-    reason:
-      result.reason === "already_dispatching"
-        ? "Message is already being sent."
-        : "Queued message was already dispatched.",
+    code: alreadyDispatching ? "already_dispatching" : "not_found",
+    reason: alreadyDispatching
+      ? "Message is already being sent."
+      : "Queued message was already dispatched.",
   };
 }
 
@@ -201,19 +242,43 @@ export async function promoteQueuedMessage(
   hostId: string,
   agentId: string,
   messageId: string,
-): Promise<{ promoted: boolean; reason?: string }> {
+): Promise<
+  | { promoted: true; dispatched?: false; reason?: string }
+  | {
+      promoted: false;
+      code: "already_dispatching" | "not_found" | "unavailable";
+      reason: string;
+    }
+> {
   const promote = connect(hostId)?.agents?.ref?.(agentId)?.queue?.promote;
   if (typeof promote !== "function") {
-    return { promoted: false, reason: "Queue promotion is unavailable." };
+    return {
+      promoted: false,
+      code: "unavailable",
+      reason: "Queue promotion is unavailable.",
+    };
   }
   const result = await promote(messageId, "steer");
-  if (result.promoted) return { promoted: true };
+  if (result.promoted) {
+    if (
+      Array.isArray(result.dispatchedIds) &&
+      result.dispatchedIds.length === 0
+    ) {
+      return {
+        promoted: true,
+        dispatched: false,
+        reason: "Message stayed queued until the active turn settles.",
+      };
+    }
+    return { promoted: true };
+  }
+  const alreadyDispatching = result.reason === "already_dispatching";
   return {
     promoted: false,
-    reason:
-      result.reason === "already_dispatching"
-        ? "Message is already being sent."
-        : "Queued message was already dispatched.",
+    code: alreadyDispatching ? "already_dispatching" : "not_found",
+    reason: alreadyDispatching
+      ? "Message is already being sent."
+      : "Queued message was already dispatched.",
   };
 }
 

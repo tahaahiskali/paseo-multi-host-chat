@@ -41,12 +41,14 @@ import {
   interruptAgent,
   previewQueueItem,
   promoteQueuedMessage,
+  refreshAgentQueue,
   subscribeAgentQueue,
   withdrawQueuedMessage,
   type AgentQueueView,
 } from "./queue";
 
 const NOTICE_MS = 2500;
+const QUEUE_ISSUE_MS = 4000;
 
 export function CompactComposer({
   agent,
@@ -89,6 +91,10 @@ export function CompactComposer({
   const status = useAgent(agent, (a) => a.status);
   const isRunning = status === "running";
   const [issue, setIssue] = useState("");
+  const [queueIssue, setQueueIssue] = useState<{
+    messageId: string;
+    text: string;
+  } | null>(null);
   const [receipt, setReceipt] = useState("");
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
@@ -105,6 +111,11 @@ export function CompactComposer({
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueIssueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const keyRef = useRef(key);
+  keyRef.current = key;
   const stoppingRef = useRef(false);
   const isRunningRef = useRef(isRunning);
   isRunningRef.current = isRunning;
@@ -123,24 +134,72 @@ export function CompactComposer({
     }, NOTICE_MS);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    },
-    [],
-  );
+  const clearQueueIssue = useCallback(() => {
+    if (queueIssueTimer.current) {
+      clearTimeout(queueIssueTimer.current);
+      queueIssueTimer.current = null;
+    }
+    setQueueIssue(null);
+  }, []);
+
+  const showQueueIssue = useCallback((messageId: string, text: string) => {
+    if (queueIssueTimer.current) clearTimeout(queueIssueTimer.current);
+    setQueueIssue({ messageId, text });
+    queueIssueTimer.current = setTimeout(() => {
+      setQueueIssue(null);
+      queueIssueTimer.current = null;
+    }, QUEUE_ISSUE_MS);
+  }, []);
+
+  const resyncQueue = useCallback(async () => {
+    const seq = ++queueSeqRef.current;
+    const fresh = await refreshAgentQueue(
+      getPaseoClient,
+      agent.hostId,
+      agent.id,
+    );
+    if (!fresh || queueSeqRef.current !== seq) return null;
+    setQueue(fresh);
+    return fresh;
+  }, [agent.hostId, agent.id]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      queueSeqRef.current += 1;
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      if (queueIssueTimer.current) clearTimeout(queueIssueTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    queueSeqRef.current += 1;
     setQueue(EMPTY_QUEUE_VIEW);
+    clearQueueIssue();
     historyNavRef.current = INITIAL_HISTORY_NAV;
     setPreview(null);
     return subscribeAgentQueue(
       getPaseoClient,
       agent.hostId,
       agent.id,
-      setQueue,
+      (next) => {
+        queueSeqRef.current += 1;
+        setQueue(next);
+        setQueueIssue((prev) => {
+          if (!prev) return null;
+          if (!next.items.some((item) => item.id === prev.messageId)) {
+            if (queueIssueTimer.current) {
+              clearTimeout(queueIssueTimer.current);
+              queueIssueTimer.current = null;
+            }
+            return null;
+          }
+          return prev;
+        });
+      },
     );
-  }, [agent.hostId, agent.id]);
+  }, [agent.hostId, agent.id, clearQueueIssue]);
 
   useEffect(() => {
     if (!receipt || queue.items.some((item) => item.id === receipt)) return;
@@ -276,6 +335,7 @@ export function CompactComposer({
   const send = useCallback(
     async (modifier: boolean) => {
       setIssue("");
+      clearQueueIssue();
       setNotice("");
       if (store.get(key).busy) return;
       try {
@@ -316,7 +376,7 @@ export function CompactComposer({
         );
       }
     },
-    [agent, flashNotice, historyStore, key, store, recalled, queue.held],
+    [agent, clearQueueIssue, flashNotice, historyStore, key, store, recalled, queue.held],
   );
 
   const handleInterrupt = useCallback(async () => {
@@ -324,6 +384,7 @@ export function CompactComposer({
     stoppingRef.current = true;
     setStopping(true);
     setIssue("");
+    clearQueueIssue();
     try {
       await interruptAgent(getPaseoClient, agent.hostId, agent.id);
       flashNotice("Stopped");
@@ -333,7 +394,7 @@ export function CompactComposer({
       stoppingRef.current = false;
       setStopping(false);
     }
-  }, [agent.hostId, agent.id, flashNotice]);
+  }, [agent.hostId, agent.id, clearQueueIssue, flashNotice]);
 
   const applyHistoryText = useCallback(
     (
@@ -354,6 +415,7 @@ export function CompactComposer({
             : { base: store.get(key), text: nextText },
         );
         setIssue("");
+        clearQueueIssue();
         setNotice("");
         if (field === document.activeElement)
           pendingCaret.current = caret === "start" ? 0 : nextText.length;
@@ -361,7 +423,7 @@ export function CompactComposer({
         setIssue(e instanceof Error ? e.message : "Cannot update this draft.");
       }
     },
-    [key, store],
+    [clearQueueIssue, key, store],
   );
 
   useComposerInput({
@@ -381,8 +443,12 @@ export function CompactComposer({
 
   async function handleWithdraw(messageId: string) {
     if (queueBusyId) return;
+    const targetKey = key;
     setQueueBusyId(messageId);
     setIssue("");
+    clearQueueIssue();
+    let missCode: "already_dispatching" | "not_found" | "unavailable" | null =
+      null;
     try {
       if (recalled !== undefined) {
         setIssue("Return to your draft before withdrawing a message.");
@@ -395,27 +461,44 @@ export function CompactComposer({
           agent.id,
           messageId,
         );
-        if (!result.withdrawn) throw new Error(result.reason);
+        if (!result.withdrawn) {
+          missCode = result.code;
+          throw new Error(result.reason);
+        }
         return { text: result.text, attachments: result.attachments };
       });
+      if (!mountedRef.current || keyRef.current !== targetKey) return;
       historyNavRef.current = INITIAL_HISTORY_NAV;
       if (receipt === messageId) setReceipt("");
       flashNotice("Restored to draft");
     } catch (error) {
-      setIssue(
+      if (!mountedRef.current || keyRef.current !== targetKey) return;
+      const reason =
         error instanceof Error
           ? error.message
-          : "Could not restore the queued message.",
-      );
+          : "Could not restore the queued message.";
+      if (missCode === "not_found") {
+        await resyncQueue();
+        if (!mountedRef.current || keyRef.current !== targetKey) return;
+        showQueueIssue(messageId, reason);
+      } else if (missCode === "already_dispatching") {
+        showQueueIssue(messageId, reason);
+      } else {
+        setIssue(reason);
+      }
     } finally {
-      setQueueBusyId("");
+      if (mountedRef.current && keyRef.current === targetKey) {
+        setQueueBusyId("");
+      }
     }
   }
 
   async function handlePromote(messageId: string) {
     if (queueBusyId) return;
+    const targetKey = key;
     setQueueBusyId(messageId);
     setIssue("");
+    clearQueueIssue();
     try {
       const result = await promoteQueuedMessage(
         getPaseoClient,
@@ -423,12 +506,38 @@ export function CompactComposer({
         agent.id,
         messageId,
       );
-      if (result.promoted) flashNotice("Sending now");
-      else if (result.reason) setIssue(result.reason);
+      if (!mountedRef.current || keyRef.current !== targetKey) return;
+      if (result.promoted) {
+        if (result.dispatched === false) {
+          await resyncQueue();
+          if (!mountedRef.current || keyRef.current !== targetKey) return;
+          showQueueIssue(
+            messageId,
+            result.reason ??
+              "Message stayed queued until the active turn settles.",
+          );
+        } else {
+          flashNotice("Sending now");
+        }
+      } else if (result.code === "not_found") {
+        const fresh = await resyncQueue();
+        if (!mountedRef.current || keyRef.current !== targetKey) return;
+        if (fresh && !fresh.items.some((item) => item.id === messageId)) {
+          flashNotice(result.reason);
+        } else {
+          showQueueIssue(messageId, result.reason);
+        }
+      } else if (result.reason) {
+        showQueueIssue(messageId, result.reason);
+      }
     } catch {
-      setIssue("Could not send the queued message now.");
+      if (mountedRef.current && keyRef.current === targetKey) {
+        setIssue("Could not send the queued message now.");
+      }
     } finally {
-      setQueueBusyId("");
+      if (mountedRef.current && keyRef.current === targetKey) {
+        setQueueBusyId("");
+      }
     }
   }
 
@@ -677,6 +786,7 @@ export function CompactComposer({
               setPreview(null);
               store.setText(key, event.target.value);
               setIssue("");
+              clearQueueIssue();
               if (notice) setNotice("");
             } catch (e) {
               setIssue(
@@ -735,12 +845,12 @@ export function CompactComposer({
           action={() => void send(false)}
         />
       </View>
-      {!!(issue || draft.error || queue.error) && (
+      {!!(issue || queueIssue?.text || draft.error || queue.error) && (
         <Text style={{ color: colors.statusDanger, fontSize: metaFontSize }}>
-          {tr(issue || draft.error || queue.error || "")}
+          {tr(issue || queueIssue?.text || draft.error || queue.error || "")}
         </Text>
       )}
-      {!!notice && !(issue || draft.error) && (
+      {!!notice && !(issue || queueIssue?.text || draft.error || queue.error) && (
         <Text style={{ color: colors.statusSuccess, fontSize: metaFontSize }}>
           {tr(notice || "")}
         </Text>

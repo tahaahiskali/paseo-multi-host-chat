@@ -56,6 +56,7 @@ export async function execute(
   if (action === "Promote next") {
     const r = await bounded(promoteQueuedMessage(connect, hostId, agentId, id));
     if (!r.promoted) throw Error("Message already changed");
+    if (r.dispatched === false) return "Still queued";
     return "Promoted";
   }
   // Bound the UI wait, not the withdrawal. Once the daemon removes the

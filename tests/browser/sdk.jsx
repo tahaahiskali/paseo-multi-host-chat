@@ -203,6 +203,11 @@ window.fixture = {
     queueItems.set(key, items);
     notifyQueue(key);
   },
+  setQueuedSilent(hostId, agentId, items) {
+    const key = hostId + "/" + agentId;
+    queueItems.set(key, items);
+  },
+  promoteResultOverride: null,
   pushStreamChunk(hostId, agentId, text) {
     appendStreamChunk(hostId + "/" + agentId, text);
   },
@@ -626,6 +631,11 @@ export const getPaseoClient = (hostId) => ({
               messageId,
               activeTurnBehavior,
             });
+            if (window.fixture.promoteResultOverride) {
+              const override = window.fixture.promoteResultOverride;
+              window.fixture.promoteResultOverride = null;
+              return override;
+            }
             const list = queueItems.get(qKey) ?? [];
             if (!list.some((item) => item.id === messageId))
               return { promoted: false, reason: "not_found" };
