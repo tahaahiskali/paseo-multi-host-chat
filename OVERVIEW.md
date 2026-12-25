@@ -4,7 +4,7 @@ Bring existing chats from different machines into one Paseo window. Each session
 
 **Try a code review.** Ask two agents to review the same change, compare their replies side by side, then draft a follow-up for the agent writing tests. For a sequential review, use **Pipeline** to choose which earlier reply each agent receives.
 
-**Files** follows the selected chat. Pin a project to keep reading while you switch chats. Install and allow this version on each host you browse. A read-only server component lists folders and previews files inside the chat’s working directory. Only browse trusted projects, as files may contain secrets.
+**Files** follows the selected chat with syntax-highlighted source previews, line numbers, Markdown preview and a read-only **Changes** tab showing the current Git branch, changed files and unified diffs. Pin a project to keep reading while you switch chats. Install and allow this version on each host you browse. The read-only server component lists folders, previews files and runs fixed-argument read-only Git status/diff commands inside the chat’s working directory (never staging, committing or modifying files). Only browse trusted projects, as files or diffs may contain secrets.
 
 **Terminal** shows the selected chat’s host and folder. Reopen a workspace terminal or choose **New terminal** to start a shell in that folder. Paseo opens its own tab. The plugin sends no commands. Use the sidebar to return to your board.
 

@@ -41,7 +41,7 @@ function codeOf(error: unknown): ErrorCode {
 }
 
 // The client names a relative path with "/" separators and nothing to resolve.
-function segmentsOf(relative: string) {
+export function segmentsOf(relative: string) {
   if (relative === "") return [];
   if (relative.length > MAX_PATH || relative.includes("\0"))
     throw new Refused("blocked");
@@ -57,7 +57,7 @@ function segmentsOf(relative: string) {
   return segments;
 }
 
-async function rootOf(cwd: string) {
+export async function rootOf(cwd: string) {
   if (!path.isAbsolute(cwd)) throw new Refused("unavailable");
   const root = await realpath(cwd).catch(() => {
     throw new Refused("unavailable");
@@ -141,7 +141,7 @@ async function list(target: string, stats: Stats, hidden: boolean): Promise<File
   return { kind: "directory", entries: entries.slice(0, MAX_ENTRIES), truncated };
 }
 
-async function readUpTo(handle: FileHandle, limit: number) {
+export async function readUpTo(handle: FileHandle, limit: number) {
   const data = Buffer.alloc(limit);
   let filled = 0;
   while (filled < limit) {
@@ -152,7 +152,7 @@ async function readUpTo(handle: FileHandle, limit: number) {
   return data.subarray(0, filled);
 }
 
-async function openChecked(target: string, stats: Stats) {
+export async function openChecked(target: string, stats: Stats) {
   // O_NONBLOCK keeps a pipe that replaced the file from holding the request.
   const handle = await open(
     target,
@@ -218,34 +218,41 @@ async function read(target: string, stats: Stats): Promise<FilesResult> {
   }
 }
 
+export async function resolveAgentRoot(
+  agentId: string,
+  expectedCwd: string,
+  lookup: (agentId: string) => Promise<string | null>,
+): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const cwd = await Promise.race([
+      lookup(agentId),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ROOT_TIMEOUT_MS);
+      }),
+    ]).catch(() => null);
+    if (!cwd || cwd !== expectedCwd) throw new Refused("unavailable");
+    return await rootOf(cwd);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // `lookup` asks the daemon for the agent's folder. The client's copy only has
 // to match it, and never decides what may be read.
 export async function browse(
   input: FilesInput,
   lookup: (agentId: string) => Promise<string | null>,
 ): Promise<FilesResult> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const segments = segmentsOf(input.path);
-    const cwd = await Promise.race([
-      lookup(input.agentId),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), ROOT_TIMEOUT_MS);
-      }),
-    ]).catch(() => null);
-    if (!cwd || cwd !== input.cwd) throw new Refused("unavailable");
-    const { target, stats } = await locate(
-      await rootOf(cwd),
-      segments,
-      input.hidden,
-    );
+    const root = await resolveAgentRoot(input.agentId, input.cwd, lookup);
+    const { target, stats } = await locate(root, segments, input.hidden);
     return input.action === "list"
       ? await list(target, stats, input.hidden)
       : await read(target, stats);
   } catch (error) {
     // Raw errors carry absolute paths. Send only the code.
     return { kind: "error", code: codeOf(error) };
-  } finally {
-    clearTimeout(timer);
   }
 }

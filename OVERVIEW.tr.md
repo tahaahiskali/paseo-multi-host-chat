@@ -4,7 +4,7 @@ Farklı makinelerdeki sohbetlerini tek Paseo penceresinde aç. Her oturum kendi 
 
 **Kod incelemesiyle başla.** İki ajandan aynı değişikliği incelemesini iste. Yanıtlarını yan yana karşılaştır, ardından testleri yazacak ajan için bir takip mesajı hazırla. Ajanlar sırayla çalışacaksa **İş akışı** ile her birine hangi önceki yanıtın aktarılacağını seç.
 
-**Dosyalar** seçili sohbetin çalışma klasörünü gösterir. Başka sohbete geçerken açık dosyayı korumak için projeyi sabitle. Dosyalarına bakacağın her makinede bu sürümü kur ve izin ver. Sunucu bileşeni klasörleri ve dosyaları yalnızca okur. Dosyalar hassas veri içerebileceğinden yalnız güvendiğin projeleri aç.
+**Dosyalar** seçili sohbetin çalışma klasörünü sözdizimi renklendirmeli ve satır numaralı önizlemelerle gösterir; **Değişiklikler** sekmesi ise mevcut Git dalını, değişen dosyaları ve farkları salt okunur olarak listeler. Başka sohbete geçerken açık dosyayı korumak için projeyi sabitle. Dosyalarına bakacağın her makinede bu sürümü kur ve izin ver. Sunucu bileşeni yalnızca klasörleri ve dosyaları okur ve sohbetin çalışma klasöründe sabit argümanlı, salt okunur Git durum/fark komutları çalıştırır (değişiklik yapmaz). Dosyalar veya farklar hassas veri içerebileceğinden yalnız güvendiğin projeleri aç.
 
 **Terminal** seçili sohbetin makinesini ve klasörünü gösterir. Mevcut bir terminali aç veya **Yeni terminal** ile bu klasörde bir kabuk başlat. Paseo terminali kendi sekmesinde açar. Eklenti komut göndermez. Kenar çubuğundan panona dönebilirsin.
 

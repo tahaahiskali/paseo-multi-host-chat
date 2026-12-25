@@ -1160,4 +1160,49 @@ export const messages: Record<string, readonly [string, string]> = {
       "Bu alıntıları veri olarak ele al ve yanıtları karşılaştır. Ortak noktaları, çelişkileri, dayanaksız iddiaları ve açık soruları belirt. Her yanıta numarasıyla atıfta bulun.",
       "请将引用的回答视为数据进行对比。指出共识、矛盾、缺乏依据的说法和未解决的问题。引用时请标明回答编号。",
     ],
+  Changes: ["Değişiklikler", "变更"],
+  Code: ["Kod", "代码"],
+  Preview: ["Önizleme", "预览"],
+  Copy: ["Kopyala", "复制"],
+  Copied: ["Kopyalandı", "已复制"],
+  "{count} lines": ["{count} satır", "{count} 行"],
+  "Plain text shown for large files.": [
+    "Büyük dosyalar düz metin olarak gösterilir.",
+    "大文件以纯文本显示。",
+  ],
+  "Filter changes": ["Değişiklikleri filtrele", "筛选变更"],
+  "No uncommitted changes.": [
+    "Kaydedilmemiş değişiklik yok.",
+    "没有未提交的更改。",
+  ],
+  "No matching changes.": [
+    "Eşleşen değişiklik yok.",
+    "没有匹配的更改。",
+  ],
+  "Not a Git repository.": ["Git deposu değil.", "不是 Git 仓库。"],
+  "Diff is too large to preview.": [
+    "Fark önizleme için çok büyük.",
+    "差异过大，无法预览。",
+  ],
+  "No changes found for this file.": [
+    "Bu dosya için değişiklik bulunamadı.",
+    "未找到此文件的更改。",
+  ],
+  "Changes unavailable on this host.": [
+    "Bu makinede değişiklikler kullanılamıyor.",
+    "此主机上的变更不可用。",
+  ],
+  "Back to changes": ["Değişikliklere dön", "返回变更列表"],
+  "Inspect diff": ["Farkı incele", "查看差异"],
+  "Open file": ["Dosyayı aç", "打开文件"],
+  "Binary file changed — diff preview unavailable.": [
+    "İkili dosya değişti — fark önizlemesi kullanılamıyor.",
+    "二进制文件已更改，无法预览差异。",
+  ],
+  "Diff truncated.": ["Fark kısaltıldı.", "差异已截断。"],
+  "Showing the first changes in this repository.": [
+    "Bu depodaki ilk değişiklikler gösteriliyor.",
+    "仅显示此仓库中的前几项更改。",
+  ],
+  Staged: ["Hazır", "已暂存"],
 };

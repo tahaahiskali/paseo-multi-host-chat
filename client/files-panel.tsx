@@ -9,29 +9,63 @@ import {
 } from "react-native";
 import { useAgent, type AgentRef } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { CodeView } from "./code-view";
 import { Button, surfaceColors, type Theme } from "./controls";
 import { useCopy } from "./locales/language";
-import { requestFiles, type FilesResult } from "./files-api";
+import {
+  requestChanges,
+  requestFiles,
+  type ChangeEntry,
+  type ChangesResult,
+  type FilesResult,
+} from "./files-api";
 
-type ErrorCode = Extract<FilesResult, { kind: "error" }>["code"];
+type FileErrorCode = Extract<FilesResult, { kind: "error" }>["code"];
+type ChangeErrorCode = Extract<ChangesResult, { kind: "error" }>["code"];
 type DirEntry = Extract<FilesResult, { kind: "directory" }>["entries"][number];
 type PreviewPayload = Exclude<FilesResult, { kind: "directory" | "error" }>;
+type PanelTab = "files" | "changes";
 
 type DirState =
   | { status: "loading" }
   | { status: "ready"; entries: DirEntry[]; truncated: boolean }
-  | { status: "error"; code: ErrorCode };
+  | { status: "error"; code: FileErrorCode };
 
 type PreviewState =
   | { status: "loading" }
   | { status: "ready"; payload: PreviewPayload }
-  | { status: "error"; code: ErrorCode };
+  | { status: "error"; code: FileErrorCode };
+
+type ChangesListState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | {
+      status: "ready";
+      branch: string | null;
+      entries: ChangeEntry[];
+      truncated: boolean;
+    }
+  | { status: "error"; code: ChangeErrorCode };
+
+type DiffState =
+  | { status: "loading" }
+  | {
+      status: "ready";
+      path: string;
+      patch: string;
+      truncated: boolean;
+      binary: boolean;
+    }
+  | { status: "error"; code: ChangeErrorCode };
 
 type NavState = {
   scope: string;
+  tab: PanelTab;
   dirPath: string;
   filePath: string | null;
+  diffPath: string | null;
   query: string;
+  changeQuery: string;
 };
 
 function joinPath(dir: string, name: string): string {
@@ -54,13 +88,14 @@ function displayPath(relPath: string): string {
 }
 
 function safeMediaUri(uri: string, kind: "image" | "pdf"): string | null {
-  const expected = kind === "image"
-    ? /^data:image\/(png|jpeg|gif|webp);base64,/
-    : /^data:application\/pdf;base64,/;
+  const expected =
+    kind === "image"
+      ? /^data:image\/(png|jpeg|gif|webp);base64,/
+      : /^data:application\/pdf;base64,/;
   return expected.test(uri) ? uri : null;
 }
 
-function errorKey(code: ErrorCode): string {
+function fileErrorKey(code: FileErrorCode): string {
   switch (code) {
     case "blocked":
       return "This path is restricted.";
@@ -73,6 +108,31 @@ function errorKey(code: ErrorCode): string {
     default:
       return "Files unavailable on this host.";
   }
+}
+
+function changeErrorKey(code: ChangeErrorCode): string {
+  switch (code) {
+    case "not_repo":
+      return "Not a Git repository.";
+    case "blocked":
+      return "This path is restricted.";
+    case "large":
+      return "Diff is too large to preview.";
+    case "missing":
+      return "No changes found for this file.";
+    default:
+      return "Changes unavailable on this host.";
+  }
+}
+
+function statusBadgeColor(
+  status: ChangeEntry["status"],
+  colors: ReturnType<typeof surfaceColors>,
+): string {
+  if (status === "A" || status === "?") return colors.statusSuccess;
+  if (status === "D" || status === "U") return colors.statusDanger;
+  if (status === "R") return colors.accent;
+  return colors.statusWarning;
 }
 
 function sortEntries(entries: readonly DirEntry[]): DirEntry[] {
@@ -107,22 +167,37 @@ export function FilesPanel({
 
   const [nav, setNav] = useState<NavState>({
     scope,
+    tab: "files",
     dirPath: "",
     filePath: null,
+    diffPath: null,
     query: "",
+    changeQuery: "",
   });
+  const tab: PanelTab = nav.scope === scope ? nav.tab : "files";
   const dirPath = nav.scope === scope ? nav.dirPath : "";
   const filePath = nav.scope === scope ? nav.filePath : null;
+  const diffPath = nav.scope === scope ? nav.diffPath : null;
   const query = nav.scope === scope ? nav.query : "";
+  const changeQuery = nav.scope === scope ? nav.changeQuery : "";
 
   const [hidden, setHidden] = useState(false);
   const [listTick, setListTick] = useState(0);
   const [readTick, setReadTick] = useState(0);
+  const [changesTick, setChangesTick] = useState(0);
+  const [diffTick, setDiffTick] = useState(0);
+
   const [dirState, setDirState] = useState<DirState>({ status: "loading" });
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
+  const [changesState, setChangesState] = useState<ChangesListState>({
+    status: "idle",
+  });
+  const [diffState, setDiffState] = useState<DiffState | null>(null);
 
   const listSeqRef = useRef(0);
   const readSeqRef = useRef(0);
+  const changesSeqRef = useRef(0);
+  const diffSeqRef = useRef(0);
 
   const updateNav = (patch: Partial<Omit<NavState, "scope">>) => {
     setNav((prev) =>
@@ -130,12 +205,20 @@ export function FilesPanel({
         ? { ...prev, ...patch }
         : {
             scope,
+            tab: patch.tab ?? "files",
             dirPath: patch.dirPath ?? "",
             filePath: patch.filePath ?? null,
+            diffPath: patch.diffPath ?? null,
             query: patch.query ?? "",
+            changeQuery: patch.changeQuery ?? "",
           },
     );
   };
+
+  useEffect(() => {
+    setChangesState({ status: "idle" });
+    setDiffState(null);
+  }, [scope]);
 
   useEffect(() => {
     const seq = ++listSeqRef.current;
@@ -228,6 +311,98 @@ export function FilesPanel({
     };
   }, [agent.hostId, agent.id, cwd, filePath, hidden, readTick]);
 
+  useEffect(() => {
+    if (tab !== "changes") return;
+    const seq = ++changesSeqRef.current;
+    let active = true;
+    if (!cwd) {
+      setChangesState({ status: "error", code: "unavailable" });
+      return () => {
+        active = false;
+        changesSeqRef.current += 1;
+      };
+    }
+    setChangesState({ status: "loading" });
+    void requestChanges(agent.hostId, {
+      agentId: agent.id,
+      cwd,
+      action: "list",
+    })
+      .then((result) => {
+        if (!active || changesSeqRef.current !== seq) return;
+        if (result.kind === "changes") {
+          setChangesState({
+            status: "ready",
+            branch: result.branch,
+            entries: result.entries,
+            truncated: result.truncated,
+          });
+        } else if (result.kind === "error") {
+          setChangesState({ status: "error", code: result.code });
+        } else {
+          setChangesState({ status: "error", code: "unavailable" });
+        }
+      })
+      .catch(() => {
+        if (!active || changesSeqRef.current !== seq) return;
+        setChangesState({ status: "error", code: "unavailable" });
+      });
+    return () => {
+      active = false;
+      changesSeqRef.current += 1;
+    };
+  }, [tab, agent.hostId, agent.id, cwd, changesTick]);
+
+  useEffect(() => {
+    const seq = ++diffSeqRef.current;
+    let active = true;
+    if (tab !== "changes" || !diffPath) {
+      setDiffState(null);
+      return () => {
+        active = false;
+        diffSeqRef.current += 1;
+      };
+    }
+    if (!cwd) {
+      setDiffState({ status: "error", code: "unavailable" });
+      return () => {
+        active = false;
+        diffSeqRef.current += 1;
+      };
+    }
+    setDiffState({ status: "loading" });
+    void requestChanges(agent.hostId, {
+      agentId: agent.id,
+      cwd,
+      action: "diff",
+      path: diffPath,
+    })
+      .then((result) => {
+        if (!active || diffSeqRef.current !== seq) return;
+        if (result.kind === "diff") {
+          setDiffState({
+            status: "ready",
+            path: result.path,
+            patch: result.patch,
+            truncated: result.truncated,
+            binary: result.binary,
+          });
+        } else if (result.kind === "error") {
+          setDiffState({ status: "error", code: result.code });
+        } else {
+          setDiffState({ status: "error", code: "unavailable" });
+        }
+      })
+      .catch(() => {
+        if (!active || diffSeqRef.current !== seq) return;
+        setDiffState({ status: "error", code: "unavailable" });
+      });
+    return () => {
+      active = false;
+      diffSeqRef.current += 1;
+    };
+  }, [tab, agent.hostId, agent.id, cwd, diffPath, diffTick]);
+
   const trimmedQuery = query.trim().toLowerCase();
   const visibleEntries =
     dirState.status === "ready"
@@ -238,9 +413,47 @@ export function FilesPanel({
         : dirState.entries
       : [];
 
-  const fileName = filePath ? baseName(filePath) : "";
+  const trimmedChangeQuery = changeQuery.trim().toLowerCase();
+  const visibleChanges =
+    changesState.status === "ready"
+      ? trimmedChangeQuery
+        ? changesState.entries.filter((entry) =>
+            entry.path.toLowerCase().includes(trimmedChangeQuery),
+          )
+        : changesState.entries
+      : [];
 
-  function renderPreview() {
+  const fileName = filePath ? baseName(filePath) : "";
+  const selectedChange =
+    diffPath && changesState.status === "ready"
+      ? changesState.entries.find((e) => e.path === diffPath) ?? null
+      : null;
+
+  function openChangedFile(relPath: string) {
+    const startsHidden = relPath
+      .split("/")
+      .some((segment) => segment.startsWith("."));
+    if (startsHidden && !hidden) setHidden(true);
+    updateNav({
+      tab: "files",
+      dirPath: parentPath(relPath),
+      filePath: relPath,
+      diffPath: null,
+      query: "",
+    });
+  }
+
+  function handleRefresh() {
+    if (tab === "changes") {
+      setChangesTick((n) => n + 1);
+      if (diffPath) setDiffTick((n) => n + 1);
+      return;
+    }
+    if (filePath) setReadTick((n) => n + 1);
+    else setListTick((n) => n + 1);
+  }
+
+  function renderFilePreview() {
     if (!previewState || previewState.status === "loading") {
       return (
         <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
@@ -254,45 +467,22 @@ export function FilesPanel({
           testID="mhc-files-error"
           style={{ fontSize: 12, color: colors.statusDanger }}
         >
-          {tr(errorKey(previewState.code))}
+          {tr(fileErrorKey(previewState.code))}
         </Text>
       );
     }
     const { payload } = previewState;
     if (payload.kind === "text") {
       return (
-        <View style={{ flex: 1, minHeight: 0, gap: 6 }}>
-          {payload.truncated && (
-            <Text style={{ fontSize: 11, color: colors.statusWarning }}>
-              {tr("Preview truncated.")}
-            </Text>
-          )}
-          <ScrollView
-            style={{
-              flex: 1,
-              minHeight: 0,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface0,
-            }}
-            contentContainerStyle={{ padding: 8 }}
-          >
-            {/* Render all text and HTML files strictly as plain escaped source text. */}
-            <Text
-              testID="mhc-files-text"
-              selectable
-              style={{
-                fontFamily: Platform.OS === "web" ? "monospace" : undefined,
-                fontSize: 12,
-                lineHeight: 17,
-                color: colors.foreground,
-              }}
-            >
-              {payload.text}
-            </Text>
-          </ScrollView>
-        </View>
+        <CodeView
+          text={payload.text}
+          filePath={filePath ?? ""}
+          theme={theme}
+          testID="mhc-files-text"
+          truncated={payload.truncated}
+          truncatedLabel={tr("Preview truncated.")}
+          allowMarkdownPreview
+        />
       );
     }
     if (payload.kind === "image") {
@@ -394,6 +584,253 @@ export function FilesPanel({
     );
   }
 
+  function renderDiffPreview() {
+    if (!diffState || diffState.status === "loading") {
+      return (
+        <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
+          {tr("Loading…")}
+        </Text>
+      );
+    }
+    if (diffState.status === "error") {
+      return (
+        <Text
+          testID="mhc-changes-error"
+          style={{ fontSize: 12, color: colors.statusDanger }}
+        >
+          {tr(changeErrorKey(diffState.code))}
+        </Text>
+      );
+    }
+    const openAction =
+      diffPath && selectedChange?.status !== "D" ? (
+        <Button
+          label={tr("Open file")}
+          variant="plain"
+          dense
+          theme={theme}
+          action={() => openChangedFile(diffPath)}
+        />
+      ) : null;
+
+    if (diffState.binary) {
+      return (
+        <View style={{ gap: 8, paddingVertical: 6 }}>
+          <Text
+            testID="mhc-changes-binary"
+            style={{ fontSize: 12, color: colors.foregroundMuted }}
+          >
+            {tr("Binary file changed — diff preview unavailable.")}
+          </Text>
+          {openAction}
+        </View>
+      );
+    }
+    return (
+      <CodeView
+        text={diffState.patch}
+        filePath={diffState.path}
+        language="diff"
+        theme={theme}
+        testID="mhc-changes-diff"
+        truncated={diffState.truncated}
+        truncatedLabel={tr("Diff truncated.")}
+        extraActions={openAction}
+      />
+    );
+  }
+
+  function renderChangesTab() {
+    if (diffPath) return renderDiffPreview();
+    if (changesState.status === "idle" || changesState.status === "loading") {
+      return (
+        <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
+          {tr("Loading…")}
+        </Text>
+      );
+    }
+    if (changesState.status === "error") {
+      return (
+        <Text
+          testID="mhc-changes-error"
+          style={{ fontSize: 12, color: colors.statusDanger }}
+        >
+          {tr(changeErrorKey(changesState.code))}
+        </Text>
+      );
+    }
+    return (
+      <View testID="mhc-changes-list" style={{ flex: 1, minHeight: 0, gap: 6 }}>
+        {changesState.entries.length > 0 && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <TextInput
+              value={changeQuery}
+              onChangeText={(text) => updateNav({ changeQuery: text })}
+              placeholder={tr("Filter changes")}
+              placeholderTextColor={colors.foregroundMuted}
+              accessibilityLabel={tr("Filter changes")}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontSize: 12,
+                paddingHorizontal: 8,
+                paddingVertical: 5,
+                borderRadius: 6,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface2,
+                color: colors.foreground,
+              }}
+            />
+            {!!changeQuery && (
+              <Button
+                label={tr("Clear filter")}
+                accessibilityLabel={tr("Clear filter")}
+                icon="X"
+                iconOnly
+                variant="plain"
+                theme={theme}
+                action={() => updateNav({ changeQuery: "" })}
+              />
+            )}
+          </View>
+        )}
+        {changesState.truncated && (
+          <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+            {tr("Showing the first changes in this repository.")}
+          </Text>
+        )}
+        <ScrollView style={{ flex: 1, minHeight: 0 }}>
+          {visibleChanges.length === 0 ? (
+            <Text
+              style={{
+                fontSize: 12,
+                color: colors.foregroundMuted,
+                paddingVertical: 8,
+              }}
+            >
+              {trimmedChangeQuery
+                ? tr("No matching changes.")
+                : tr("No uncommitted changes.")}
+            </Text>
+          ) : (
+            visibleChanges.map((entry) => {
+              const badgeColor = statusBadgeColor(entry.status, colors);
+              const folder = parentPath(entry.path);
+              const name = baseName(entry.path);
+              return (
+                <Pressable
+                  key={entry.path}
+                  testID="mhc-changes-entry"
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tr("Inspect diff")} ${entry.path}`}
+                  onPress={() => updateNav({ diffPath: entry.path })}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 7,
+                    paddingHorizontal: 7,
+                    paddingVertical: 6,
+                    borderBottomWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      width: 16,
+                      textAlign: "center",
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color: badgeColor,
+                    }}
+                  >
+                    {entry.status}
+                  </Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "500",
+                        color: colors.foreground,
+                      }}
+                    >
+                      {name}
+                    </Text>
+                    {!!folder && (
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 10,
+                          color: colors.foregroundMuted,
+                        }}
+                      >
+                        {folder}
+                      </Text>
+                    )}
+                  </View>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {entry.staged && (
+                      <Text
+                        style={{
+                          fontSize: 9,
+                          fontWeight: "600",
+                          color: colors.accent,
+                          backgroundColor: colors.surface2,
+                          paddingHorizontal: 4,
+                          paddingVertical: 1,
+                          borderRadius: 3,
+                        }}
+                      >
+                        {tr("Staged")}
+                      </Text>
+                    )}
+                    {entry.additions !== null && entry.additions > 0 && (
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "600",
+                          color: colors.statusSuccess,
+                        }}
+                      >
+                        +{entry.additions}
+                      </Text>
+                    )}
+                    {entry.deletions !== null && entry.deletions > 0 && (
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "600",
+                          color: colors.statusDanger,
+                        }}
+                      >
+                        -{entry.deletions}
+                      </Text>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const changeCount =
+    changesState.status === "ready" ? changesState.entries.length : null;
+  const changesTabLabel =
+    changeCount !== null && changeCount > 0
+      ? `${tr("Changes")} (${changeCount})`
+      : tr("Changes");
+
   return (
     <View
       testID="mhc-files-panel"
@@ -409,27 +846,26 @@ export function FilesPanel({
         style={{
           flexDirection: "row",
           alignItems: "center",
+          justifyContent: "space-between",
           gap: 6,
-          minWidth: 0,
         }}
       >
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
             numberOfLines={1}
             style={{
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: "600",
               color: colors.foreground,
             }}
           >
-            {tr("Files")} · {title}
+            {title}
           </Text>
           <Text
-            testID="mhc-files-path"
             numberOfLines={1}
-            style={{ fontSize: 11, color: colors.foregroundMuted }}
+            style={{ fontSize: 10, color: colors.foregroundMuted }}
           >
-            {host} · {displayPath(filePath ?? dirPath)}
+            {host}
           </Text>
         </View>
         {extra}
@@ -448,193 +884,318 @@ export function FilesPanel({
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 5,
+          justifyContent: "space-between",
+          gap: 6,
           flexWrap: "wrap",
         }}
       >
-        {filePath ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 2,
+            padding: 2,
+            borderRadius: 7,
+            backgroundColor: colors.surface2,
+          }}
+        >
           <Button
-            label={tr("Back to folder")}
-            accessibilityLabel={tr("Back to folder")}
-            icon="ArrowLeft"
-            variant="plain"
+            label={tr("Files")}
+            accessibilityLabel={tr("Files")}
+            variant="segment"
+            dense
+            selected={tab === "files"}
             theme={theme}
-            action={() => updateNav({ filePath: null })}
+            action={() => updateNav({ tab: "files" })}
           />
-        ) : (
           <Button
-            label={tr("Parent folder")}
-            accessibilityLabel={tr("Parent folder")}
-            icon="ArrowUp"
+            label={changesTabLabel}
+            accessibilityLabel={tr("Changes")}
+            variant="segment"
+            dense
+            selected={tab === "changes"}
+            theme={theme}
+            action={() => updateNav({ tab: "changes" })}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {tab === "changes" &&
+            !diffPath &&
+            changesState.status === "ready" &&
+            !!changesState.branch && (
+              <View
+                testID="mhc-changes-branch"
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 3,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 4,
+                  backgroundColor: colors.surface2,
+                  maxWidth: 120,
+                }}
+              >
+                {typeof Icon === "function" && (
+                  <Icon
+                    name="GitBranch"
+                    size={11}
+                    color={colors.foregroundMuted}
+                  />
+                )}
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 10, color: colors.foregroundMuted }}
+                >
+                  {changesState.branch}
+                </Text>
+              </View>
+            )}
+          <Button
+            label={tr("Refresh")}
+            accessibilityLabel={tr("Refresh")}
+            icon="RefreshCw"
             iconOnly
             variant="plain"
             theme={theme}
-            disabled={!dirPath}
-            action={() =>
-              updateNav({
-                dirPath: parentPath(dirPath),
-                filePath: null,
-                query: "",
-              })
-            }
+            action={handleRefresh}
           />
-        )}
-        <Button
-          label={tr("Refresh")}
-          accessibilityLabel={tr("Refresh")}
-          icon="RefreshCw"
-          iconOnly
-          variant="plain"
-          theme={theme}
-          action={() =>
-            filePath ? setReadTick((n) => n + 1) : setListTick((n) => n + 1)
-          }
-        />
-        {!filePath && (
-          <Button
-            label={tr("Hidden files")}
-            accessibilityLabel={tr("Show hidden files")}
-            variant="plain"
-            selected={hidden}
-            theme={theme}
-            action={() => setHidden((prev) => !prev)}
-          />
-        )}
+        </View>
       </View>
 
-      {!filePath && (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <TextInput
-            value={query}
-            onChangeText={(text) => updateNav({ query: text })}
-            placeholder={tr("Filter files")}
-            placeholderTextColor={colors.foregroundMuted}
-            accessibilityLabel={tr("Filter files")}
+      {tab === "files" ? (
+        <>
+          <View
             style={{
-              flex: 1,
-              minWidth: 0,
-              fontSize: 12,
-              paddingHorizontal: 8,
-              paddingVertical: 5,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.surface2,
-              color: colors.foreground,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              flexWrap: "wrap",
             }}
-          />
-          {!!query && (
-            <Button
-              label={tr("Clear filter")}
-              accessibilityLabel={tr("Clear filter")}
-              icon="X"
-              iconOnly
-              variant="plain"
-              theme={theme}
-              action={() => updateNav({ query: "" })}
-            />
-          )}
-        </View>
-      )}
-
-      {filePath ? (
-        renderPreview()
-      ) : dirState.status === "loading" ? (
-        <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
-          {tr("Loading…")}
-        </Text>
-      ) : dirState.status === "error" ? (
-        <Text
-          testID="mhc-files-error"
-          style={{ fontSize: 12, color: colors.statusDanger }}
-        >
-          {tr(errorKey(dirState.code))}
-        </Text>
-      ) : (
-        <View style={{ flex: 1, minHeight: 0, gap: 4 }}>
-          {dirState.truncated && (
-            <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
-              {tr("Showing the first entries in this folder.")}
-            </Text>
-          )}
-          <ScrollView style={{ flex: 1, minHeight: 0 }}>
-            {visibleEntries.length === 0 ? (
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: colors.foregroundMuted,
-                  paddingVertical: 8,
-                }}
-              >
-                {trimmedQuery ? tr("No matching files.") : tr("Empty folder.")}
-              </Text>
+          >
+            {filePath ? (
+              <Button
+                label={tr("Back to folder")}
+                accessibilityLabel={tr("Back to folder")}
+                icon="ArrowLeft"
+                iconOnly
+                variant="plain"
+                theme={theme}
+                action={() => updateNav({ filePath: null })}
+              />
             ) : (
-              visibleEntries.map((entry) => {
-                const nextPath = joinPath(dirPath, entry.name);
-                return (
-                  <Pressable
-                    key={`${entry.directory ? "d" : "f"}:${entry.name}`}
-                    testID="mhc-files-entry"
-                    accessibilityRole="button"
-                    accessibilityLabel={`${tr(entry.directory ? "Open folder" : "Preview file")} ${entry.name}`}
-                    onPress={() =>
-                      entry.directory
-                        ? updateNav({
-                            dirPath: nextPath,
-                            filePath: null,
-                            query: "",
-                          })
-                        : updateNav({ filePath: nextPath })
-                    }
+              <Button
+                label={tr("Parent folder")}
+                accessibilityLabel={tr("Parent folder")}
+                icon="ArrowUp"
+                iconOnly
+                variant="plain"
+                theme={theme}
+                disabled={!dirPath}
+                action={() =>
+                  updateNav({
+                    dirPath: parentPath(dirPath),
+                    filePath: null,
+                    query: "",
+                  })
+                }
+              />
+            )}
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                minWidth: 60,
+                fontSize: 11,
+                color: colors.foregroundMuted,
+              }}
+            >
+              {displayPath(filePath ?? dirPath)}
+            </Text>
+            {!filePath && (
+              <Button
+                label={tr("Hidden files")}
+                accessibilityLabel={tr("Show hidden files")}
+                variant="plain"
+                selected={hidden}
+                theme={theme}
+                action={() => setHidden((prev) => !prev)}
+              />
+            )}
+          </View>
+
+          {!filePath && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <TextInput
+                value={query}
+                onChangeText={(text) => updateNav({ query: text })}
+                placeholder={tr("Filter files")}
+                placeholderTextColor={colors.foregroundMuted}
+                accessibilityLabel={tr("Filter files")}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 12,
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface2,
+                  color: colors.foreground,
+                }}
+              />
+              {!!query && (
+                <Button
+                  label={tr("Clear filter")}
+                  accessibilityLabel={tr("Clear filter")}
+                  icon="X"
+                  iconOnly
+                  variant="plain"
+                  theme={theme}
+                  action={() => updateNav({ query: "" })}
+                />
+              )}
+            </View>
+          )}
+
+          {filePath ? (
+            renderFilePreview()
+          ) : dirState.status === "loading" ? (
+            <Text style={{ fontSize: 12, color: colors.foregroundMuted }}>
+              {tr("Loading…")}
+            </Text>
+          ) : dirState.status === "error" ? (
+            <Text
+              testID="mhc-files-error"
+              style={{ fontSize: 12, color: colors.statusDanger }}
+            >
+              {tr(fileErrorKey(dirState.code))}
+            </Text>
+          ) : (
+            <View style={{ flex: 1, minHeight: 0, gap: 4 }}>
+              {dirState.truncated && (
+                <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
+                  {tr("Showing the first entries in this folder.")}
+                </Text>
+              )}
+              <ScrollView style={{ flex: 1, minHeight: 0 }}>
+                {visibleEntries.length === 0 ? (
+                  <Text
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 7,
-                      paddingHorizontal: 7,
-                      paddingVertical: 6,
-                      borderBottomWidth: 1,
-                      borderColor: colors.border,
+                      fontSize: 12,
+                      color: colors.foregroundMuted,
+                      paddingVertical: 8,
                     }}
                   >
-                    {typeof Icon === "function" && (
-                      <Icon
-                        name={entry.directory ? "Folder" : "FileText"}
-                        size={14}
-                        color={
+                    {trimmedQuery
+                      ? tr("No matching files.")
+                      : tr("Empty folder.")}
+                  </Text>
+                ) : (
+                  visibleEntries.map((entry) => {
+                    const nextPath = joinPath(dirPath, entry.name);
+                    return (
+                      <Pressable
+                        key={`${entry.directory ? "d" : "f"}:${entry.name}`}
+                        testID="mhc-files-entry"
+                        accessibilityRole="button"
+                        accessibilityLabel={`${tr(entry.directory ? "Open folder" : "Preview file")} ${entry.name}`}
+                        onPress={() =>
                           entry.directory
-                            ? colors.accent
-                            : colors.foregroundMuted
+                            ? updateNav({
+                                dirPath: nextPath,
+                                filePath: null,
+                                query: "",
+                              })
+                            : updateNav({ filePath: nextPath })
                         }
-                      />
-                    )}
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        fontSize: 12,
-                        fontWeight: entry.directory ? "600" : "400",
-                        color: colors.foreground,
-                      }}
-                    >
-                      {entry.name}
-                    </Text>
-                    {entry.directory && (
-                      <Text
                         style={{
-                          fontSize: 12,
-                          color: colors.foregroundMuted,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 7,
+                          paddingHorizontal: 7,
+                          paddingVertical: 6,
+                          borderBottomWidth: 1,
+                          borderColor: colors.border,
                         }}
                       >
-                        ›
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
-        </View>
+                        {typeof Icon === "function" && (
+                          <Icon
+                            name={entry.directory ? "Folder" : "FileText"}
+                            size={14}
+                            color={
+                              entry.directory
+                                ? colors.accent
+                                : colors.foregroundMuted
+                            }
+                          />
+                        )}
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 12,
+                            fontWeight: entry.directory ? "600" : "400",
+                            color: colors.foreground,
+                          }}
+                        >
+                          {entry.name}
+                        </Text>
+                        {entry.directory && (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: colors.foregroundMuted,
+                            }}
+                          >
+                            ›
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          )}
+        </>
+      ) : (
+        <>
+          {diffPath && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+              }}
+            >
+              <Button
+                label={tr("Back to changes")}
+                accessibilityLabel={tr("Back to changes")}
+                icon="ArrowLeft"
+                iconOnly
+                variant="plain"
+                theme={theme}
+                action={() => updateNav({ diffPath: null })}
+              />
+              <Text
+                numberOfLines={1}
+                style={{
+                  flex: 1,
+                  minWidth: 60,
+                  fontSize: 11,
+                  color: colors.foregroundMuted,
+                }}
+              >
+                {displayPath(diffPath)}
+              </Text>
+            </View>
+          )}
+          {renderChangesTab()}
+        </>
       )}
     </View>
   );

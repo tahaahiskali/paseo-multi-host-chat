@@ -233,15 +233,47 @@ async function exercise() {
   stage = "inspecting a workspace file without opening a workspace tab";
   await inputs.first().focus();
   await click("Files");
-  await click("Preview file page.html");
+  const filesDock = page.getByTestId("mhc-files");
+  await filesDock.waitFor();
+  await filesDock.getByRole("button", { name: "Preview file page.html", exact: true }).click();
   const filePreview = page.getByTestId("mhc-files-text");
   await filePreview.filter({ hasText: "<h1>Sample page Studio</h1>" }).waitFor();
+  assert.equal(await filePreview.getAttribute("data-language"), "markup");
+  if (filesPair) {
+    const gitEnv = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.invalid",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.invalid",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    };
+    await writeFile(path.join(left.work, "main.cpp"), "int rate = 10;\n");
+    await exec("git", ["init", "-b", "main"], { cwd: left.work, env: gitEnv });
+    await exec("git", ["add", "."], { cwd: left.work, env: gitEnv });
+    await exec("git", ["commit", "-m", "init"], { cwd: left.work, env: gitEnv });
+    await writeFile(path.join(left.work, "main.cpp"), "int rate = 30;\n");
+    try {
+      await filesDock.getByRole("button", { name: "Changes", exact: true }).click();
+      await filesDock.getByTestId("mhc-changes-branch").filter({ hasText: "main" }).waitFor();
+      await filesDock.getByRole("button", { name: "Inspect diff main.cpp", exact: true }).click();
+      const diffPreview = filesDock.getByTestId("mhc-changes-diff");
+      await diffPreview.filter({ hasText: "+int rate = 30;" }).waitFor();
+      assert.ok((await diffPreview.locator('[data-line-tone="add"]').count()) >= 1);
+    } finally {
+      await rm(path.join(left.work, ".git"), { recursive: true, force: true });
+    }
+  }
   await inputs.nth(4).focus();
   if (filesPair) {
-    await click("Preview file page.html");
+    await filesDock.getByRole("button", { name: "Changes", exact: true }).click();
+    await filesDock.getByTestId("mhc-changes-error").filter({ hasText: "Not a Git repository." }).waitFor();
+    await filesDock.getByRole("button", { name: "Files", exact: true }).click();
+    await filesDock.getByRole("button", { name: "Preview file page.html", exact: true }).click();
     await filePreview.filter({ hasText: "<h1>Sample page Lab</h1>" }).waitFor();
     await inputs.first().focus();
-    await click("Preview file page.html");
+    await filesDock.getByRole("button", { name: "Preview file page.html", exact: true }).click();
     await filePreview.filter({ hasText: "<h1>Sample page Studio</h1>" }).waitFor();
     await click("Close files");
     stage = "returning through the sidebar after a chat on another host";
