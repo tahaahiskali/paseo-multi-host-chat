@@ -110,17 +110,36 @@ test("highlightSource classifies unified diff lines with row tones", () => {
   assert.equal(result.lines[6].rowTone, "add");
 });
 
-test("highlightSource falls back cleanly above line limit while keeping diff tones", () => {
+test("highlightSource falls back cleanly above line limit for code, plain text and diffs", () => {
   const huge = Array.from({ length: MAX_HIGHLIGHT_LINES + 5 }, (_, i) => `int x${i} = ${i};`).join("\n");
   const code = highlightSource(huge, "big.cpp");
   assert.equal(code.plainFallback, true);
-  assert.equal(code.lines.length, MAX_HIGHLIGHT_LINES + 5);
-  assert.equal(code.lines[0].tokens[0].kind, "plain");
+  assert.equal(code.largePlain, true);
+  assert.equal(code.lineCount, MAX_HIGHLIGHT_LINES + 5);
+  assert.equal(code.lines.length, 0);
+
+  const hugePlain = Array.from({ length: MAX_HIGHLIGHT_LINES + 5 }, (_, i) => `row ${i}`).join("\n");
+  const plain = highlightSource(hugePlain, "big.txt");
+  assert.equal(plain.largePlain, true);
+  assert.equal(plain.lineCount, MAX_HIGHLIGHT_LINES + 5);
+  assert.equal(plain.lines.length, 0);
 
   const hugeDiff = Array.from({ length: MAX_HIGHLIGHT_LINES + 5 }, (_, i) => `+line ${i}`).join("\n");
   const diff = highlightSource(hugeDiff, "big.diff", "diff");
-  assert.equal(diff.plainFallback, false);
-  assert.equal(diff.lines[0].rowTone, "add");
+  assert.equal(diff.largePlain, true);
+  assert.equal(diff.lineCount, MAX_HIGHLIGHT_LINES + 5);
+  assert.equal(diff.lines.length, 0);
+});
+
+test("highlightSource handles Rust lifetimes without turning the rest of the line into a string", () => {
+  const sample = "fn pick<'a>(x: &'a str) -> char { 'x' }";
+  const result = highlightSource(sample, "src/lib.rs");
+  assert.equal(result.language, "rust");
+  const tokens = result.lines[0].tokens;
+  assert.equal(tokens.map((t) => t.text).join(""), sample);
+  assert.ok(tokens.filter((t) => t.kind === "type" && t.text === "'a").length === 2);
+  assert.ok(tokens.some((t) => t.kind === "string" && t.text === "'x'"));
+  assert.ok(!tokens.some((t) => t.kind === "string" && t.text.includes("str")));
 });
 
 test("codePalette meets WCAG AA contrast on dark and light surfaces", () => {

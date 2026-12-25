@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View, Text, Platform } from "react-native";
 import type { AgentRef } from "@getpaseo/plugin/client";
 import { BoardModal, useCopy } from "./locales/language";
 import { Button, surfaceColors, type Theme } from "./controls";
-import { FilesPanel } from "./files-panel";
+import { FilesPanel, type FilesPanelTab } from "./files-panel";
 
 export function FileDock({
   children, agent, host, theme, pinned, togglePin, close, narrow,
@@ -21,6 +21,10 @@ export function FileDock({
   const colors = surfaceColors(theme);
   const [width, measure] = useState(0);
   const [desired, resize] = useState(360);
+  const [tab, setTab] = useState<FilesPanelTab>("files");
+  useEffect(() => {
+    if (!host) setTab("files");
+  }, [host]);
   const max = Math.max(280, width - 440);
   const size = Math.min(desired, max);
   const clamp = (value: number) => Math.max(280, Math.min(max, value));
@@ -31,6 +35,8 @@ export function FileDock({
       agent={agent}
       host={host}
       theme={theme}
+      tab={tab}
+      onTabChange={setTab}
       close={close}
       extra={
         <Button

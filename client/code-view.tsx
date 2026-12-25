@@ -37,7 +37,6 @@ export function CodeView({
   testID,
   truncated,
   truncatedLabel,
-  allowMarkdownPreview,
   extraActions,
 }: {
   text: string;
@@ -47,17 +46,14 @@ export function CodeView({
   testID?: string;
   truncated?: boolean;
   truncatedLabel?: string;
-  allowMarkdownPreview?: boolean;
   extraActions?: ReactNode;
 }) {
   const tr = useCopy();
   const colors = surfaceColors(theme);
   const [copied, setCopied] = useState(false);
-  const [renderMarkdown, setRenderMarkdown] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setRenderMarkdown(false);
     setCopied(false);
   }, [filePath, language]);
 
@@ -77,16 +73,9 @@ export function CodeView({
     [colors.surface0, colors.foreground, colors.foregroundMuted],
   );
 
-  const MarkdownComp = (
-    PaseoUi as { Markdown?: React.ComponentType<{ children: string }> }
-  ).Markdown;
-  const canPreviewMarkdown =
-    Boolean(allowMarkdownPreview) &&
-    highlighted.language === "markdown" &&
-    typeof MarkdownComp === "function";
-
-  const gutterChars = Math.max(2, String(highlighted.lines.length).length);
+  const gutterChars = Math.max(2, String(highlighted.lineCount).length);
   const gutterWidth = gutterChars * 8 + 14;
+  const nativeMono = Platform.OS === "ios" ? "Menlo" : "monospace";
 
   function handleCopy() {
     void copyToClipboard(text).then((ok) => {
@@ -124,19 +113,10 @@ export function CodeView({
             {highlighted.label}
           </Text>
           <Text style={{ fontSize: 10, color: colors.foregroundMuted }}>
-            {tr("{count} lines", { count: highlighted.lines.length })}
+            {tr("{count} lines", { count: highlighted.lineCount })}
           </Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          {canPreviewMarkdown && (
-            <Button
-              label={renderMarkdown ? tr("Code") : tr("Preview")}
-              variant="plain"
-              dense
-              theme={theme}
-              action={() => setRenderMarkdown((prev) => !prev)}
-            />
-          )}
           {extraActions}
           <Button
             label={copied ? tr("Copied") : tr("Copy")}
@@ -154,28 +134,63 @@ export function CodeView({
           {truncatedLabel ?? tr("Preview truncated.")}
         </Text>
       )}
-      {highlighted.plainFallback && !renderMarkdown && (
+      {highlighted.plainFallback && (
         <Text style={{ fontSize: 11, color: colors.foregroundMuted }}>
           {tr("Plain text shown for large files.")}
         </Text>
       )}
 
-      {renderMarkdown && MarkdownComp ? (
-        <ScrollView
-          style={{
-            flex: 1,
-            minHeight: 0,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: colors.border,
-            backgroundColor: colors.surface0,
-          }}
-          contentContainerStyle={{ padding: 10 }}
-        >
-          <View testID={testID}>
-            <MarkdownComp>{text}</MarkdownComp>
-          </View>
-        </ScrollView>
+      {highlighted.largePlain ? (
+        Platform.OS === "web" ? (
+          <pre
+            data-testid={testID}
+            data-language={highlighted.language}
+            data-large-plain="true"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              margin: 0,
+              overflow: "auto",
+              borderRadius: 6,
+              border: `1px solid ${colors.border}`,
+              backgroundColor: colors.surface0,
+              color: colors.foreground,
+              fontFamily:
+                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+              fontSize: 12,
+              lineHeight: "18px",
+              padding: "8px 10px",
+              whiteSpace: "pre",
+            }}
+          >
+            {text}
+          </pre>
+        ) : (
+          <ScrollView
+            style={{
+              flex: 1,
+              minHeight: 0,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.surface0,
+            }}
+            contentContainerStyle={{ padding: 10 }}
+          >
+            <Text
+              testID={testID}
+              selectable
+              style={{
+                fontFamily: nativeMono,
+                fontSize: 12,
+                lineHeight: 17,
+                color: colors.foreground,
+              }}
+            >
+              {text}
+            </Text>
+          </ScrollView>
+        )
       ) : Platform.OS === "web" ? (
         <div
           data-testid={testID}
@@ -283,6 +298,7 @@ export function CodeView({
                     width: gutterWidth - 8,
                     textAlign: "right",
                     marginRight: 8,
+                    fontFamily: nativeMono,
                     fontSize: 11,
                     lineHeight: 17,
                     color: colors.foregroundMuted,
@@ -294,6 +310,7 @@ export function CodeView({
                   selectable
                   style={{
                     flex: 1,
+                    fontFamily: nativeMono,
                     fontSize: 12,
                     lineHeight: 17,
                     color: colors.foreground,

@@ -47,6 +47,7 @@ export const changesRpc = defineRpc({
       entries: z.array(
         z.object({
           path: z.string(),
+          previousPath: z.string().optional(),
           status: z.enum(["M", "A", "D", "R", "U", "?"]),
           staged: z.boolean(),
           unstaged: z.boolean(),

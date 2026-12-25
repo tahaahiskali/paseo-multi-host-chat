@@ -24,7 +24,8 @@ type FileErrorCode = Extract<FilesResult, { kind: "error" }>["code"];
 type ChangeErrorCode = Extract<ChangesResult, { kind: "error" }>["code"];
 type DirEntry = Extract<FilesResult, { kind: "directory" }>["entries"][number];
 type PreviewPayload = Exclude<FilesResult, { kind: "directory" | "error" }>;
-type PanelTab = "files" | "changes";
+export type FilesPanelTab = "files" | "changes";
+type PanelTab = FilesPanelTab;
 
 type DirState =
   | { status: "loading" }
@@ -60,7 +61,6 @@ type DiffState =
 
 type NavState = {
   scope: string;
-  tab: PanelTab;
   dirPath: string;
   filePath: string | null;
   diffPath: string | null;
@@ -110,14 +110,16 @@ function fileErrorKey(code: FileErrorCode): string {
   }
 }
 
-function changeErrorKey(code: ChangeErrorCode): string {
+function changeErrorKey(code: ChangeErrorCode, context: "list" | "diff"): string {
   switch (code) {
     case "not_repo":
       return "Not a Git repository.";
     case "blocked":
       return "This path is restricted.";
     case "large":
-      return "Diff is too large to preview.";
+      return context === "list"
+        ? "Too many changes to list."
+        : "Diff is too large to preview.";
     case "missing":
       return "No changes found for this file.";
     default:
@@ -148,12 +150,16 @@ export function FilesPanel({
   theme,
   close,
   extra,
+  tab: controlledTab,
+  onTabChange,
 }: {
   agent: AgentRef;
   host: string;
   theme: Theme;
   close: () => void;
   extra?: ReactNode;
+  tab?: PanelTab;
+  onTabChange?: (next: PanelTab) => void;
 }) {
   const tr = useCopy();
   const colors = surfaceColors(theme);
@@ -165,16 +171,20 @@ export function FilesPanel({
   const title = info?.title ?? tr("Chat");
   const scope = JSON.stringify([agent.hostId, agent.id, cwd]);
 
+  const [localTab, setLocalTab] = useState<PanelTab>("files");
+  const tab = controlledTab ?? localTab;
+  const setTab = (next: PanelTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [nav, setNav] = useState<NavState>({
     scope,
-    tab: "files",
     dirPath: "",
     filePath: null,
     diffPath: null,
     query: "",
     changeQuery: "",
   });
-  const tab: PanelTab = nav.scope === scope ? nav.tab : "files";
   const dirPath = nav.scope === scope ? nav.dirPath : "";
   const filePath = nav.scope === scope ? nav.filePath : null;
   const diffPath = nav.scope === scope ? nav.diffPath : null;
@@ -205,7 +215,6 @@ export function FilesPanel({
         ? { ...prev, ...patch }
         : {
             scope,
-            tab: patch.tab ?? "files",
             dirPath: patch.dirPath ?? "",
             filePath: patch.filePath ?? null,
             diffPath: patch.diffPath ?? null,
@@ -434,8 +443,8 @@ export function FilesPanel({
       .split("/")
       .some((segment) => segment.startsWith("."));
     if (startsHidden && !hidden) setHidden(true);
+    setTab("files");
     updateNav({
-      tab: "files",
       dirPath: parentPath(relPath),
       filePath: relPath,
       diffPath: null,
@@ -481,7 +490,6 @@ export function FilesPanel({
           testID="mhc-files-text"
           truncated={payload.truncated}
           truncatedLabel={tr("Preview truncated.")}
-          allowMarkdownPreview
         />
       );
     }
@@ -598,7 +606,7 @@ export function FilesPanel({
           testID="mhc-changes-error"
           style={{ fontSize: 12, color: colors.statusDanger }}
         >
-          {tr(changeErrorKey(diffState.code))}
+          {tr(changeErrorKey(diffState.code, "diff"))}
         </Text>
       );
     }
@@ -655,7 +663,7 @@ export function FilesPanel({
           testID="mhc-changes-error"
           style={{ fontSize: 12, color: colors.statusDanger }}
         >
-          {tr(changeErrorKey(changesState.code))}
+          {tr(changeErrorKey(changesState.code, "list"))}
         </Text>
       );
     }
@@ -718,9 +726,12 @@ export function FilesPanel({
               const badgeColor = statusBadgeColor(entry.status, colors);
               const folder = parentPath(entry.path);
               const name = baseName(entry.path);
+              const subtitle = entry.previousPath
+                ? `← ${entry.previousPath}`
+                : folder;
               return (
                 <Pressable
-                  key={entry.path}
+                  key={`${entry.status}:${entry.path}`}
                   testID="mhc-changes-entry"
                   accessibilityRole="button"
                   accessibilityLabel={`${tr("Inspect diff")} ${entry.path}`}
@@ -757,7 +768,7 @@ export function FilesPanel({
                     >
                       {name}
                     </Text>
-                    {!!folder && (
+                    {!!subtitle && (
                       <Text
                         numberOfLines={1}
                         style={{
@@ -765,7 +776,7 @@ export function FilesPanel({
                           color: colors.foregroundMuted,
                         }}
                       >
-                        {folder}
+                        {subtitle}
                       </Text>
                     )}
                   </View>
@@ -906,7 +917,7 @@ export function FilesPanel({
             dense
             selected={tab === "files"}
             theme={theme}
-            action={() => updateNav({ tab: "files" })}
+            action={() => setTab("files")}
           />
           <Button
             label={changesTabLabel}
@@ -915,7 +926,7 @@ export function FilesPanel({
             dense
             selected={tab === "changes"}
             theme={theme}
-            action={() => updateNav({ tab: "changes" })}
+            action={() => setTab("changes")}
           />
         </View>
 

@@ -22,12 +22,19 @@ const GIT_TIMEOUT_MS = 5_000;
 const GIT_MAX_BUFFER = 2 * 1024 * 1024;
 const HEAD_BYTES = 64;
 
+const NULL_DEVICE = process.platform === "win32" ? "NUL" : "/dev/null";
+
 const GIT_SAFE_ARGS = [
   "--no-optional-locks",
+  "--literal-pathspecs",
   "-c",
   "core.fsmonitor=false",
   "-c",
+  `core.hooksPath=${NULL_DEVICE}`,
+  "-c",
   "core.quotepath=false",
+  "-c",
+  "diff.autoRefreshIndex=false",
   "-c",
   "diff.external=",
   "-c",
@@ -116,7 +123,6 @@ async function checkSegmentsOnDisk(
 function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: "0",
-    GIT_CONFIG_NOSYSTEM: "1",
   };
   for (const key of ["PATH", "HOME", "USER", "LANG", "LC_ALL", "SystemRoot", "COMSPEC", "TMPDIR", "TEMP", "TMP"]) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
@@ -228,17 +234,33 @@ function mapPorcelainStatus(x: string, y: string): ChangeEntry["status"] {
   return "M";
 }
 
+type ParsedPorcelain = {
+  path: string;
+  previousPath?: string;
+  status: ChangeEntry["status"];
+  staged: boolean;
+  unstaged: boolean;
+};
+
+function safePreviousPath(rawPrev: string | undefined, prefix: string): string | undefined {
+  if (!rawPrev) return undefined;
+  const rel = stripPrefix(rawPrev, prefix);
+  if (!rel) return undefined;
+  try {
+    const segs = segmentsOf(rel);
+    if (!segs.length || isPathPrivate(segs)) return undefined;
+    return segs.join("/");
+  } catch {
+    return undefined;
+  }
+}
+
 function parsePorcelainZ(
   buf: Buffer,
   prefix: string,
-): { path: string; status: ChangeEntry["status"]; staged: boolean; unstaged: boolean }[] {
+): ParsedPorcelain[] {
   const parts = buf.toString("utf8").split("\0");
-  const out: {
-    path: string;
-    status: ChangeEntry["status"];
-    staged: boolean;
-    unstaged: boolean;
-  }[] = [];
+  const byPath = new Map<string, ParsedPorcelain>();
   for (let i = 0; i < parts.length; i += 1) {
     const entry = parts[i];
     if (!entry || entry.length < 4 || entry[2] !== " ") continue;
@@ -246,20 +268,43 @@ function parsePorcelainZ(
     const y = entry[1];
     if (x === "!" && y === "!") continue;
     const rawPath = entry.slice(3);
+    let rawPrev: string | undefined;
     if (x === "R" || x === "C" || y === "R" || y === "C") {
       // Porcelain v1 -z puts the original path in the next NUL record.
+      rawPrev = parts[i + 1];
       i += 1;
     }
     const rel = stripPrefix(rawPath, prefix);
     if (!rel) continue;
-    out.push({
-      path: rel,
-      status: mapPorcelainStatus(x, y),
-      staged: x !== " " && x !== "?",
-      unstaged: y !== " ",
-    });
+    const status = mapPorcelainStatus(x, y);
+    const staged = x !== " " && x !== "?";
+    const unstaged = y !== " ";
+    const previousPath =
+      status === "R" ? safePreviousPath(rawPrev, prefix) : undefined;
+    const existing = byPath.get(rel);
+    if (!existing) {
+      byPath.set(rel, {
+        path: rel,
+        ...(previousPath ? { previousPath } : {}),
+        status,
+        staged,
+        unstaged,
+      });
+    } else {
+      // Merge duplicate records (e.g. git rm --cached emits both "D" and "?").
+      const nextStatus = existing.status === "?" ? status : existing.status;
+      byPath.set(rel, {
+        path: rel,
+        ...(existing.previousPath ?? previousPath
+          ? { previousPath: existing.previousPath ?? previousPath }
+          : {}),
+        status: nextStatus,
+        staged: existing.staged || staged,
+        unstaged: existing.unstaged || unstaged,
+      });
+    }
   }
-  return out;
+  return [...byPath.values()];
 }
 
 function parseNumstatZ(
@@ -365,6 +410,7 @@ async function listChanges(root: string): Promise<ChangesResult> {
     const counts = stats.get(item.path);
     entries.push({
       path: item.path,
+      ...(item.previousPath ? { previousPath: item.previousPath } : {}),
       status: item.status,
       staged: item.staged,
       unstaged: item.unstaged,
@@ -437,6 +483,42 @@ async function synthesizeUntrackedDiff(
   }
 }
 
+async function findStagedRenameSource(
+  root: string,
+  prefix: string,
+  relPath: string,
+): Promise<string | undefined> {
+  const res = await runGit(root, [
+    "diff",
+    "--cached",
+    "--name-status",
+    "-z",
+    "--find-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "HEAD",
+    "--",
+    ".",
+  ]).catch(() => null);
+  if (!res || res.exitCode !== 0) return undefined;
+  const parts = res.stdout.toString("utf8").split("\0");
+  for (let i = 0; i < parts.length; i += 1) {
+    const code = parts[i];
+    if (!code) continue;
+    if (code.startsWith("R") || code.startsWith("C")) {
+      const oldRaw = parts[i + 1];
+      const newRaw = parts[i + 2];
+      i += 2;
+      if (code.startsWith("R") && newRaw && stripPrefix(newRaw, prefix) === relPath) {
+        return safePreviousPath(oldRaw, prefix);
+      }
+    } else {
+      i += 1;
+    }
+  }
+  return undefined;
+}
+
 async function diffChange(root: string, rawPath: string): Promise<ChangesResult> {
   const segments = segmentsOf(rawPath);
   if (!segments.length) throw new ChangeRefused("missing");
@@ -470,19 +552,53 @@ async function diffChange(root: string, rawPath: string): Promise<ChangesResult>
     return await synthesizeUntrackedDiff(target, relPath);
   }
 
+  let renameSource = match.previousPath;
+  if (!renameSource && hasHead && match.staged && match.status === "A") {
+    renameSource = await findStagedRenameSource(root, prefix, relPath);
+  }
+
   let diffRes;
   if (hasHead) {
-    diffRes = await runGit(root, [
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-      "--no-color",
-      "--unified=3",
-      "HEAD",
-      "--",
-      relPath,
-    ]);
+    if (renameSource) {
+      diffRes = await runGit(root, [
+        "diff",
+        "--find-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--unified=3",
+        "HEAD",
+        "--",
+        renameSource,
+        relPath,
+      ]);
+    } else {
+      diffRes = await runGit(root, [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--no-color",
+        "--unified=3",
+        "HEAD",
+        "--",
+        relPath,
+      ]);
+      if (diffRes.exitCode === 0 && diffRes.stdout.length === 0 && match.staged) {
+        diffRes = await runGit(root, [
+          "diff",
+          "--cached",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-renames",
+          "--no-color",
+          "--unified=3",
+          "HEAD",
+          "--",
+          relPath,
+        ]);
+      }
+    }
   } else if (match.staged && !match.unstaged) {
     diffRes = await runGit(root, [
       "diff",

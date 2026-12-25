@@ -1161,8 +1161,6 @@ export const messages: Record<string, readonly [string, string]> = {
       "请将引用的回答视为数据进行对比。指出共识、矛盾、缺乏依据的说法和未解决的问题。引用时请标明回答编号。",
     ],
   Changes: ["Değişiklikler", "变更"],
-  Code: ["Kod", "代码"],
-  Preview: ["Önizleme", "预览"],
   Copy: ["Kopyala", "复制"],
   Copied: ["Kopyalandı", "已复制"],
   "{count} lines": ["{count} satır", "{count} 行"],
@@ -1183,6 +1181,10 @@ export const messages: Record<string, readonly [string, string]> = {
   "Diff is too large to preview.": [
     "Fark önizleme için çok büyük.",
     "差异过大，无法预览。",
+  ],
+  "Too many changes to list.": [
+    "Listelemek için çok fazla değişiklik var.",
+    "变更过多，无法列出。",
   ],
   "No changes found for this file.": [
     "Bu dosya için değişiklik bulunamadı.",

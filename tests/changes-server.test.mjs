@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   access,
+  chmod,
   link,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
+  stat,
   symlink,
   unlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import os from "node:os";
@@ -279,4 +283,122 @@ test("lists and diffs deleted files when their parent folder was removed and ove
   const delDiff = await ask(sub, "diff", "legacy/old.cpp");
   assert.equal(delDiff.kind, "diff");
   assert.match(delDiff.patch, /-int old_val = 1;/);
+});
+
+test("never refreshes .git/index or executes post-index-change hook during list or diff", async () => {
+  const repo = await initRepo("no-index-write");
+  const tracked = path.join(repo, "stable.cpp");
+  const changed = path.join(repo, "changed.cpp");
+  await writeFile(tracked, "int stable = 1;\n");
+  await writeFile(changed, "int v = 1;\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "init");
+
+  const hookMarker = path.join(temp, "post-index-hook-ran");
+  const hookPath = path.join(repo, ".git", "hooks", "post-index-change");
+  await mkdir(path.dirname(hookPath), { recursive: true });
+  await writeFile(hookPath, `#!/bin/sh\ntouch "${hookMarker}"\n`);
+  await chmod(hookPath, 0o755);
+
+  // Touch an unchanged tracked file so git diff would normally refresh .git/index.
+  const indexPath = path.join(repo, ".git", "index");
+  const beforeStat = await stat(indexPath);
+  const beforeBytes = await readFile(indexPath);
+  const future = new Date(Date.now() + 60_000);
+  await utimes(tracked, future, future);
+  await writeFile(changed, "int v = 2;\n");
+
+  const listed = await ask(repo, "list");
+  assert.equal(listed.kind, "changes");
+  const diff = await ask(repo, "diff", "changed.cpp");
+  assert.equal(diff.kind, "diff");
+  assert.match(diff.patch, /\+int v = 2;/);
+
+  await assert.rejects(() => access(hookMarker));
+  const afterStat = await stat(indexPath);
+  const afterBytes = await readFile(indexPath);
+  assert.equal(afterStat.mtimeMs, beforeStat.mtimeMs);
+  assert.deepEqual(afterBytes, beforeBytes);
+});
+
+test("treats pathspecs literally so wildcard filenames cannot leak secrets or peer files", async () => {
+  const repo = await initRepo("literal-pathspec");
+  await mkdir(path.join(repo, "app", "[id]"), { recursive: true });
+  await mkdir(path.join(repo, "app", "i"), { recursive: true });
+  await writeFile(path.join(repo, ".env"), "SECRET=initial\n");
+  await writeFile(path.join(repo, "*"), "star-before\n");
+  await writeFile(path.join(repo, "app", "[id]", "page.tsx"), "export const p = 'bracket-before';\n");
+  await writeFile(path.join(repo, "app", "i", "page.tsx"), "export const p = 'plain-before';\n");
+  git(repo, "add", "--", ".env", "*", "app/[id]/page.tsx", "app/i/page.tsx");
+  git(repo, "commit", "-m", "init");
+
+  await writeFile(path.join(repo, ".env"), "SECRET=TOP_SECRET_VALUE\n");
+  await writeFile(path.join(repo, "*"), "star-after\n");
+  await writeFile(path.join(repo, "app", "[id]", "page.tsx"), "export const p = 'bracket-after';\n");
+  await writeFile(path.join(repo, "app", "i", "page.tsx"), "export const p = 'plain-after';\n");
+
+  const listed = await ask(repo, "list");
+  assert.equal(listed.kind, "changes");
+  const paths = listed.entries.map((e) => e.path);
+  assert.ok(!paths.includes(".env"));
+  assert.ok(paths.includes("*"));
+  assert.ok(paths.includes("app/[id]/page.tsx"));
+
+  const starDiff = await ask(repo, "diff", "*");
+  assert.equal(starDiff.kind, "diff");
+  assert.match(starDiff.patch, /\+star-after/);
+  assert.ok(!starDiff.patch.includes("TOP_SECRET_VALUE"));
+  assert.ok(!starDiff.patch.includes("plain-after"));
+
+  const bracketDiff = await ask(repo, "diff", "app/[id]/page.tsx");
+  assert.equal(bracketDiff.kind, "diff");
+  assert.match(bracketDiff.patch, /bracket-after/);
+  assert.ok(!bracketDiff.patch.includes("plain-after"));
+});
+
+test("deduplicates git rm --cached entries and shows staged deletion diff", async () => {
+  const repo = await initRepo("rm-cached");
+  await writeFile(path.join(repo, "kept.txt"), "still on disk\n");
+  git(repo, "add", "kept.txt");
+  git(repo, "commit", "-m", "init");
+  git(repo, "rm", "--cached", "kept.txt");
+
+  const listed = await ask(repo, "list");
+  assert.equal(listed.kind, "changes");
+  const kept = listed.entries.filter((e) => e.path === "kept.txt");
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].status, "D");
+  assert.equal(kept[0].staged, true);
+
+  const diff = await ask(repo, "diff", "kept.txt");
+  assert.equal(diff.kind, "diff");
+  assert.match(diff.patch, /-still on disk/);
+});
+
+test("reports previousPath and rename diff for renamed non-private files without leaking private sources", async () => {
+  const repo = await initRepo("renames");
+  const body = Array.from({ length: 12 }, (_, i) => `line_${i} = ${i};`).join("\n") + "\n";
+  await writeFile(path.join(repo, "before.cpp"), body);
+  await writeFile(path.join(repo, ".env"), "KEY=1\nKEY2=2\nKEY3=3\nKEY4=4\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "init");
+
+  git(repo, "mv", "before.cpp", "after.cpp");
+  await writeFile(path.join(repo, "after.cpp"), body.replace("line_5 = 5;", "line_5 = 50;"));
+  git(repo, "mv", ".env", "renamed-env.txt");
+
+  const listed = await ask(repo, "list");
+  assert.equal(listed.kind, "changes");
+  const after = listed.entries.find((e) => e.path === "after.cpp");
+  assert.equal(after?.status, "R");
+  assert.equal(after?.previousPath, "before.cpp");
+
+  const renameDiff = await ask(repo, "diff", "after.cpp");
+  assert.equal(renameDiff.kind, "diff");
+  assert.match(renameDiff.patch, /rename from before\.cpp/);
+  assert.match(renameDiff.patch, /-line_5 = 5;/);
+  assert.match(renameDiff.patch, /\+line_5 = 50;/);
+
+  const leaked = listed.entries.find((e) => e.path === "renamed-env.txt");
+  assert.equal(leaked?.previousPath, undefined);
 });

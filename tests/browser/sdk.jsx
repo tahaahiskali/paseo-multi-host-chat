@@ -736,10 +736,6 @@ export async function copyText(text) {
   window.copiedText = text;
 }
 
-export function Markdown({ children }) {
-  return <div data-markdown="true">{children}</div>;
-}
-
 export const defineTranslations = (definition) => definition;
 export const useTranslation = () => ({ locale: window.fixtureLocale || "en" });
 function useLanguageSettings() {

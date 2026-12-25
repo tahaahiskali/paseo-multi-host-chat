@@ -75,13 +75,16 @@ await withBoardPage(async (page, url) => {
   await inDock("Follow chat");
   await inDock("Changes");
   await dock.getByTestId("mhc-changes-error").filter({ hasText: "Not a Git repository." }).waitFor();
+  // Switching chats in Follow mode preserves the active Changes tab.
+  await inputs.first().focus();
+  await dock.getByTestId("mhc-changes-branch").filter({ hasText: "main" }).waitFor();
+  await inputs.nth(1).focus();
+  await dock.getByTestId("mhc-changes-error").filter({ hasText: "Not a Git repository." }).waitFor();
   await inDock("Files");
   await inDock("Preview file notes.md");
   await text.filter({ hasText: "lab notes.md" }).waitFor();
-  await inDock("Preview");
-  await text.locator('[data-markdown="true"]').waitFor();
-  await inDock("Code");
   assert.equal(await text.getAttribute("data-language"), "markdown");
+  assert.equal(await dock.getByRole("button", { name: "Preview", exact: true }).count(), 0);
   await inDock("Back to folder");
   await inDock("Show hidden files");
   await page.getByRole("textbox", {name:"Filter files"}).fill(".example");

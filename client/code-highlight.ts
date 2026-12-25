@@ -4,6 +4,7 @@ export type CodeLanguage =
   | "yaml"
   | "json"
   | "python"
+  | "rust"
   | "script"
   | "shell"
   | "markup"
@@ -43,7 +44,9 @@ export interface HighlightResult {
   readonly language: CodeLanguage;
   readonly label: string;
   readonly lines: readonly HighlightedLine[];
+  readonly lineCount: number;
   readonly plainFallback: boolean;
+  readonly largePlain: boolean;
 }
 
 export const MAX_HIGHLIGHT_LINES = 1_500;
@@ -55,6 +58,7 @@ const LANGUAGE_LABELS: Record<CodeLanguage, string> = {
   yaml: "YAML",
   json: "JSON",
   python: "Python",
+  rust: "Rust",
   script: "Code",
   shell: "Shell",
   markup: "Markup",
@@ -102,7 +106,7 @@ const EXT_TO_LANGUAGE: Readonly<Record<string, CodeLanguage>> = {
   mts: "script",
   cts: "script",
   go: "script",
-  rs: "script",
+  rs: "rust",
   java: "script",
   kt: "script",
   swift: "script",
@@ -454,14 +458,14 @@ function tokenizeJsonLine(line: string): CodeToken[] {
 
 function tokenizeCLikeLine(
   line: string,
-  lang: "cpp" | "script" | "python" | "shell",
+  lang: "cpp" | "rust" | "script" | "python" | "shell",
   state: { inBlockComment: boolean },
 ): CodeToken[] {
   const out: CodeToken[] = [];
   let i = 0;
-  const hasBlockComment = lang === "cpp" || lang === "script";
+  const hasBlockComment = lang === "cpp" || lang === "rust" || lang === "script";
   const hasHashComment = lang === "python" || lang === "shell";
-  const hasSlashComment = lang === "cpp" || lang === "script";
+  const hasSlashComment = lang === "cpp" || lang === "rust" || lang === "script";
   const keywords =
     lang === "cpp"
       ? CPP_KEYWORDS
@@ -475,7 +479,7 @@ function tokenizeCLikeLine(
       ? CPP_TYPES
       : lang === "python"
         ? PYTHON_TYPES
-        : lang === "script"
+        : lang === "script" || lang === "rust"
           ? SCRIPT_TYPES
           : null;
 
@@ -526,6 +530,25 @@ function tokenizeCLikeLine(
     if (hasHashComment && ch === "#") {
       pushToken(out, "comment", line.slice(i));
       return out;
+    }
+    if (lang === "rust" && ch === "'") {
+      const charMatch = /^'(?:[^'\\]|\\(?:.|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}))'/.exec(
+        line.slice(i),
+      );
+      if (charMatch) {
+        pushToken(out, "string", charMatch[0]);
+        i += charMatch[0].length;
+        continue;
+      }
+      const lifeMatch = /^'[A-Za-z_][A-Za-z0-9_]*/.exec(line.slice(i));
+      if (lifeMatch) {
+        pushToken(out, "type", lifeMatch[0]);
+        i += lifeMatch[0].length;
+        continue;
+      }
+      pushToken(out, "plain", ch);
+      i += 1;
+      continue;
     }
     if (ch === "\"" || ch === "'" || (lang === "script" && ch === "`")) {
       const end = readQuoted(line, i, ch);
@@ -581,7 +604,7 @@ function tokenizeCLikeLine(
       ) {
         pushToken(out, "number", word);
       } else if (
-        (lang === "cpp" || lang === "script") &&
+        (lang === "cpp" || lang === "rust" || lang === "script") &&
         /^[A-Z][A-Za-z0-9_]*$/.test(word) &&
         /[a-z]/.test(word)
       ) {
@@ -745,26 +768,30 @@ export function highlightSource(
   const language = explicitLanguage ?? detectLanguage(filePathOrLanguage);
   const label = languageLabel(language);
   const rawLines = text.replace(/\r\n/g, "\n").split("\n");
-  if (
-    language === "plain" ||
-    text.length > MAX_HIGHLIGHT_CHARS ||
-    rawLines.length > MAX_HIGHLIGHT_LINES
-  ) {
-    const plainFallback = language !== "plain" && language !== "diff";
+  const lineCount = rawLines.length;
+  const largePlain =
+    text.length > MAX_HIGHLIGHT_CHARS || lineCount > MAX_HIGHLIGHT_LINES;
+  if (largePlain) {
     return {
       language,
       label,
-      plainFallback,
-      lines: rawLines.map((line, index) => {
-        if (language === "diff") {
-          const parsed = tokenizeDiffLine(line);
-          return { number: index + 1, ...parsed };
-        }
-        return {
-          number: index + 1,
-          tokens: line ? [{ kind: "plain", text: line }] : [],
-        };
-      }),
+      lines: [],
+      lineCount,
+      plainFallback: language !== "plain",
+      largePlain: true,
+    };
+  }
+  if (language === "plain") {
+    return {
+      language,
+      label,
+      lineCount,
+      plainFallback: false,
+      largePlain: false,
+      lines: rawLines.map((line, index) => ({
+        number: index + 1,
+        tokens: line ? [{ kind: "plain", text: line }] : [],
+      })),
     };
   }
 
@@ -792,7 +819,7 @@ export function highlightSource(
     return { number, tokens: tokenizeCLikeLine(line, language, state) };
   });
 
-  return { language, label, lines, plainFallback: false };
+  return { language, label, lines, lineCount, plainFallback: false, largePlain: false };
 }
 
 function parseHexColor(color: string): [number, number, number] | null {
