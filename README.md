@@ -122,7 +122,7 @@ Switch between **List** and **Visual** without losing instructions. The numbers 
 
 | Mode | Composer |
 | --- | --- |
-| Compact | A 32 px desktop text box that grows with multiline input. Paste, drag-and-drop, or pick screenshots to preview and attach them. |
+| Compact | A 32 px desktop text box that grows with multiline input. Paste, drag-and-drop, or pick screenshots and UTF-8 text files (such as `.md`, `.txt`, JSON, YAML, or source files) to preview as chips and send them inline. |
 | Focus | Use **Write** on one card to open its full Paseo composer. |
 | Full | Use the native Paseo composer on every card, including its model and attachment controls. |
 
@@ -141,14 +141,14 @@ The board uses Paseo's existing authenticated connection to the host you select.
 
 If saved layout data is invalid, **Reset invalid layout** restores the empty board. Native composers and compact composers have separate drafts. Hiding a card retains its draft. Re-add the same chat to recover it. Finish or discard an exclusive draft before changing the chat or deleting its board.
 
-Compact is available on the web and desktop. Native clients use the Paseo composer. Paste up to four PNG, JPEG, GIF or WebP images per chat, up to 8 MiB per file and 16 MiB across compact drafts. Previews use small thumbnails. Original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
+Compact is available on the web and desktop. Native clients use the Paseo composer. Attach up to four files per chat: PNG, JPEG, GIF or WebP images (up to 8 MiB per file and 16 MiB across compact drafts) and non-empty UTF-8 text files (up to 128 KiB each, within the combined 128 Ki-character message limit, sent inline as text while keeping plain Enter on steer). Image previews use small thumbnails and original image data is encoded when you send. In a browser, Compact sending requires HTTPS or localhost. If delivery is uncertain, check the conversation before retrying. Retrying the unchanged draft preserves its original queue or steer mode.
 
 ## Installation and development
 
-Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.3.4) from Git on one daemon accessible to your desktop app.
+Requires Paseo 0.20.3 or later on the client and host. Install the [stable release](https://github.com/tahaahiskali/paseo-multi-host-chat/releases/tag/v1.3.5) from Git on one daemon accessible to your desktop app.
 
 ```sh
-paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.3.4
+paseo plugin add git:tahaahiskali/paseo-multi-host-chat --ref v1.3.5
 ```
 
 A send is marked **Accepted** when the host accepts it, **Queued** for deferred delivery and **Delivered** after a matching message ID is observed in the timeline. A lost receipt keeps the original draft for manual review. A delivery indicator does not imply a model has finished the task.
