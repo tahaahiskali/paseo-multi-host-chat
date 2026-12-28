@@ -29,6 +29,7 @@ export const messages: Record<string, readonly [string, string]> = {
   Apply: ["Uygula", "应用"],
   "Approval needed": ["Onay gerekiyor", "需要批准"],
   "Attach file": ["Dosya ekle", "添加文件"],
+  "Attaching file…": ["Dosya ekleniyor…", "正在添加文件…"],
   "Attaching image…": ["Görsel ekleniyor…", "正在添加图片…"],
   Attachment: ["Ek", "附件"],
   "Attachments ·": ["Ekler ·", "附件 ·"],
@@ -738,7 +739,9 @@ export const messages: Record<string, readonly [string, string]> = {
   "Send to": ["Gönder", "发送至"],
   "Queue to": ["Sıraya al", "加入队列"],
   Stop: ["Durdur", "停止"],
+  "Attach file to": ["Dosya ekle", "添加文件到"],
   "Attach image to": ["Görsel ekle", "添加图片到"],
+  "Remove file": ["Dosyayı kaldır", "移除文件"],
   "Child chat": ["Alt sohbet", "子对话"],
   "Choose chat": ["Sohbet seç", "选择对话"],
   Duplicate: ["Kopyala", "复制"],
@@ -878,10 +881,19 @@ export const messages: Record<string, readonly [string, string]> = {
     "Yapıştırma işlemi bitince yeniden yapıştır.",
     "请等待当前粘贴完成再试。",
   ],
+  "Attach up to four files per chat.": [
+    "Her sohbete en fazla dört dosya ekleyebilirsin.",
+    "每个对话最多可添加四个文件。",
+  ],
   "Attach up to four images per chat.": [
     "Her sohbete en fazla dört görsel ekleyebilirsin.",
     "每个对话最多可添加四张图片。",
   ],
+  "Attach a non-empty UTF-8 text file of up to 128 KiB.": [
+    "En fazla 128 KiB boyutunda boş olmayan bir UTF-8 metin dosyası ekle.",
+    "请添加不超过 128 KiB 的非空 UTF-8 文本文件。",
+  ],
+  "Attachment unavailable.": ["Ek kullanılamıyor.", "附件不可用。"],
   "Attach images up to 8 MiB each.": [
     "Her görsel en fazla 8 MiB olabilir.",
     "每张图片不得超过 8 MiB。",

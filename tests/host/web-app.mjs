@@ -503,7 +503,7 @@ async function exercise() {
   stage = "uploading a sample image";
   const chooser = page.waitForEvent("filechooser");
   await page
-    .getByRole("button", { name: /^Attach image to / })
+    .getByRole("button", { name: /^Attach file to / })
     .first()
     .click();
   await (

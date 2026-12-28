@@ -1262,6 +1262,81 @@ await withBoardPage(async (page, url) => {
   await page
     .getByText("Duplicate · beta-002", { exact: true })
     .waitFor({ timeout: 3500 });
+
+  // Compact mode supports pasting/dropping UTF-8 .md/.txt files as removable chips and sending them inline.
+  await page.evaluate(() => {
+    window.fixture.calls.length = 0;
+    window.fixture.resetPanels(1);
+  });
+  const mdField = page.locator("[data-compact-input]").first();
+  await mdField.waitFor({ timeout: 4000 });
+  await mdField.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.items.add("plan.md", "text/plain");
+    dt.items.add(new File(["# Plan\n- Step 1"], "plan.md", { type: "" }));
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.locator('[data-testid="mhc-text-file-chip"]').first().waitFor({
+    timeout: 4000,
+  });
+  assert.equal(
+    await mdField.inputValue(),
+    "",
+    "Finder filename text/plain should not pollute textarea when pasting a .md file",
+  );
+  // Also attach a .txt file via file picker, then remove it via the chip close button.
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "extra.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("temporary note"),
+    });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="mhc-text-file-chip"]').length === 2,
+  );
+  await page
+    .getByRole("button", { name: "Remove file extra.txt", exact: true })
+    .click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="mhc-text-file-chip"]').length === 1,
+  );
+  // Reject unsupported binary paste without disturbing the existing .md chip.
+  await mdField.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["%PDF-1.7"], "manual.pdf", { type: "application/pdf" }));
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.getByText(/UTF-8 text file up to 128 KiB/).waitFor({ timeout: 3000 });
+  assert.equal(
+    await page.locator('[data-testid="mhc-text-file-chip"]').count(),
+    1,
+  );
+  await mdField.fill("Summarize this");
+  await mdField.press("Enter");
+  await page.waitForFunction(() => window.fixture.calls.length === 1);
+  const mdCall = await page.evaluate(() => window.fixture.calls[0]);
+  assert.equal(
+    mdCall.text,
+    "Summarize this\n\nAttached file · plan.md\n# Plan\n- Step 1",
+  );
+  assert.equal(mdCall.options.activeTurnBehavior, "steer");
+  assert.deepEqual(mdCall.options.images, []);
+  assert.equal(await page.locator('[data-testid="mhc-text-file-chip"]').count(), 0);
+
   assert.deepEqual(errors, []);
   console.log("Browser interactions passed.");
 });

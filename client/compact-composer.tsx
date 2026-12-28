@@ -16,14 +16,23 @@ import {
   type AgentRef,
 } from "@getpaseo/plugin/client";
 import {
-  extractClipboardImages,
   prepareAttachment,
   readClipboardApiImages,
 } from "./images";
 import {
+  COMPACT_FILE_ACCEPT,
+  classifyFiles,
+  extractClipboardFiles,
+  formatFileSize,
+  isClipboardFileNameList,
+  prepareTextAttachment,
+  type ExtractedFiles,
+} from "./text-files";
+import {
   compactBehavior,
   DraftStore,
   hasAttachments,
+  hasBinaryAttachments,
   MAX_TEXT_LENGTH,
 } from "./drafts";
 import { useComposerInput } from "./composer-input";
@@ -243,8 +252,14 @@ export function CompactComposer({
   }, [displayText, minFieldHeight, maxFieldHeight]);
 
   const attachFiles = useCallback(
-    async (files: readonly File[]) => {
-      if (!files.length) return;
+    async (batch: ExtractedFiles) => {
+      if (batch.unsupported.length > 0) {
+        setIssue(
+          "Choose an image up to 8 MiB or a UTF-8 text file up to 128 KiB.",
+        );
+        return;
+      }
+      if (!batch.images.length && !batch.textFiles.length) return;
       setIssue("");
       try {
         if (
@@ -256,7 +271,11 @@ export function CompactComposer({
           historyNavRef.current = INITIAL_HISTORY_NAV;
           setPreview(null);
         }
-        await store.paste(key, files, prepareAttachment);
+        await store.pasteFiles(
+          key,
+          { images: batch.images, textFiles: batch.textFiles },
+          { image: prepareAttachment, text: prepareTextAttachment },
+        );
       } catch (error) {
         setIssue(error instanceof Error ? error.message : "Paste failed.");
       }
@@ -267,10 +286,11 @@ export function CompactComposer({
   const handleNativePaste = useCallback(
     async (
       field: HTMLTextAreaElement,
-      files: readonly File[],
+      files: ExtractedFiles,
       text: string,
     ) => {
-      if (!files.length) {
+      const accepted = [...files.images, ...files.textFiles];
+      if (!accepted.length && !files.unsupported.length) {
         // Some WebView / Electron environments strip image blobs from ClipboardEvent.clipboardData
         // while keeping them readable via navigator.clipboard.read().
         if (!text) {
@@ -278,13 +298,27 @@ export function CompactComposer({
           const fromApi = await readClipboardApiImages();
           if (input.current !== field || store.get(key) !== beforeRead) return;
           if (fromApi.length) {
-            await attachFiles(fromApi);
+            await attachFiles({
+              images: fromApi,
+              textFiles: [],
+              unsupported: [],
+            });
           }
         }
         return;
       }
       setIssue("");
-      if (text && !store.get(key).busy) {
+      if (files.unsupported.length > 0) {
+        setIssue(
+          "Choose an image up to 8 MiB or a UTF-8 text file up to 128 KiB.",
+        );
+        return;
+      }
+      if (
+        text &&
+        !store.get(key).busy &&
+        !isClipboardFileNameList(text, accepted)
+      ) {
         historyNavRef.current = INITIAL_HISTORY_NAV;
         const start = field.selectionStart;
         store.setText(
@@ -304,7 +338,7 @@ export function CompactComposer({
   function handleFilePick(event: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (picked.length) void attachFiles(picked);
+    if (picked.length) void attachFiles(classifyFiles(picked));
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -328,8 +362,14 @@ export function CompactComposer({
     event.preventDefault();
     event.stopPropagation();
     setDragging(false);
-    const files = extractClipboardImages(event.dataTransfer);
-    if (files.length) void attachFiles(files);
+    const files = extractClipboardFiles(event.dataTransfer);
+    if (
+      files.images.length ||
+      files.textFiles.length ||
+      files.unsupported.length
+    ) {
+      void attachFiles(files);
+    }
   }
 
   const send = useCallback(
@@ -348,7 +388,7 @@ export function CompactComposer({
         if (!before.text.trim() && !hasAttachments(before)) return;
         const behavior =
           before.attempt?.activeTurnBehavior ??
-          compactBehavior(modifier, hasAttachments(before));
+          compactBehavior(modifier, hasBinaryAttachments(before));
         const sentText = before.text;
         const queuedWhileRunning =
           behavior === "queue" && (isRunningRef.current || queue.held);
@@ -569,7 +609,7 @@ export function CompactComposer({
       <input
         ref={fileInput}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
+        accept={COMPACT_FILE_ACCEPT}
         multiple
         onChange={handleFilePick}
         style={{ display: "none" }}
@@ -586,6 +626,7 @@ export function CompactComposer({
           display:
             queue.items.length ||
             draft.attachments?.length ||
+            draft.textFiles?.length ||
             draft.images.length
               ? "block"
               : "none",
@@ -704,6 +745,55 @@ export function CompactComposer({
             ))}
           </div>
         )}
+        {!!draft.textFiles?.length && (
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            {draft.textFiles.map((file, index) => (
+              <div
+                key={`${file.name}-${index}`}
+                data-testid="mhc-text-file-chip"
+                title={`${file.name} (${formatFileSize(file.bytes)})`}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  maxWidth: 220,
+                  padding: "2px 4px 2px 7px",
+                  borderRadius: 6,
+                  border: `1px solid ${colors.border}`,
+                  background: colors.surface2,
+                  color: colors.foreground,
+                  fontSize: metaFontSize,
+                }}
+              >
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    minWidth: 0,
+                  }}
+                >
+                  {file.name}
+                </span>
+                <span
+                  style={{
+                    color: colors.foregroundMuted,
+                    flexShrink: 0,
+                  }}
+                >
+                  {formatFileSize(file.bytes)}
+                </span>
+                <Button
+                  label="×"
+                  accessibilityLabel={`${tr("Remove file")} ${file.name}`}
+                  theme={theme}
+                  disabled={!!draft.busy}
+                  action={() => store.removeTextFile(key, index)}
+                />
+              </div>
+            ))}
+          </View>
+        )}
         {draft.images.length > 0 && (
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
             {draft.images.map((image, index) => (
@@ -746,7 +836,7 @@ export function CompactComposer({
       )}
       {draft.busy === "reading" && (
         <Text style={{ color: colors.foregroundMuted, fontSize: metaFontSize }}>
-          {tr("Attaching image…")}
+          {tr("Attaching file…")}
         </Text>
       )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -755,7 +845,7 @@ export function CompactComposer({
           icon="Paperclip"
           variant="plain"
           iconOnly
-          accessibilityLabel={`${tr("Attach image to")} ${label}`}
+          accessibilityLabel={`${tr("Attach file to")} ${label}`}
           theme={theme}
           disabled={!!draft.busy}
           action={() => fileInput.current?.click()}

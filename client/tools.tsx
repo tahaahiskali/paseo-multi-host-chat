@@ -120,7 +120,9 @@ export function BoardTools({
                 const host = hosts.find((h) => h.serverId === panel.hostId);
                 const ref = refs.get(key);
                 const count =
-                  draft.images.length + (draft.attachments?.length ?? 0);
+                  draft.images.length +
+                  (draft.textFiles?.length ?? 0) +
+                  (draft.attachments?.length ?? 0);
                 return (
                   <View
                     key={key}

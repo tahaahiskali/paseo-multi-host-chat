@@ -4,6 +4,8 @@ import {
   DraftStore,
   BOARD_IMAGE_BYTES,
   compactBehavior,
+  hasAttachments,
+  hasBinaryAttachments,
   MAX_TEXT_LENGTH,
 } from "../client/drafts.ts";
 import { MAX_BOARDS, MAX_PANELS } from "../client/layout.ts";
@@ -14,6 +16,14 @@ import {
   MAX_IMAGE_BYTES,
   sniffImageMime,
 } from "../client/images.ts";
+import {
+  composeDraftText,
+  extractClipboardFiles,
+  formatFileSize,
+  isClipboardFileNameList,
+  prepareTextAttachment,
+} from "../client/text-files.ts";
+import { derive, seal, unseal } from "../client/vault.ts";
 const target = { hostId: "second", id: "same" };
 function deferred() {
   let resolve, reject;
@@ -447,4 +457,155 @@ test("clipboard images with identical file metadata retain their distinct conten
   }));
   assert.deepEqual(extractClipboardImages({ items, files }), files);
   assert.deepEqual(extractClipboardImages({ items: [], files }), files);
+});
+
+test("extractClipboardFiles classifies images, markdown/text files, and unsupported binaries", () => {
+  const fPng = new File([png], "shot.png", { type: "" });
+  const fMd = new File(["# Plan\n- Check"], "plan.md", { type: "" });
+  const fTxt = new File(["notes"], "notes.txt", { type: "text/plain" });
+  const fPdf = new File(["%PDF-1.7"], "spec.pdf", { type: "application/pdf" });
+  const fSvg = new File(["<svg/>"], "icon.svg", { type: "image/svg+xml" });
+  const extracted = extractClipboardFiles({
+    items: [
+      { kind: "file", type: "", getAsFile: () => fPng },
+      { kind: "file", type: "", getAsFile: () => fMd },
+      { kind: "file", type: "text/plain", getAsFile: () => fTxt },
+      { kind: "file", type: "application/pdf", getAsFile: () => fPdf },
+      { kind: "file", type: "image/svg+xml", getAsFile: () => fSvg },
+    ],
+    files: [fPng, fMd, fTxt, fPdf, fSvg],
+  });
+  assert.deepEqual(
+    extracted.images.map((f) => f.name),
+    ["shot.png"],
+  );
+  assert.deepEqual(
+    extracted.textFiles.map((f) => f.name),
+    ["plan.md", "notes.txt"],
+  );
+  assert.deepEqual(
+    extracted.unsupported.map((f) => f.name),
+    ["spec.pdf", "icon.svg"],
+  );
+});
+
+test("prepareTextAttachment validates UTF-8 text files and rejects binary, empty, or oversized files", async () => {
+  const md = new File(["\uFEFF# Notes\nBody line"], "özet-notları.md", {
+    type: "text/markdown",
+  });
+  const prepared = await prepareTextAttachment(md);
+  assert.equal(prepared.name, "özet-notları.md");
+  assert.equal(prepared.text, "# Notes\nBody line");
+  assert.equal(prepared.bytes, md.size);
+
+  await assert.rejects(
+    prepareTextAttachment(new File(["   \n\t"], "blank.md", { type: "" })),
+    /128 KiB/,
+  );
+  await assert.rejects(
+    prepareTextAttachment(
+      new File([Uint8Array.of(0x61, 0x00, 0x62)], "bin.txt", { type: "" }),
+    ),
+    /128 KiB/,
+  );
+  await assert.rejects(
+    prepareTextAttachment(
+      new File([Uint8Array.of(0xff, 0xfe)], "bad-utf8.txt", { type: "" }),
+    ),
+    /128 KiB/,
+  );
+  await assert.rejects(
+    prepareTextAttachment(
+      new File(["x".repeat(MAX_TEXT_LENGTH + 1)], "huge.md", { type: "" }),
+    ),
+    /128 KiB/,
+  );
+  assert.equal(formatFileSize(512), "512 B");
+  assert.equal(formatFileSize(2458), "2.4 KB");
+  assert.equal(formatFileSize(15360), "15 KB");
+});
+
+test("isClipboardFileNameList ignores Finder filename text without suppressing real pasted prose", () => {
+  const md = new File(["# Plan"], "plan.md", { type: "text/markdown" });
+  const txt = new File(["hi"], "notes.txt", { type: "text/plain" });
+  assert.equal(isClipboardFileNameList("plan.md", [md]), true);
+  assert.equal(isClipboardFileNameList("plan.md\nnotes.txt\n", [md, txt]), true);
+  assert.equal(isClipboardFileNameList("Please inspect this", [md]), false);
+  assert.equal(isClipboardFileNameList("plan.md\nextra note", [md]), false);
+});
+
+test("text files attach as draft chips, keep plain Enter on steer, enforce combined size, and survive encrypted recovery", async () => {
+  const store = new DraftStore();
+  const md = new File(["# Spec\n- Item A"], "spec.md", {
+    type: "text/markdown",
+  });
+  await store.pasteFiles(
+    "p",
+    { textFiles: [md] },
+    { image: async (f) => attachment(f), text: prepareTextAttachment },
+  );
+  const draft = store.get("p");
+  assert.equal(hasAttachments(draft), true);
+  assert.equal(hasBinaryAttachments(draft), false);
+  assert.equal(compactBehavior(false, hasBinaryAttachments(draft)), "steer");
+  assert.equal(compactBehavior(true, hasBinaryAttachments(draft)), "queue");
+  assert.equal(store.canDetach("p"), false);
+  assert.equal(draft.textFiles?.length, 1);
+
+  // Encrypted recovery vault preserves textFiles across seal/unseal.
+  const keys = await derive("test-passphrase");
+  const backup = {
+    revision: "rev-1",
+    history: [],
+    templates: [],
+    tasks: new Map(),
+    drafts: store.snapshot(),
+  };
+  const restored = await unseal(await seal(backup, "scope", keys), "scope", keys);
+  assert.deepEqual(restored.drafts[0][1].textFiles, draft.textFiles);
+
+  // Delivery composes prompt + attached text file inline.
+  store.setText("p", "Review this");
+  assert.equal(
+    composeDraftText("Review this", draft.textFiles),
+    "Review this\n\nAttached file · spec.md\n# Spec\n- Item A",
+  );
+  const calls = [];
+  const connect = (host) => ({
+    agents: {
+      ref: (id) => ({
+        send: (text, options) => calls.push([host, id, text, options]),
+      }),
+    },
+  });
+  await store.send("p", "steer", (submitted, attempt) =>
+    deliver(connect, target, submitted, attempt),
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(
+    calls[0][2],
+    "Review this\n\nAttached file · spec.md\n# Spec\n- Item A",
+  );
+  assert.equal(calls[0][3].activeTurnBehavior, "steer");
+  assert.deepEqual(calls[0][3].images, []);
+  assert.equal(store.canDetach("p"), true);
+
+  // Combined length limit applies across multiple text files and typed text.
+  const bigMd = new File(["a".repeat(80_000)], "part1.md", { type: "" });
+  const bigMd2 = new File(["b".repeat(60_000)], "part2.md", { type: "" });
+  await store.pasteFiles(
+    "p",
+    { textFiles: [bigMd] },
+    { image: async (f) => attachment(f), text: prepareTextAttachment },
+  );
+  await store.pasteFiles(
+    "p",
+    { textFiles: [bigMd2] },
+    { image: async (f) => attachment(f), text: prepareTextAttachment },
+  );
+  assert.match(store.get("p").error ?? "", /128 Ki characters/);
+  assert.equal(store.get("p").textFiles?.length, 1);
+  assert.throws(() => store.setText("p", "c".repeat(60_000)), /128 Ki characters/);
+  store.removeTextFile("p", 0);
+  assert.equal(store.canDetach("p"), true);
 });

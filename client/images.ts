@@ -156,7 +156,7 @@ export async function inspectImage(file: Blob) {
   return { width, height };
 }
 
-function isCandidateImageFile(file: File): boolean {
+export function isCandidateImageFile(file: File): boolean {
   const mime = normalizeDeclaredMime(file.type);
   if (mime === "image/svg+xml") return false;
   if (IMAGE_TYPES.includes(mime) || TRANSCODABLE_IMAGE_TYPES.has(mime)) {

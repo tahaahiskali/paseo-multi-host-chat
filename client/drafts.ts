@@ -3,6 +3,13 @@ import type { Batch, Outcome } from "./collaboration.ts";
 import { MAX_BOARDS, MAX_PANELS, panelKey } from "./layout.ts";
 import type { QueueAttachments } from "./queue.ts";
 import { MAX_IMAGE_BYTES, type Attachment } from "./images.ts";
+import {
+  composeDraftText,
+  MAX_TEXT_FILE_BYTES,
+  type TextAttachment,
+} from "./text-files.ts";
+
+export type { TextAttachment } from "./text-files.ts";
 
 const MAX_FILES = 4;
 export const BOARD_IMAGE_BYTES = 16 * 1024 * 1024;
@@ -16,12 +23,20 @@ export type SendAttempt = Readonly<{
 export type Draft = Readonly<{
   text: string;
   images: readonly Attachment[];
+  textFiles?: readonly TextAttachment[];
   attachments?: QueueAttachments;
   busy?: "reading" | "sending" | "layout" | "withdrawing";
   error?: string;
   attempt?: SendAttempt;
 }>;
 export function hasAttachments(draft: Draft) {
+  return (
+    draft.images.length > 0 ||
+    !!draft.textFiles?.length ||
+    !!draft.attachments?.length
+  );
+}
+export function hasBinaryAttachments(draft: Draft) {
   return draft.images.length > 0 || !!draft.attachments?.length;
 }
 
@@ -188,6 +203,11 @@ export class DraftStore {
     if ((draft.busy && draft.busy !== "reading") || draft.text === text) return;
     if (text.length > MAX_TEXT_LENGTH)
       throw new Error("Compact messages allow up to 128 Ki characters.");
+    if (
+      draft.textFiles?.length &&
+      composeDraftText(text, draft.textFiles).length > MAX_TEXT_LENGTH
+    )
+      throw new Error("The combined message exceeds 128 Ki characters.");
     this.write(key, { ...draft, text, error: undefined, attempt: undefined });
   }
 
@@ -197,6 +217,18 @@ export class DraftStore {
     this.write(key, {
       ...draft,
       images: draft.images.filter((_, i) => i !== index),
+      error: undefined,
+      attempt: undefined,
+    });
+  }
+
+  removeTextFile(key: string, index: number) {
+    const draft = this.get(key);
+    if (draft.busy || !draft.textFiles?.[index]) return;
+    const next = draft.textFiles.filter((_, i) => i !== index);
+    this.write(key, {
+      ...draft,
+      textFiles: next.length ? next : undefined,
       error: undefined,
       attempt: undefined,
     });
@@ -280,7 +312,10 @@ export class DraftStore {
       );
     if (draft.busy || !files.length) return;
     if (
-      draft.images.length + (draft.attachments?.length ?? 0) + files.length >
+      draft.images.length +
+        (draft.textFiles?.length ?? 0) +
+        (draft.attachments?.length ?? 0) +
+        files.length >
       MAX_FILES
     )
       throw new Error("Attach up to four images per chat.");
@@ -323,6 +358,91 @@ export class DraftStore {
         ...this.get(key),
         busy: undefined,
         error: error instanceof Error ? error.message : "Image unavailable.",
+      });
+    } finally {
+      this.reserved -= reservation;
+    }
+  }
+
+  async pasteFiles(
+    key: string,
+    batch: { images?: readonly File[]; textFiles?: readonly File[] },
+    prepare: {
+      image: (file: File) => Promise<Attachment>;
+      text: (file: File) => Promise<TextAttachment>;
+    },
+  ) {
+    const imageFiles = batch.images ?? [];
+    const textFiles = batch.textFiles ?? [];
+    const totalIncoming = imageFiles.length + textFiles.length;
+    const draft = this.get(key);
+    if (draft.busy === "reading")
+      throw new Error(
+        "Wait for the current paste to finish, then paste again.",
+      );
+    if (draft.busy || !totalIncoming) return;
+    if (
+      draft.images.length +
+        (draft.textFiles?.length ?? 0) +
+        (draft.attachments?.length ?? 0) +
+        totalIncoming >
+      MAX_FILES
+    )
+      throw new Error("Attach up to four files per chat.");
+    if (imageFiles.some((f) => f.size > MAX_IMAGE_BYTES))
+      throw new Error("Attach images up to 8 MiB each.");
+    if (textFiles.some((f) => f.size === 0 || f.size > MAX_TEXT_FILE_BYTES))
+      throw new Error("Attach a non-empty UTF-8 text file of up to 128 KiB.");
+    const imageBytes = imageFiles.reduce((sum, file) => sum + file.size, 0);
+    const checkBudget = (additional: number) => {
+      if (additional <= 0) return;
+      let used = this.reserved + additional;
+      for (const entry of this.entries.values())
+        for (const image of entry.images) used += image.file.size;
+      if (used > BOARD_IMAGE_BYTES)
+        throw new Error(
+          "Compact drafts can hold 16 MiB of images across the board.",
+        );
+    };
+    checkBudget(imageBytes);
+    this.write(key, { ...draft, busy: "reading", error: undefined });
+    let reservation = imageBytes;
+    this.reserved += reservation;
+    try {
+      const preparedImages: Attachment[] = [];
+      for (const file of imageFiles) {
+        const image = await prepare.image(file);
+        const delta = image.file.size - file.size;
+        checkBudget(delta);
+        this.reserved += delta;
+        reservation += delta;
+        preparedImages.push(image);
+      }
+      const preparedTexts: TextAttachment[] = [];
+      for (const file of textFiles) {
+        preparedTexts.push(await prepare.text(file));
+      }
+      const current = this.get(key);
+      const nextTextFiles = [...(current.textFiles ?? []), ...preparedTexts];
+      if (
+        nextTextFiles.length &&
+        composeDraftText(current.text, nextTextFiles).length > MAX_TEXT_LENGTH
+      ) {
+        throw new Error("The combined message exceeds 128 Ki characters.");
+      }
+      this.write(key, {
+        ...current,
+        images: [...current.images, ...preparedImages],
+        textFiles: nextTextFiles.length ? nextTextFiles : undefined,
+        busy: undefined,
+        attempt: undefined,
+      });
+    } catch (error) {
+      this.write(key, {
+        ...this.get(key),
+        busy: undefined,
+        error:
+          error instanceof Error ? error.message : "Attachment unavailable.",
       });
     } finally {
       this.reserved -= reservation;

@@ -1,7 +1,7 @@
 import { useRef, useEffect, type RefObject } from "react";
 import { getPaseoClient, type AgentRef } from "@getpaseo/plugin/client";
 import type { DraftStore } from "./drafts";
-import { extractClipboardImages } from "./images";
+import { extractClipboardFiles, type ExtractedFiles } from "./text-files";
 import {
   INITIAL_HISTORY_NAV,
   isCaretOnFirstLine,
@@ -82,7 +82,7 @@ interface ComposerInput {
   ) => void;
   handleNativePaste: (
     field: HTMLTextAreaElement,
-    files: readonly File[],
+    files: ExtractedFiles,
     text: string,
   ) => Promise<void>;
   setIssue: (message: string) => void;
@@ -118,9 +118,13 @@ export function useComposerInput({
     const element = input.current;
     if (!element) return;
     const onPaste = (event: ClipboardEvent) => {
-      const files = extractClipboardImages(event.clipboardData);
+      const files = extractClipboardFiles(event.clipboardData);
       const text = event.clipboardData?.getData("text/plain") ?? "";
-      if (files.length) {
+      if (
+        files.images.length ||
+        files.textFiles.length ||
+        files.unsupported.length
+      ) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
